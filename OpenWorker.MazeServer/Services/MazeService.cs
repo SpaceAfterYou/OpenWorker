@@ -262,7 +262,7 @@ public sealed partial class MazeService(
         session.Send(new MazeGateInfosResponse { ReEnter = false, Open = progress.OpenGates });
         session.Send(new MazeDieMonstersResponse { SpawnBoxes = [] });
         session.Send(new MazePortalInfosResponse { Open = progress.OpenPortals, Closed = progress.ClosedPortals });
-        session.Send(new MazeInteractionInfosResponse { Interactions = progress.InteractionList });
+        session.Send(new MazeInteractionInfosResponse { Interactions = maze.ObjectsFor(player) });
     }
 
     private static SectorBox? FindSector(LuaMaze maze, Vector3 position) => maze.SectorAt(position);
@@ -888,7 +888,7 @@ public sealed partial class MazeService(
 
         var maze = ecs.Get<LuaMaze>(context.Player);
 
-        if (!maze.Progress.TryGetInteraction(request.Box, out var interaction) || !interaction.Enable)
+        if (!maze.TryGetObject(context.Player, request.Box, out var interaction) || !interaction.Enable)
         {
             SendError(context.Player, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ, InteractionFailed);
             return;
@@ -904,7 +904,7 @@ public sealed partial class MazeService(
         var run = new MazeInteractionRunResponse
         {
             Result = 0,
-            Interaction = maze.Progress.UseInteraction(interaction)
+            Interaction = maze.UseObject(context.Player, interaction)
         };
 
         // An object that is private to whoever uses it changes for that player alone; any other changes for everybody in the maze.

@@ -10,7 +10,7 @@ namespace OpenWorker.UpdateContent.Res.Rows;
 public readonly partial struct InteractionObjectRow(BinaryReader reader)
 {
     public int Id { get; } = reader.ReadInt32();
-    public byte Field1 { get; } = reader.ReadByte();
+    public byte ObjectType { get; } = reader.ReadByte();
     public string Field2 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public byte PrivateActivate { get; } = reader.ReadByte();
     public int ActionDelay { get; } = reader.ReadInt32();
@@ -21,13 +21,13 @@ public readonly partial struct InteractionObjectRow(BinaryReader reader)
     public byte EnableState { get; } = reader.ReadByte();
     public byte ShowSight { get; } = reader.ReadByte();
     public byte Field11 { get; } = reader.ReadByte();
-    public int Field12 { get; } = reader.ReadInt32();
-    public int Field13 { get; } = reader.ReadInt32();
-    public int Field14 { get; } = reader.ReadInt32();
+    public int ShowQuest { get; } = reader.ReadInt32();
+    public int ShowCondition { get; } = reader.ReadInt32();
+    public int ShowClass { get; } = reader.ReadInt32();
     public int Field15 { get; } = reader.ReadInt32();
     public int Field16 { get; } = reader.ReadInt32();
-    public int Field17 { get; } = reader.ReadInt32();
-    public int Field18 { get; } = reader.ReadInt32();
+    public int CheckQuest { get; } = reader.ReadInt32();
+    public int CheckCondition { get; } = reader.ReadInt32();
     public short Field19 { get; } = reader.ReadInt16();
     public short CountMax { get; } = reader.ReadInt16();
     public int Field21 { get; } = reader.ReadInt32();

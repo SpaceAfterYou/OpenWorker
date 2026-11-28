@@ -1,7 +1,10 @@
 using Arch.Core;
 using Arch.Core.Extensions;
 using Lua;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
+using OpenWorker.Hotspot.Modules.Maze.Types;
+using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Lua;
 
@@ -85,18 +88,211 @@ public partial class LuaMaze
         }
     }
 
+    /// <summary>
+    /// The script turns an object on or off. One that changes for each player alone turns on only for the players who may
+    /// use it; any other changes for everybody in the maze.
+    /// </summary>
     [LuaMember]
     public void EnableInteractionBox(int box, bool enable)
     {
-        if (Progress.SetInteraction(box, enable) is { } value)
+        if (Progress.SetInteraction(box, enable) is not { } value)
         {
-            creatureManager.Broadcast(new MazeInteractionEnableResponse
-            {
-                Show = value.Show,
-                Enable = value.Enable,
-                BoxIndex = value.Box,
-                CallCount = value.CallCount
-            });
+            return;
         }
+
+        if (!Progress.IsPrivate(box) || RowOf(box) is not { } row)
+        {
+            creatureManager.Broadcast(Told(value));
+            return;
+        }
+
+        foreach (var member in _members)
+        {
+            if (member.Objects is not { } objects ||
+                !objects.TryGetValue(box, out var own) ||
+                own.Enable == enable ||
+                (enable && !MayUse(member.Player, row)))
+            {
+                continue;
+            }
+
+            objects[box] = own with { Enable = enable, Show = enable || own.Show };
+
+            Tell(member.Player, objects[box]);
+        }
+    }
+
+    /// <summary>
+    /// The objects of the maze as they are for the player, which the client of the player is told when it has loaded the
+    /// maze: an object the table ties to a quest or a class is off or out of sight for a player without it.
+    /// </summary>
+    public IReadOnlyList<MazeInteractionValue> ObjectsFor(Entity player)
+    {
+        var member = Find(player);
+        var own = new Dictionary<int, MazeInteractionValue>();
+        var list = new List<MazeInteractionValue>();
+
+        member?.HeldConditions.Clear();
+
+        foreach (var box in Batch.EventBox.InterActions.DistinctBy(e => e.Id))
+        {
+            if (!Progress.TryGetInteraction(box.Id, out var value) || !interactions.TryGet(box.Interaction, out var row))
+            {
+                continue;
+            }
+
+            value = MazeObjectRules.AtEntry(
+                value,
+                row.EnableState != 1 || !AsksThePlayer(row) || MayUse(player, row),
+                row.ShowSight != 1 || MaySee(player, row));
+
+            list.Add(value);
+
+            if (row.PrivateActivate == 1)
+            {
+                own[box.Id] = value;
+            }
+
+            if (row.CheckCondition != 0)
+            {
+                member?.HeldConditions[box.Id] = questManager.HasOpenCondition(player, row.CheckCondition);
+            }
+        }
+
+        member?.Objects = own;
+
+        return list;
+    }
+
+    /// <summary>
+    /// The object as it is for the player: the player's own state of an object that changes for each player alone, the
+    /// state of the maze otherwise.
+    /// </summary>
+    public bool TryGetObject(Entity player, int box, out MazeInteractionValue value)
+    {
+        if (Find(player)?.Objects is { } objects && objects.TryGetValue(box, out value))
+        {
+            return true;
+        }
+
+        return Progress.TryGetInteraction(box, out value);
+    }
+
+    /// <summary>
+    /// The player used the object: it has one use less, for the player alone or for the maze.
+    /// </summary>
+    public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
+    {
+        return Put(Find(player), MazeObjectRules.AfterUse(value));
+    }
+
+    /// <summary>
+    /// An object that asks for a quest condition turns on for a player who comes to hold it and off for one who no longer
+    /// does, whichever part of the game changed the quests.
+    /// </summary>
+    private void StepObjects()
+    {
+        foreach (var member in _members)
+        {
+            if (member.Objects is null || member.HeldConditions.Count == 0 || !Ecs.IsAlive(member.Player))
+            {
+                continue;
+            }
+
+            foreach (var box in member.HeldConditions.Keys.ToArray())
+            {
+                if (RowOf(box) is not { } row)
+                {
+                    continue;
+                }
+
+                var held = questManager.HasOpenCondition(member.Player, row.CheckCondition);
+
+                if (member.HeldConditions[box] == held)
+                {
+                    continue;
+                }
+
+                member.HeldConditions[box] = held;
+
+                if (TryGetObject(member.Player, box, out var value) && MazeObjectRules.OnCondition(value, held, row.CountMax) is { } changed)
+                {
+                    Tell(member.Player, Put(member, changed));
+                }
+            }
+        }
+    }
+
+    private MazeInteractionValue Put(Fighter? member, MazeInteractionValue value)
+    {
+        if (member?.Objects is { } objects && objects.ContainsKey(value.Box))
+        {
+            objects[value.Box] = value;
+        }
+
+        else
+        {
+            Progress.PutInteraction(value);
+        }
+
+        return value;
+    }
+
+    private InteractionObjectRow? RowOf(int box)
+    {
+        return Batch.EventBox.InterActions.Find(box) is { } found && interactions.TryGet(found.Interaction, out var row) ? row : null;
+    }
+
+    // The objects of soul metries and the cubes are given out by their own rules, not by the quests of the player.
+    private static bool AsksThePlayer(InteractionObjectRow row) => row.ObjectType is 0 or 3;
+
+    /// <summary>
+    /// Whether the player may use the object: the player holds the quest condition it asks for, or the quest when it names
+    /// no condition, and is of the class it is for.
+    /// </summary>
+    private bool MayUse(Entity player, InteractionObjectRow row)
+    {
+        return Holds(player, row.CheckCondition, row.CheckQuest) && IsOfClass(player, row.ShowClass);
+    }
+
+    private bool MaySee(Entity player, InteractionObjectRow row)
+    {
+        return Holds(player, row.ShowCondition, row.ShowQuest) && IsOfClass(player, row.ShowClass);
+    }
+
+    private bool Holds(Entity player, int condition, int quest)
+    {
+        if (condition != 0)
+        {
+            return questManager.HasOpenCondition(player, condition);
+        }
+
+        return quest == 0 || questManager.HasActiveEpisode(player, quest);
+    }
+
+    // The table names a class by a thousand times its number.
+    private bool IsOfClass(Entity player, int classId)
+    {
+        return classId == 0 ||
+               (Ecs.IsAlive(player) && Ecs.TryGet<PersonInfoComponent>(player, out var info) && (int)info.Hero == classId / 1000);
+    }
+
+    private void Tell(Entity player, MazeInteractionValue value)
+    {
+        if (TrySession(player, out var session))
+        {
+            session.Send(Told(value));
+        }
+    }
+
+    private static MazeInteractionEnableResponse Told(MazeInteractionValue value)
+    {
+        return new MazeInteractionEnableResponse
+        {
+            Show = value.Show,
+            Enable = value.Enable,
+            BoxIndex = value.Box,
+            CallCount = value.CallCount
+        };
     }
 }

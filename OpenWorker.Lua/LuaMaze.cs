@@ -9,6 +9,7 @@ using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Modules.Quests;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Modules.Chat.Responses;
+using OpenWorker.Hotspot.Modules.Maze.Types;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Lua.Buffs;
 using OpenWorker.Lua.Managers;
@@ -131,6 +132,17 @@ public partial class LuaMaze(
         /// The client of the player has loaded the maze and hears what happens in it.
         /// </summary>
         public bool Loaded { get; set; }
+
+        /// <summary>
+        /// The objects of the maze that change for the player alone, as they are for the player. Null until the client
+        /// of the player is told what the maze holds.
+        /// </summary>
+        public Dictionary<int, MazeInteractionValue>? Objects { get; set; }
+
+        /// <summary>
+        /// For each object that asks for a quest condition, whether the player held the condition at the last look.
+        /// </summary>
+        public Dictionary<int, bool> HeldConditions { get; } = [];
 
         /// <summary>
         /// The player has left the maze: what they set going stops.
@@ -356,6 +368,7 @@ public partial class LuaMaze(
 
         StepTimers((float)elapsed.TotalSeconds);
         StepQuests();
+        StepObjects();
         StepMode((float)elapsed.TotalSeconds);
         StepEscort();
         StepRides();

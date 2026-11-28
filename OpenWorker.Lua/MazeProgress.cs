@@ -63,7 +63,6 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
     public IReadOnlyCollection<int> OpenGates => Gates.Where(e => e.Value).Select(e => e.Key).ToArray();
     public IReadOnlyCollection<int> OpenPortals => Portals.Where(e => e.Value).Select(e => e.Key).ToArray();
     public IReadOnlyCollection<int> ClosedPortals => Portals.Where(e => !e.Value).Select(e => e.Key).ToArray();
-    public IReadOnlyList<MazeInteractionValue> InteractionList => Interactions.Values.ToArray();
 
     /// <summary>
     /// The interaction objects of the map that the table knows, by their box, in the order of the map.
@@ -138,18 +137,18 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
     }
 
     /// <summary>
-    /// An interaction with a limited number of uses turns off after the last one.
+    /// The object of the maze is as given from now on. False when the maze has no such object.
     /// </summary>
-    public MazeInteractionValue UseInteraction(MazeInteractionValue value)
+    public bool PutInteraction(MazeInteractionValue value)
     {
-        if (value.CallCount <= 0)
+        if (!Interactions.ContainsKey(value.Box))
         {
-            return value;
+            return false;
         }
 
-        var left = value.CallCount - 1;
+        Interactions[value.Box] = value;
 
-        return Interactions[value.Box] = value with { CallCount = left, Enable = left > 0 };
+        return true;
     }
 
     /// <summary>
