@@ -290,6 +290,44 @@ public sealed class MonsterBlowTest
     }
 
     /// <summary>
+    /// The hit of a shot is told from where the shot burst, near the player it ran into, and not from the place of the monster: one
+    /// target after the count, its 37 bytes, then the actor of the monster, then the place.
+    /// </summary>
+    [TestMethod]
+    public async Task AHitOfAShotIsToldFromWhereItBurst()
+    {
+        if (Data(Shot) is not var (skills, actions))
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_RES and OPENWORKER_TEST_ACTION are not set.");
+
+            return;
+        }
+
+        var shooter = TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still"), ("ActionFile", ShooterFile), ("Skill1", Shot));
+
+        await WithArenaAsync(async arena =>
+        {
+            var aim = arena.Body.Position + new Vector3(1000f, 0f, 0f);
+
+            arena.Place(aim);
+
+            Assert.IsTrue(arena.Body.UseSkill(arena.Body.GetSkill(0)!, new AiTarget(100, aim, 40f, 0f, 1, 1, false)));
+
+            arena.Advance(1.5f);
+
+            Assert.AreEqual(1, await arena.HitsAsync(1), "The shot lands.");
+
+            var body = arena.Hits()[0].Body;
+            const int at = 1 + 37 + 4;
+            var told = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(at)), BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(at + 4)), 0f);
+
+            Assert.AreEqual(1, body[0]);
+            Assert.IsLessThan(150f, AiMath.Distance2D(told, aim), "Where the shot burst, by the player.");
+            Assert.IsGreaterThan(500f, AiMath.Distance2D(told, arena.Body.Position), "Not the place of the monster.");
+        }, shooter, skills, actions);
+    }
+
+    /// <summary>
     /// A trap of a monster stays for its life and hits whoever is in it at once and again every interval while it stays; one
     /// who has left it is hit no more.
     /// </summary>

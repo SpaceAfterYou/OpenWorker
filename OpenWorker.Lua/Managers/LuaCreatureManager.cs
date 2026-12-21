@@ -1836,7 +1836,7 @@ public sealed partial class LuaCreatureManager
     /// A monster has hit the players in the area of an attack: tells everyone how hard, and who has fallen.
     /// </summary>
     /// <returns>The actor of the first player the clients are told was hit, zero when none was.</returns>
-    internal int HitPlayers(MonsterBody attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims)
+    internal int HitPlayers(MonsterBody attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims, Vector3? from = null)
     {
         // A blow of a monster that deals no damage neither hurts nor throws: only its buff lands, if it has one.
         if (trigger.DamageRate <= 0f)
@@ -1844,12 +1844,13 @@ public sealed partial class LuaCreatureManager
             Buffs?.GiveFromAttack(attacker.Entity, trigger, victims);
 
             return 0;
+    /// <param name="from">Where the blow comes from when it is not the monster: the place its shot burst at.</param>
         }
 
-        return HitPlayers(attacker.Entity, skillId, trigger, victims);
+        return HitPlayers(attacker.Entity, skillId, trigger, victims, from);
     }
 
-    /// <param name="from">Where the blow comes from when it is not the attacker: the place of its trap.</param>
+    /// <param name="from">Where the blow comes from when it is not the attacker: the place of its trap or where its shot burst.</param>
     /// <returns>The actor of the first player the clients are told was hit, zero when none was.</returns>
     internal int HitPlayers(Entity attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims, Vector3? from = null)
     {

@@ -173,7 +173,8 @@ public sealed class DefendedTargets
     /// A blow of a monster lands on the defended monsters in its area, or on the one its projectile ran into. Everybody sees the
     /// blow; a monster whose life it takes falls, and the players see it die.
     /// </summary>
-    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly)
+    /// <param name="from">Where the blow comes from when it is not the monster: its trap, or where its shot burst.</param>
+    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, Vector3? from = null)
     {
         if (!trigger.AffectsTargets || !_ecs.IsAlive(attacker.Entity) || trigger.ForAllies || (trigger.Buff > 0 && trigger.DamageRate <= 0f))
         {
@@ -252,7 +253,7 @@ public sealed class DefendedTargets
                     UxActorId = attackerActor,
                     SkillPosInfo = default(SkillActionPosInfoValue) with
                     {
-                        Position = position.Position,
+                        Position = from ?? position.Position,
                         Angle = position.Rotation,
                         MotionClass = -1
                     }
