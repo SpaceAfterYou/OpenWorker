@@ -35,6 +35,11 @@ public sealed partial class AiMachine
     /// </summary>
     private const float MoveProgress = 10f;
 
+    /// <summary>
+    /// A walk toward a place that has come no farther than this since its last look is blocked.
+    /// </summary>
+    private const float WalkProgress = 1f;
+
     private TargetPlaces? _ownPlaces;
     private int _place = TargetPlaces.None;
     private int _placeTarget = NoTarget;
@@ -45,6 +50,7 @@ public sealed partial class AiMachine
     private float _moveCheckTime;
     private float _movedSum;
     private float _movedAtCheck;
+    private bool _walkMoved;
 
     private void ResetApproach()
     {
@@ -66,6 +72,7 @@ public sealed partial class AiMachine
         _moveCheckTime = 0f;
         _movedSum = 0f;
         _movedAtCheck = 0f;
+        _walkMoved = false;
     }
 
     /// <summary>
@@ -77,6 +84,43 @@ public sealed partial class AiMachine
         _moveStart = _host.Position;
 
         return _movedSum;
+    }
+
+    /// <summary>
+    /// Whether the walk the monster is on has stopped getting anywhere: it has begun to move, and has come less than
+    /// <see cref="WalkProgress"/> since the last look, which is taken once the approach is due to look again. A walk that has
+    /// not moved yet is not blocked: the body keeps a monster still for a turn or a pause when it sets off.
+    /// </summary>
+    private bool IsWalkBlocked()
+    {
+        if (!_host.IsMoving)
+        {
+            // The next walk counts from where the monster stands.
+            _walkMoved = false;
+            _moveStart = _host.Position;
+            _movedAtCheck = _movedSum;
+
+            return false;
+        }
+
+        if (_repathTime <= ApproachLook)
+        {
+            return false;
+        }
+
+        var moved = MovedDistance();
+        var progress = moved - _movedAtCheck;
+
+        _movedAtCheck = moved;
+
+        if (progress >= WalkProgress)
+        {
+            _walkMoved = true;
+
+            return false;
+        }
+
+        return _walkMoved;
     }
 
     private TargetPlaces Places => _host.Places ?? (_ownPlaces ??= new TargetPlaces());

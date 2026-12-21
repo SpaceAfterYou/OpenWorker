@@ -192,6 +192,7 @@ public sealed partial class AiMachine
         _gazing = false;
 
         ResetApproach();
+        ResetRunaway();
         ResetDamage();
         ResetFollower();
     }
@@ -1291,8 +1292,11 @@ public sealed partial class AiMachine
                 break;
 
             case AiState.Gaze:
-            case AiState.Runaway:
                 UpdateMovement(state);
+                break;
+
+            case AiState.Runaway:
+                UpdateRunaway(elapsed);
                 break;
 
             case AiState.SelectAction:
@@ -1489,12 +1493,7 @@ public sealed partial class AiMachine
     /// </summary>
     private void UpdateMovement(AiState state)
     {
-        if (state == AiState.Runaway && IsFarFromHome())
-        {
-            return;
-        }
-
-        if (state is AiState.Gaze or AiState.Runaway && Target is null)
+        if (state == AiState.Gaze && Target is null)
         {
             ClearTarget();
             ChangeState(AiState.Wait);
@@ -1725,15 +1724,7 @@ public sealed partial class AiMachine
                 _host.StopMoving(true);
             }
 
-            if (_host.UseSkill(_skill, target.Value))
-            {
-                StartCooldown(_skill);
-
-                _skillStarted = true;
-                _preSkillDamageCount = 0;
-                _hitCount = 0;
-                _lastSkillTime = 0f;
-            }
+            UseSkillOn(target.Value, _skill);
 
             return;
         }
@@ -1754,7 +1745,36 @@ public sealed partial class AiMachine
             return;
         }
 
+        // A walk that is blocked gets nowhere: the monster uses the skill from where it stands, if it can, and tries again at
+        // the next look.
+        if (IsWalkBlocked())
+        {
+            if (_host.CanAttack && LooksAt(target.Value, _skill))
+            {
+                _host.StopMoving(true);
+
+                UseSkillOn(target.Value, _skill);
+            }
+
+            return;
+        }
+
         Approach(target.Value, _skill);
+    }
+
+    private void UseSkillOn(AiTarget target, AiSkill skill)
+    {
+        if (!_host.UseSkill(skill, target))
+        {
+            return;
+        }
+
+        StartCooldown(skill);
+
+        _skillStarted = true;
+        _preSkillDamageCount = 0;
+        _hitCount = 0;
+        _lastSkillTime = 0f;
     }
 
     /// <summary>
@@ -1863,19 +1883,5 @@ public sealed partial class AiMachine
 
         // Near its home is home: the monster stays where it stopped and waits.
         ChangeState(AiState.Wait);
-    }
-
-    private void StartRunaway()
-    {
-        if (Target is not { } target || !_host.CanMove)
-        {
-            return;
-        }
-
-        _runawayCount++;
-
-        var destination = PlaceAround(target, _settings.TargetDistanceMin, Math.Max(_settings.TargetDistanceMax, _settings.TargetDistanceMin), 180f - _settings.AngleMax, 180f);
-
-        _host.MoveTo(destination, true);
     }
 }
