@@ -50,6 +50,13 @@ public sealed class MonsterPartsTest
 
     private const string MachinaFile = "MOB_9037_DeusExMachina_All";
 
+    /// <summary>
+    /// The car of the defence: its table cylinder is 150 wide and the one of its file 340.
+    /// </summary>
+    private const int Car = 10190060;
+
+    private const string CarFile = "MOB_0046_NEDDefenseCar_100";
+
     private static readonly AttackTrigger Circle = new(0, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 450, 200, 0);
 
     private static string Folder(string variable)
@@ -320,6 +327,52 @@ public sealed class MonsterPartsTest
 
             Assert.IsLessThan(hand, stage.Creatures.PartsOf(stage.Machina).First.Health, "the hand took the blow");
             Assert.AreEqual(health, stage.World.Get<CreatureComponent>(stage.Machina).Health, "the monster did not");
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// A blow of a monster lands on a defended monster, and a shot of a monster runs into it, as for any monster: by the cylinder of
+    /// the file beside its action file, not that of the table.
+    /// </summary>
+    [TestMethod]
+    public Task ABlowOfAMonsterFindsADefendedMonsterByTheCylinderOfItsFile() =>
+        WithMachinaAsync(stage =>
+        {
+            Assert.IsTrue(stage.Maze.CallMonsters(stage.Player, Car, 1, still: true));
+
+            var car = stage.Creatures.Living.Single(e => e != stage.Machina);
+            var table = stage.World.Get<MonsterCombatComponent>(car);
+            var file = stage.Actions.GetHitBody(CarFile)!;
+            var place = new Vector3(5000f, 5000f, 0f);
+            var attacker = stage.Creatures.BodyOf(stage.Machina)!;
+            var defended = stage.Creatures.Helpers.Defended;
+            var targets = new List<FlightTarget>();
+            var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 10, 200, 0, DamageRate: 10f, ReactionType: 0);
+
+            // A small disc of a blow, the distance given from the middle of the car.
+            AttackArea Disc(float distance) => new(blow, place + new Vector3(distance, 0f, 0f), 0f);
+
+            Assert.IsGreaterThan(table.BodyRadius + 100f, file.CylinderRadius, "the file's cylinder is wider than the table's");
+
+            stage.World.Set(car, stage.World.Get<WorldComponent>(car) with { Position = place });
+            defended.Add(car);
+
+            stage.Creatures.Helpers.AddFlightTargets(attacker, targets);
+
+            Assert.AreEqual(file.CylinderRadius, targets.Single().Radius, "a shot runs into the cylinder of the file");
+            Assert.AreEqual(file.CylinderHeight, targets.Single().Height);
+
+            var life = defended.Health(car);
+            var between = (table.BodyRadius + file.CylinderRadius) / 2f;
+
+            defended.HitBy(attacker, attacker.GetSkill(0)!.Id, blow, Disc(file.CylinderRadius + 100f), null, false);
+
+            Assert.AreEqual(life, defended.Health(car), "a blow beyond the cylinder of the file misses");
+
+            defended.HitBy(attacker, attacker.GetSkill(0)!.Id, blow, Disc(between), null, false);
+
+            Assert.IsLessThan(life, defended.Health(car), "a blow within it lands, though it is beyond the cylinder of the table");
 
             return Task.CompletedTask;
         });

@@ -162,16 +162,14 @@ public sealed class DefendedTargets
         {
             if (IsFoe(monster, creature))
             {
-                var combat = _ecs.Get<MonsterCombatComponent>(creature);
-
-                targets.Add(new FlightTarget(_ecs.Get<ActorComponent>(creature), _ecs.Get<WorldComponent>(creature).Position, combat.BodyRadius, combat.BodyHeight));
+                targets.Add(_manager.FlightTargetOf(creature, _ecs.Get<ActorComponent>(creature)));
             }
         }
     }
 
     /// <summary>
-    /// A blow of a monster lands on the defended monsters in its area, or on the one its projectile ran into. Everybody sees the
-    /// blow; a monster whose life it takes falls, and the players see it die.
+    /// A blow of a monster lands on the defended monsters in its area, by the cylinder and the hit bones of each, or on the one its
+    /// projectile ran into. Everybody sees the blow; a monster whose life it takes falls, and the players see it die.
     /// </summary>
     /// <param name="from">Where the blow comes from when it is not the monster: its trap, or where its shot burst.</param>
     internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, Vector3? from = null)
@@ -200,10 +198,9 @@ public sealed class DefendedTargets
             }
 
             var combat = _ecs.Get<MonsterCombatComponent>(creature);
-            var place = _ecs.Get<WorldComponent>(creature).Position;
             var actor = _ecs.Get<ActorComponent>(creature);
 
-            if (!(collider == (int)actor || !colliderOnly && area.Touches(place, combat.BodyRadius, combat.BodyHeight)))
+            if (!(collider == (int)actor || !colliderOnly && _manager.Strikes(creature, area, out _)))
             {
                 continue;
             }
