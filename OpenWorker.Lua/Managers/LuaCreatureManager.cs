@@ -398,7 +398,9 @@ public sealed partial class LuaCreatureManager
         }
 
         ShowHidingsTo(session, monsters);
-        Buffs?.ShowTo(session);
+
+        // The buffs of the monsters and the players it does not see are of no use to it.
+        Buffs?.ShowTo(session, e => e == player || IsInSightOf(player, e));
     }
 
     /// <summary>

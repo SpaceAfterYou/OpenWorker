@@ -15,6 +15,7 @@ using OpenWorker.Domain.Types;
 using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Channels.Components;
@@ -111,6 +112,7 @@ public sealed class WorldMazeTest
     private const int Returning = 101;
     private const int Staying = 102;
     private const int Monster = 5000;
+    private const ushort Shield = 900;
 
     private static string Vector(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:0.000},{v.Y:0.000},{v.Z:0.000}");
 
@@ -478,6 +480,14 @@ public sealed class WorldMazeTest
     {
         public const float Cell = WorldOptions.DefaultVisibilityRadius;
 
+        // One buff that lasts long enough not to run out in a test.
+        private static readonly ReadOnlyCollection<BuffRow> ShieldRows = new(
+        [
+            TestRows.Build<BuffRow>(
+                ("Id", Shield), ("AllowedPlaces", 10), ("Kind", (byte)BuffKind.Buff), ("Effect", (ushort)BuffEffect.Stats), ("Group", Shield), ("SuccessRate", 10000),
+                ("Grade", (byte)1), ("DurationMilliseconds", 10000), ("OverlapCount", (byte)1))
+        ]);
+
         private readonly FakeTimeProvider _time = new();
         private readonly SimulationClock _clock;
 
@@ -503,7 +513,7 @@ public sealed class WorldMazeTest
             Near = Placed(World, provider, NearConnection, 1, new Vector3(100f, 100f, 0f));
             Far = Placed(World, provider, FarConnection, 2, new Vector3(Cell * 4f, 100f, 0f));
             Creatures = new LuaCreatureManager(World, batch, combat, services);
-            Maze = TestMazes.Create(World, Near, batch: batch, creatures: Creatures, tables: combat, clock: _clock, channel: 1);
+            Maze = TestMazes.Create(World, Near, batch: batch, creatures: Creatures, buffs: new BuffManager(ShieldRows), tables: combat, clock: _clock, channel: 1);
             Sight = new WorldMazeSight(World);
             Audience = new MazeAudience(World, Sight);
 
@@ -584,6 +594,9 @@ public sealed class WorldMazeTest
 
     private static PlayerFrame[] Told(RecordingConnection connection, WorldOpcode opcode) =>
         connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.World, (byte)opcode)).ToArray();
+
+    private static int Buffs(RecordingConnection connection, int actor) =>
+        connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffUpdateBt) && e.Actor == actor);
 
     private static int Walks(RecordingConnection connection) =>
         connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Move, (byte)MoveOpcode.MoveBt));
@@ -669,6 +682,47 @@ public sealed class WorldMazeTest
             "the one who comes to see the monster is shown it and the one who no longer does is told it is gone");
 
         CollectionAssert.AreEqual(new[] { arena.Actor }, Told(arena.NearConnection, WorldOpcode.OutInfoMonster)[0].Actors);
+    });
+
+    /// <summary>
+    /// A monster that comes into the sight of a player, by the player walking up to it or the monster walking up to the player, is
+    /// shown with the buffs it carries: a buff it was given while the player saw nothing of it is not lost, and a player who loads
+    /// the maze is not shown the buffs of a monster it does not see.
+    /// </summary>
+    [TestMethod]
+    public Task AMonsterThatComesIntoSightIsShownWithItsBuffs() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+        arena.World.Set(arena.Monster, arena.World.Get<CreatureComponent>(arena.Monster) with { Health = 1000 });
+
+        Assert.IsTrue(arena.Maze.Buffs.Give(arena.Monster, Shield, 0, roll: false));
+
+        await MetricAssertions.UntilAsync(() => Buffs(arena.NearConnection, arena.Actor) == 1, "the player who sees the monster is told its buff");
+
+        arena.Creatures.ShowAllTo(arena.Far);
+
+        // The player walks up to it: the monster, then what it carries.
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Buffs(arena.FarConnection, arena.Actor) >= 1, "the player is shown the buff of the monster");
+
+        var frames = arena.FarConnection.Frames.Select(PlayerFrame.Open).ToList();
+        var shown = frames.FindIndex(e => e.Is(GroupOpcode.World, (byte)WorldOpcode.OtherInfosMonster));
+        var buff = frames.FindIndex(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffUpdateBt) && e.Actor == arena.Actor);
+
+        Assert.IsGreaterThanOrEqualTo(0, shown, "the player is shown the monster");
+        Assert.IsGreaterThan(shown, buff, "the buff comes after the monster");
+
+        // The player goes away and the monster walks up to it.
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell * 4f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OutInfoMonster).Length == 1, "the player is told the monster is gone");
+
+        arena.Body.Teleport(new Vector3((SightArena.Cell * 3f) + 100f, 550f, 0f));
+        arena.Advance(1);
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoMonster).Length == 1 && Buffs(arena.FarConnection, arena.Actor) == 2,
+            "the monster that comes to the player is shown with its buff");
     });
 
     private static Entity Placed(World world, OpenWorker.DependencyInjection.ArchComponentProvider provider, RecordingConnection connection, int person, Vector3 position)

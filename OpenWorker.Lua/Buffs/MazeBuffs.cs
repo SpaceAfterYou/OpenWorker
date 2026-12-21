@@ -21,7 +21,8 @@ namespace OpenWorker.Lua.Buffs;
 /// The buffs of everyone in one maze instance: the players who are in it and the monsters something has buffed. Every buff
 /// goes through <see cref="Give(Entity, int, Entity)"/> or one of the hit paths that call it; the maze steps them on its
 /// clock. What a buff shows (06/14 to 06/17, the stats it changes, the life and gauges it gives or takes) goes to every
-/// member of the instance.
+/// member of the instance, or in an open maze of the world to the players who see its carrier; a player who comes to see the
+/// carrier is shown its buffs then.
 /// </summary>
 public sealed partial class MazeBuffs
 {
@@ -609,23 +610,46 @@ public sealed partial class MazeBuffs
     }
 
     /// <summary>
-    /// Tells a player who comes into a maze that runs the buffs everyone in it carries.
+    /// Tells a player who comes into a maze that runs the buffs those in it carry; <paramref name="sees"/> says whose, everyone's
+    /// when it is not given.
     /// </summary>
-    public void ShowTo(ServerSessionComponent session)
+    public void ShowTo(ServerSessionComponent session, Func<Entity, bool>? sees = null)
     {
         foreach (var (carrier, book) in _books)
         {
-            if (!_ecs.IsAlive(carrier))
+            if (sees is null || sees(carrier))
             {
-                continue;
+                Show(session, carrier, book);
             }
+        }
+    }
 
-            var actor = _ecs.Get<ActorComponent>(carrier);
-
-            foreach (var buff in book.Buffs)
+    /// <summary>
+    /// Tells a player the buffs of the given creatures, which it has just come to see.
+    /// </summary>
+    public void ShowTo(ServerSessionComponent session, IEnumerable<Entity> carriers)
+    {
+        foreach (var carrier in carriers)
+        {
+            if (_books.TryGetValue(carrier, out var book))
             {
-                session.Send(new SkillUpdateBuffResponse { Target = actor, Buff = (short)buff.Buff, Time = Time(buff), Count = buff.Count, Owner = buff.Owner });
+                Show(session, carrier, book);
             }
+        }
+    }
+
+    private void Show(ServerSessionComponent session, Entity carrier, BuffBook book)
+    {
+        if (!_ecs.IsAlive(carrier))
+        {
+            return;
+        }
+
+        var actor = _ecs.Get<ActorComponent>(carrier);
+
+        foreach (var buff in book.Buffs)
+        {
+            session.Send(new SkillUpdateBuffResponse { Target = actor, Buff = (short)buff.Buff, Time = Time(buff), Count = buff.Count, Owner = buff.Owner });
         }
     }
 

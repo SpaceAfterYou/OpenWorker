@@ -101,6 +101,7 @@ public sealed partial class LuaCreatureManager
 
             TellMonsters(player, session, monsters);
             ShowHidingsTo(session, monsters);
+            Buffs?.ShowTo(session, monsters);
         }
     }
 
@@ -204,6 +205,7 @@ public sealed partial class LuaCreatureManager
                 Send(session, walk);
 
                 ShowHidingsTo(session, [monster]);
+                Buffs?.ShowTo(session, [monster]);
             }
         }
 
