@@ -182,6 +182,9 @@ public sealed class PersonSnapshots(World world, IEnumerable<IPersonDocumentSour
             grades,
             (int[])inventory.QuickSlotCards.Clone(),
             (int[])inventory.QuickSlotItems.Clone(),
-            world.TryGet<FatiguePointsComponent>(player, out var fatigue) ? new PersonFatigue(fatigue.Common, fatigue.Bonus, fatigue.RefilledAt) : null);
+            world.TryGet<FatiguePointsComponent>(player, out var fatigue) ? new PersonFatigue(fatigue.Common, fatigue.Bonus, fatigue.RefilledAt) : null,
+            world.TryGet<AppearanceComponent>(player, out var look)
+                ? new PersonLook(look.HairStyle.Look, look.HairColor.Look, look.EyeColor.Look, look.SkinColor.Look)
+                : null);
     }
 }

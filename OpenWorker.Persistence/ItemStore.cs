@@ -184,6 +184,14 @@ public static class ItemStore
                         .Append("\"FatigueRefilledAt\" = ").Append(Add(fatigue.RefilledAt is { } at ? at : DBNull.Value, NpgsqlDbType.TimestampTz)).Append(", ");
                 }
 
+                if (state.Look is { } look)
+                {
+                    sql.Append("\"EquippedHairStyle\" = ").Append(Add(look.HairStyle)).Append(", ")
+                        .Append("\"EquippedHairColor\" = ").Append(Add(look.HairColor)).Append(", ")
+                        .Append("\"EquippedEyeColor\" = ").Append(Add(look.EyeColor)).Append(", ")
+                        .Append("\"EquippedSkinColor\" = ").Append(Add(look.SkinColor)).Append(", ");
+                }
+
                 sql.Append("\"UpdatedAt\" = ").Append(Add(now))
                     .Append(" WHERE \"Id\" = ").Append(Add(changes.Person));
                 End();

@@ -23,7 +23,9 @@ using OpenWorker.Gameplay.Modules.Maze.Extensions;
 using OpenWorker.Gameplay.Modules.Npcs;
 using OpenWorker.Gameplay.Modules.Npcs.Components;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
+using OpenWorker.Gameplay.Modules.Persons.Extensions;
 using OpenWorker.Gameplay.Modules.Progress;
 using OpenWorker.Gameplay.Modules.Progress.Components;
 using OpenWorker.Gameplay.Modules.Quests;
@@ -117,6 +119,7 @@ public sealed class PersistenceTest
         public InventoryPersistence Inventories { get; }
         public InventoryService Items { get; }
         public PersonSkills Skills { get; }
+        public AppearanceManager Appearances { get; }
         public PersonStateQuestStore Quests { get; }
         public PersonStateStore States { get; }
         public PersistenceWriter Writer { get; }
@@ -143,12 +146,18 @@ public sealed class PersistenceTest
             Items = new InventoryService(World, catalog, new LocalItemSerials());
             Skills = new PersonSkills(World, states, Empty<CharacterInfoRow>());
             Quests = new PersonStateQuestStore(states);
+            Appearances = new AppearanceManager(
+                World,
+                states,
+                new ReadOnlyCollection<AppearanceRow>([.. new[] { 1101, 2101 }.Select(e => TestRows.Build<AppearanceRow>(("Id", e)))]),
+                new FakeTimeProvider(),
+                new NoAppearanceAudience());
 
             var snapshots = new PersonSnapshots(
                 World,
                 [
                     new SkillDocumentSource(), QuestManager.Document, AkashicRecordBook.Document, AchievementManager.Document,
-                    SharePointManager.Document, NpcCreditManager.Document, MazeEntryLimits.Document
+                    SharePointManager.Document, NpcCreditManager.Document, MazeEntryLimits.Document, AppearanceManager.Document
                 ],
                 [new PersonPlaceStore(Options.Create(new InstanceOptions { Location = District }))]);
 
@@ -496,6 +505,62 @@ public sealed class PersistenceTest
             Assert.AreEqual(new FatiguePointsComponent { Common = 120, Bonus = 30, RefilledAt = Refilled }, world.Get<FatiguePointsComponent>(back), "the fatigue, with the row");
 
             Assert.AreEqual(new Vector3(50, 60, 70), world.Get<WorldComponent>(back).Position, "the place in the district");
+        });
+    }
+
+    [TestMethod]
+    public async Task TheAppearancesOwnedAndTheLookWornSurviveALogoutAndANewLogin()
+    {
+        var (account, person) = await CreatePersonAsync("dresser");
+
+        await using (var first = new Server())
+        {
+            await first.StartAsync();
+
+            var player = await first.EnterAsync(account, person);
+            var row = await RowAsync(person);
+
+            await first.Loop.InvokeAsync(async () =>
+            {
+                first.World.Add(player, row.ToAppearanceComponent(), new OwnedAppearanceComponent());
+
+                await first.Appearances.EnterAsync(player, person, CancellationToken.None);
+
+                Assert.AreEqual(AppearanceGrant.Granted, first.Appearances.Grant(player, 1101, 0));
+                Assert.AreEqual(AppearanceGrant.Granted, first.Appearances.Grant(player, 2101, 60));
+                Assert.IsTrue(first.Appearances.Equip(player, 1101, 2101, 0, 0));
+            });
+
+            Assert.IsTrue(await first.Flush.FlushAsync());
+
+            var written = await RowAsync(person);
+
+            Assert.AreEqual((1101, 2101), (written.EquippedHairStyle, written.EquippedHairColor), "the look is in the row after a round of the flush");
+
+            await first.LeaveAsync(player);
+        }
+
+        await using var second = new Server();
+
+        await second.StartAsync();
+
+        var back = await second.EnterAsync(account, person);
+        var again = await RowAsync(person);
+
+        await second.Loop.InvokeAsync(async () =>
+        {
+            second.World.Add(back, again.ToAppearanceComponent(), new OwnedAppearanceComponent());
+
+            await second.Appearances.EnterAsync(back, person, CancellationToken.None);
+
+            var look = second.World.Get<AppearanceComponent>(back);
+
+            Assert.AreEqual(((short)1101, (short)2101), (look.HairStyle.Look, look.HairColor.Look), "the look worn");
+
+            var owned = second.World.Get<OwnedAppearanceComponent>(back).Book!.Owned;
+
+            CollectionAssert.AreEqual(new ushort[] { 1101, 2101 }, owned.Select(e => e.Id).ToArray(), "what the person owns");
+            Assert.AreEqual((0L, 946_684_800L + 3600), (owned[0].EndsAt, owned[1].EndsAt), "and until when");
         });
     }
 

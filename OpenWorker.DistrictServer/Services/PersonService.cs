@@ -1,4 +1,5 @@
-﻿using OpenWorker.Gameplay.Modules.Persons.Components;
+﻿using OpenWorker.Gameplay.Modules.Persons;
+using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.MyRoom;
@@ -88,6 +89,7 @@ public sealed partial class PersonService(
     SharePointManager sharePoints,
     NpcCreditManager npcCredit,
     ItemUseLimits itemUse,
+    AppearanceManager appearances,
     MazeEntryLimits entryLimits,
     InfiniteTower tower,
     BuffMemory buffMemory,
@@ -239,6 +241,9 @@ public sealed partial class PersonService(
         await sharePoints.EnterDistrictAsync(context.Player, person.Id, Location, context.CancellationToken);
         await npcCredit.EnterAsync(context.Player, person.Id, context.CancellationToken);
         await itemUse.EnterAsync(context.Player, person.Id, context.CancellationToken);
+
+        // The appearances the person owns, and the look it wears taken from them.
+        await appearances.EnterAsync(context.Player, person.Id, context.CancellationToken);
 
         // How often the person entered the mazes today: the board shows what is left of the limits.
         await entryLimits.EnterAsync(context.Player, person.Id, context.CancellationToken);

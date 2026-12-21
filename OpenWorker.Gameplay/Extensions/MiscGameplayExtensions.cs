@@ -9,6 +9,7 @@ using OpenWorker.Gameplay.Modules.Boosters.Components;
 using OpenWorker.Gameplay.Modules.DailyMissions.Components;
 using OpenWorker.Gameplay.Modules.Helpers.Components;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Progress;
 using OpenWorker.Gameplay.Modules.Ranking;
 using OpenWorker.Gameplay.Modules.SoulMetry.Components;
@@ -70,6 +71,12 @@ public static class MiscGameplayExtensions
 
         services.AddSingleton<IVaccumRewards, InteractionRewards>();
         services.AddSingleton<VaccumManager>();
+
+        // The appearances a person owns and wears: a server where players see each other says who is told of a change of look.
+        services.TryAddSingleton<IAppearanceAudience, NoAppearanceAudience>();
+        services.AddSingleton<AppearanceManager>();
+        services.AddSingleton<IMiscTick>(provider => provider.GetRequiredService<AppearanceManager>());
+        services.AddSingleton(AppearanceManager.Document);
 
         services.AddSingleton<HelperCatalog>();
         services.AddSingleton<HelperStats>();

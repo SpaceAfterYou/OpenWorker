@@ -60,5 +60,10 @@ public enum PersonStateKind : byte
     /// <summary>
     /// How far the person has climbed the infinite tower and how many chapters it entered today.
     /// </summary>
-    InfiniteTower = 16
+    InfiniteTower = 16,
+
+    /// <summary>
+    /// The appearances the person owns and when each ends. The look it wears is kept in its row.
+    /// </summary>
+    Appearance = 17
 }
