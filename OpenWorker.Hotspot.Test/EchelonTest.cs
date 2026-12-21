@@ -2,7 +2,11 @@ using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Text;
 using Arch.Core;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenWorker.Commands;
+using OpenWorker.Commands.Abstractions;
+using OpenWorker.Commands.Persons;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
@@ -204,6 +208,38 @@ public sealed class EchelonTest
         fixture.World.Set(fixture.Player, new LevelComponent(Start, 0));
         await fixture.Echelon.TickAsync(CancellationToken.None);
         Assert.IsEmpty(fixture.BoostersOn, "A character at the start has none.");
+    }
+
+    /// <summary>
+    /// A game master puts the account on a level with the experience that fits in it; what does not fit, or is no level of the
+    /// table, changes nothing. The booster follows at once, and the characters who see the player are told.
+    /// </summary>
+    [TestMethod]
+    public async Task TheEchelonCommandSetsAnExistingLevelThatTheExperienceFitsIn()
+    {
+        using var fixture = new Fixture(level: Start - 1);
+
+        var services = new ServiceCollection().AddSingleton(fixture.Echelon).BuildServiceProvider();
+        ICommand command = new EchelonCommand(services);
+
+        async Task<bool> RunAsync(params string[] tokens) => await command.TryExecute(fixture.Player, tokens);
+
+        Assert.IsFalse(await RunAsync(), "No level.");
+        Assert.IsFalse(await RunAsync("two"), "Not a number.");
+        Assert.IsFalse(await RunAsync("0"), "No level 0.");
+        Assert.IsFalse(await RunAsync("4"), "Past the table.");
+        Assert.IsFalse(await RunAsync("1", "100"), "As much as the level asks for is the next level.");
+        Assert.IsFalse(await RunAsync("3", "1"), "The last level has no experience.");
+        Assert.IsFalse(await RunAsync("1", "-1"));
+        Assert.AreEqual(new RankComponent(0, 0), fixture.Rank);
+
+        Assert.IsTrue(await RunAsync("2", "150"));
+        Assert.AreEqual(new RankComponent(2, 150), fixture.Rank);
+        CollectionAssert.AreEqual(new[] { SecondBooster }, fixture.BoostersOn);
+        CollectionAssert.AreEqual(new byte[] { 2 }, fixture.Told.Told);
+
+        await MetricAssertions.UntilAsync(() => Told(fixture).Length == 1, "The player is told.");
+        Assert.AreEqual(((byte)2, 150, true), Told(fixture).Single());
     }
 
     /// <summary>
