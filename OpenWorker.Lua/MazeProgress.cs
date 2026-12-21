@@ -59,10 +59,17 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
 
     private HashSet<int> UsedBoxes { get; } = [];
 
+    private List<int> FallenBoxes { get; } = [];
+
     public IReadOnlyCollection<int> Cleared => ClearedSectors;
     public IReadOnlyCollection<int> OpenGates => Gates.Where(e => e.Value).Select(e => e.Key).ToArray();
     public IReadOnlyCollection<int> OpenPortals => Portals.Where(e => e.Value).Select(e => e.Key).ToArray();
     public IReadOnlyCollection<int> ClosedPortals => Portals.Where(e => !e.Value).Select(e => e.Key).ToArray();
+
+    /// <summary>
+    /// The spawn boxes that name an object for the scene script and have lost a monster, once each, in the order they did.
+    /// </summary>
+    public IReadOnlyCollection<int> FallenSpawnBoxes => FallenBoxes.ToArray();
 
     /// <summary>
     /// The interaction objects of the map that the table knows, by their box, in the order of the map.
@@ -159,6 +166,17 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
         Interactions[value.Box] = value;
 
         return true;
+    }
+
+    /// <summary>
+    /// A monster of the spawn box died. The scene script of a player who comes later hears of the box when it names an object.
+    /// </summary>
+    public void NoteMonsterDied(int spawnBox)
+    {
+        if (batch.EventBox.MonsterSpawns.Find(spawnBox) is { ObjectKey.Length: > 0 } && !FallenBoxes.Contains(spawnBox))
+        {
+            FallenBoxes.Add(spawnBox);
+        }
     }
 
     /// <summary>

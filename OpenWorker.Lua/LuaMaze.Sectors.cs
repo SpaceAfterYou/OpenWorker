@@ -56,6 +56,7 @@ public partial class LuaMaze
 
         creatureManager.Remove(target);
 
+        Progress.NoteMonsterDied(place.SpawnBox);
         RespawnLater(place.SpawnBox, identifier);
 
         return (identifier, place, position);
