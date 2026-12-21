@@ -25,7 +25,7 @@ public static class PlayerCombatType
     public const int Second = 1;
 
     /// <summary>
-    /// The type of the passive skills of the table that swap the combat type of the player who plays them.
+    /// The passive type of the skills of the table that swap the combat type of the player who plays them.
     /// </summary>
     private const byte SwappingPassiveType = 14;
 
@@ -48,9 +48,10 @@ public static class PlayerCombatType
     }
 
     /// <summary>
-    /// The player plays a passive skill that was allowed: one that swaps the combat type does it.
+    /// The player plays a skill that was allowed, active or passive: one of the passive type that swaps the combat type does it,
+    /// as the client does when it plays the skill.
     /// </summary>
-    public static void OnPassiveSkill(World world, Entity player, in SkillRow skill)
+    public static void OnSkillPlayed(World world, Entity player, in SkillRow skill)
     {
         if (skill.PassiveType == SwappingPassiveType)
         {

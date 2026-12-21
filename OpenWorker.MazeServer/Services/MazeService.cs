@@ -271,7 +271,7 @@ public sealed partial class MazeService(
     /// The player starts a skill. It must be the player's own and in its deck, its cooldown over and its cost payable, and the
     /// skill the player plays in a maze must have come to the moment it may be cut; a refusal is the answer 06/09 with the code
     /// the client shows, and nothing starts. The skill starts from the place the client gives when the player could be there,
-    /// from the place the server keeps otherwise.
+    /// from the place the server keeps otherwise. A skill that swaps the combat type of the player does it once it has started.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, SkillActiveSkillRequest request)
     {
@@ -312,6 +312,12 @@ public sealed partial class MazeService(
         {
             ecs.Get<LuaMaze>(context.Player).StartSkill(context.Player, skill.Skill, position, ModeOf(context.Player, skill));
             ecs.Get<LuaMaze>(context.Player).CountHiddenEventDeckSkill(context.Player, skill.Skill, skill.SkillDeckIndex);
+        }
+
+        // The client plays the skill and then swaps, so the skill itself played in the type it began in.
+        if (skillUse.TryGetSkill(skill.Skill, out var played))
+        {
+            PlayerCombatType.OnSkillPlayed(ecs, context.Player, played);
         }
 
         return ValueTask.CompletedTask;
@@ -476,7 +482,7 @@ public sealed partial class MazeService(
 
         if (skillUse.TryGetSkill(skill, out var passive))
         {
-            PlayerCombatType.OnPassiveSkill(ecs, player, passive);
+            PlayerCombatType.OnSkillPlayed(ecs, player, passive);
         }
 
         session.Send(new SkillPassiveResponse());

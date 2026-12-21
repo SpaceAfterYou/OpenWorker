@@ -135,7 +135,7 @@ public sealed class SkillPlayback
     private ActionAnimation? _comboClip;
 
     /// <param name="speed">The attack speed of the player as a share of the normal one: 1.2 plays the animations a fifth faster.</param>
-    /// <param name="mode">The level and divergence the skill is played with; without one every event of the animations counts.</param>
+    /// <param name="mode">The level, divergence and combat type the skill is played with; without one every event of the animations counts.</param>
     public SkillPlayback(SkillAnimations animations, float speed = 1f, SkillMode? mode = null)
     {
         _animations = animations;
