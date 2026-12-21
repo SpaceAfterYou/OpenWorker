@@ -31,7 +31,7 @@ public sealed class PersonChanges
 
 /// <summary>
 /// The numbers of a person kept in its row: level, experience, the wallet, how far its storages are extended,
-/// its quick slots and, when the server knows it, its fatigue.
+/// its quick slots and, when the server knows them, its fatigue and the look it wears.
 /// </summary>
 public sealed record PersonStateChanges(
     byte Level,
@@ -43,12 +43,18 @@ public sealed record PersonStateChanges(
     byte[] StorageGrades,
     int[] QuickSlotCards,
     int[] QuickSlotItems,
-    PersonFatigue? Fatigue = null);
+    PersonFatigue? Fatigue = null,
+    PersonLook? Look = null);
 
 /// <summary>
 /// The fatigue of a person: the points of the day, the points saved up, and when they were last filled up.
 /// </summary>
 public readonly record struct PersonFatigue(short Common, short Bonus, DateTime? RefilledAt);
+
+/// <summary>
+/// The appearance a person wears in each of the four slots, 0 for a slot left bare.
+/// </summary>
+public readonly record struct PersonLook(short HairStyle, short HairColor, short EyeColor, short SkinColor);
 
 /// <summary>
 /// Where a person stands in a district, kept so that the next entry from the gate starts there.

@@ -54,7 +54,12 @@ public enum PersonSections : ushort
     Echelon = 1 << 9,
 
     /// <summary>
+    /// The appearances the person wears.
+    /// </summary>
+    Look = 1 << 10,
+
+    /// <summary>
     /// The parts kept in the row of the person.
     /// </summary>
-    Row = Currencies | Level | Inventory
+    Row = Currencies | Level | Inventory | Look
 }

@@ -4,6 +4,7 @@ using OpenWorker.Gameplay.Modules.Boosters;
 using OpenWorker.Gameplay.Modules.DailyMissions;
 using OpenWorker.Gameplay.Modules.Helpers;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.SoulMetry;
 using OpenWorker.Hotspot.Modules.Boosters.Enums;
 
@@ -19,7 +20,8 @@ public sealed class MiscStateLoader(
     BoosterManager boosters,
     HelperManager helpers,
     ItemUseLimits itemUse,
-    AttendanceManager attendance)
+    AttendanceManager attendance,
+    AppearanceManager appearances)
 {
     public async ValueTask EnterMazeAsync(Entity player, int person, CancellationToken cancellationToken)
     {
@@ -29,5 +31,6 @@ public sealed class MiscStateLoader(
         await helpers.EnterMazeAsync(player, person, cancellationToken);
         await boosters.EnterAsync(player, person, BoosterConsumeArea.Maze, cancellationToken);
         await attendance.EnterAsync(player, person, cancellationToken);
+        await appearances.EnterAsync(player, person, cancellationToken);
     }
 }

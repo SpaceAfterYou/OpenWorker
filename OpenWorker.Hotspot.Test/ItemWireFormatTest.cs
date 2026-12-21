@@ -1,10 +1,12 @@
 using OpenWorker.Hotspot.Modules.Items.Extensions;
+using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Modules.Items.Responses;
 using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.ItemSetup.Requests;
 using OpenWorker.Hotspot.Modules.ItemSetup.Responses;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
+using OpenWorker.Hotspot.Modules.Shop.Types;
 using OpenWorker.Wire;
 
 namespace OpenWorker.Hotspot.Test;
@@ -68,6 +70,37 @@ public sealed class ItemWireFormatTest
         Assert.AreEqual(12, list[9]);
         Assert.AreEqual(2, list[13]);
         Assert.AreEqual(9, list[14]);
+    }
+
+    [TestMethod]
+    public void TheAppearanceWindowIsTheListOfWhatIsOwnedAndTheLookOfAnActorAsTheClientReadsThem()
+    {
+        var list = WireBytes.Of(new ItemAppearanceLoadResponse
+        {
+            List = [new CashAppearanceValue { Appearance = 0x0102, EndsAt = 0x0A }, new CashAppearanceValue { Appearance = 7, EndsAt = 0 }]
+        });
+
+        // The count as one byte, then each appearance as two bytes and the end time as eight.
+        CollectionAssert.AreEqual(
+            ToBytes(w =>
+            {
+                w.Write((byte)2);
+                w.Write((ushort)0x0102);
+                w.Write(0x0AL);
+                w.Write((ushort)7);
+                w.Write(0L);
+            }),
+            list);
+
+        var look = WireBytes.Of(new ItemAppearanceEquipResponse { Actor = 0x01020304, HairStyle = 1, HairColor = 2, EyeColor = 3, SkinColor = 0x0405 });
+
+        CollectionAssert.AreEqual(new byte[] { 4, 3, 2, 1, 1, 0, 2, 0, 3, 0, 5, 4 }, look);
+
+        var picked = new MemoryStream(new byte[] { 1, 0, 2, 0, 3, 0, 5, 4 });
+        var request = new ItemAppearanceEquipRequest(new BinaryReader(picked));
+
+        Assert.AreEqual(((ushort)1, (ushort)2, (ushort)3, (ushort)0x0405), (request.HairStyle, request.HairColor, request.EyeColor, request.SkinColor));
+        Assert.AreEqual(picked.Length, picked.Position, "the request is the four slots and nothing more");
     }
 
     [TestMethod]

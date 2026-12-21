@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IQuestTitles, QuestTitles>());
         services.Replace(ServiceDescriptor.Singleton<IItemTitles, ItemTitles>());
         services.Replace(ServiceDescriptor.Singleton<IEchelonAudience, EchelonAudience>());
+        services.Replace(ServiceDescriptor.Singleton<IAppearanceAudience, AppearanceAudience>());
 
         return services
             .AddSingleton<PersonRegistry>()

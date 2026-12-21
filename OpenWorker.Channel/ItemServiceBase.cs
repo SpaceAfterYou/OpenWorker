@@ -2,6 +2,7 @@ using Arch.Core;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Handler.Abstractions;
 using OpenWorker.Hotspot.Handler.DataTypes;
@@ -18,7 +19,7 @@ namespace OpenWorker.Channel;
 /// <summary>
 /// The requests of the client about its inventory. A district and a maze answer them the same way.
 /// </summary>
-public abstract class ItemServiceBase(World world, InventoryService inventory, ItemUseService use) :
+public abstract class ItemServiceBase(World world, InventoryService inventory, ItemUseService use, AppearanceManager? appearances = null) :
     IHotspotHandler<ItemInventoryInfoRequest>,
     IHotspotHandler<ItemBankInfoRequest>,
     IHotspotHandler<ItemMoveRequest>,
@@ -262,10 +263,17 @@ public abstract class ItemServiceBase(World world, InventoryService inventory, I
     }
 
     /// <summary>
-    /// The client has appearance items, which this server does not have yet.
+    /// The player picks the look it wears: what it owns of the four appearances it asks for is put on, and the player and
+    /// everybody who sees it are told the look. A server that keeps no appearances refuses.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemAppearanceEquipRequest request)
     {
+        if (appearances?.Equip(context.Player, request.HairStyle, request.HairColor, request.EyeColor, request.SkinColor) != true &&
+            world.TryGet<ServerSessionComponent>(context.Player, out var session))
+        {
+            session.Send(new ErrorMessageResponse(MessageOpcode.From(GroupOpcode.Item, ItemOpcode.AppearanceEquip), InventoryService.Refused));
+        }
+
         return ValueTask.CompletedTask;
     }
 }
