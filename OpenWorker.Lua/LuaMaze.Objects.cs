@@ -216,7 +216,8 @@ public partial class LuaMaze
 
                 member.HeldConditions[box] = held;
 
-                if (TryGetObject(member.Player, box, out var value) && MazeObjectRules.OnCondition(value, held, row.CountMax) is { } changed)
+                if (TryGetObject(member.Player, box, out var value) &&
+                    MazeObjectRules.OnCondition(value, held, row.CountMax, Progress.IsPrivate(box)) is { } changed)
                 {
                     Tell(member.Player, Put(member, changed));
                 }

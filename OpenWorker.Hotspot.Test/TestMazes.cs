@@ -71,7 +71,8 @@ internal static class TestMazes
     public static LuaMaze Create(World world, Entity player, ILogger<LuaMaze>? logger = null, SimulationClock? clock = null, LuaState? state = null, string map = EmptyMap,
         VBatchFile? batch = null, QuestManager? quests = null, MazeReporter? reports = null, Guid instance = default, BuffManager? buffs = null,
         LuaCreatureManager? creatures = null, SkillActionProvider? actions = null, CombatTables? tables = null, int sceneAttacker = 0,
-        UnityEvents? unity = null, HiddenEventCatalog? hiddenEvents = null, byte channel = 0, int party = 0)
+        UnityEvents? unity = null, HiddenEventCatalog? hiddenEvents = null, byte channel = 0, int party = 0,
+        ReadOnlyCollection<InteractionObjectRow>? interactions = null)
     {
         batch ??= Map(map);
         tables ??= new CombatTables(None<MonsterRow>(), None<StatusRow>(), None<SkillRow>(), None<CharacterInfoRow>());
@@ -84,7 +85,7 @@ internal static class TestMazes
             buffs ?? new BuffManager(None<BuffRow>()),
             quests ?? Quests(world),
             batch,
-            None<InteractionObjectRow>().IndexBy(e => e.Id),
+            (interactions ?? None<InteractionObjectRow>()).IndexBy(e => e.Id),
             actions ?? new SkillActionProvider(None<SkillRow>(), NullLogger<SkillActionProvider>.Instance),
             tables,
             default,

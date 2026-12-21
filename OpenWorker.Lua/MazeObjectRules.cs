@@ -17,19 +17,21 @@ public static class MazeObjectRules
     }
 
     /// <summary>
-    /// The object after the person started or stopped holding the quest condition it asks for, or null when nothing changes
-    /// for the person. It turns on, and shows, only while it has uses left; turning off leaves it in sight.
+    /// The object after the person started or stopped holding the quest condition it asks for, or null when the person is told
+    /// nothing. It turns on, and shows, only while it has uses left. A private object is the person's own and turns off with
+    /// the condition, staying in sight. A public one is the maze's: one person's condition never turns it off, and a person who
+    /// takes the condition is told it is on even when the maze has it on already.
     /// </summary>
-    public static MazeInteractionValue? OnCondition(MazeInteractionValue value, bool held, int mostUses)
+    public static MazeInteractionValue? OnCondition(MazeInteractionValue value, bool held, int mostUses, bool isPrivate)
     {
-        if (value.Enable == held)
-        {
-            return null;
-        }
-
         if (!held)
         {
-            return value with { Enable = false };
+            return isPrivate && value.Enable ? value with { Enable = false } : null;
+        }
+
+        if (isPrivate && value.Enable)
+        {
+            return null;
         }
 
         if (value.CallCount <= 0 && mostUses > 0)
