@@ -7,7 +7,6 @@ using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Hotspot;
-using OpenWorker.Hotspot.Messages.Response.Person.Values;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Persistence;
 
