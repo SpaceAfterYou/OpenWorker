@@ -192,6 +192,7 @@ public sealed partial class AiMachine
         _gazing = false;
 
         ResetApproach();
+        ResetRunaway();
         ResetDamage();
         ResetFollower();
     }
@@ -1291,8 +1292,11 @@ public sealed partial class AiMachine
                 break;
 
             case AiState.Gaze:
-            case AiState.Runaway:
                 UpdateMovement(state);
+                break;
+
+            case AiState.Runaway:
+                UpdateRunaway(elapsed);
                 break;
 
             case AiState.SelectAction:
@@ -1489,12 +1493,7 @@ public sealed partial class AiMachine
     /// </summary>
     private void UpdateMovement(AiState state)
     {
-        if (state == AiState.Runaway && IsFarFromHome())
-        {
-            return;
-        }
-
-        if (state is AiState.Gaze or AiState.Runaway && Target is null)
+        if (state == AiState.Gaze && Target is null)
         {
             ClearTarget();
             ChangeState(AiState.Wait);
@@ -1863,19 +1862,5 @@ public sealed partial class AiMachine
 
         // Near its home is home: the monster stays where it stopped and waits.
         ChangeState(AiState.Wait);
-    }
-
-    private void StartRunaway()
-    {
-        if (Target is not { } target || !_host.CanMove)
-        {
-            return;
-        }
-
-        _runawayCount++;
-
-        var destination = PlaceAround(target, _settings.TargetDistanceMin, Math.Max(_settings.TargetDistanceMax, _settings.TargetDistanceMin), 180f - _settings.AngleMax, 180f);
-
-        _host.MoveTo(destination, true);
     }
 }
