@@ -805,6 +805,27 @@ public sealed partial class LuaCreatureManager
         return !ecs.IsAlive(monster) || ecs.Get<MonsterCombatComponent>(monster).AllowsPassiveType(type);
     }
 
+    /// <summary>
+    /// The places in the list of the targets that a skill of the kind can hurt, or null when it can hurt all of them.
+    /// </summary>
+    internal int[]? AllowedPlaces(Entity[] targets, int type)
+    {
+        if (targets.All(e => AllowsPassiveType(e, type)))
+        {
+            return null;
+        }
+
+        return [.. Enumerable.Range(0, targets.Length).Where(i => AllowsPassiveType(targets[i], type))];
+    }
+
+    /// <summary>
+    /// The targets that a skill of the kind can hurt, in their order.
+    /// </summary>
+    internal Entity[] Allowed(Entity[] targets, int type)
+    {
+        return AllowedPlaces(targets, type) is { } places ? [.. places.Select(i => targets[i])] : targets;
+    }
+
     public Entity? FindMonster(int identifier)
     {
         foreach (var creature in Creatures)
@@ -1025,7 +1046,7 @@ public sealed partial class LuaCreatureManager
 
         var file = npcs.ActionFileOf(ecs.Get<CreatureComponent>(npc).Identifier);
 
-        if (file.Length == 0 || services.Actions.GetAnimationNumber(file, animation) is not { } number)
+        if (file.Length == 0 || services.Actions.GetTownsmanAnimationNumber(file, animation) is not { } number)
         {
             return false;
         }

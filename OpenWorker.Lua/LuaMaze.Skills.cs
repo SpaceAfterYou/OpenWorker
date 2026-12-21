@@ -313,7 +313,8 @@ public partial class LuaMaze
     {
         var attacker = Ecs.Get<WorldComponent>(member.Player);
         var area = new AttackArea(hit.Trigger, attacker.Position, attacker.Rotation);
-        var targets = creatureManager.MonstersStruck(area);
+        // A monster that a script has limited to other kinds of skill is not struck by this one: it holds nothing back.
+        var targets = creatureManager.Allowed(creatureManager.MonstersStruck(area), actions.GetPassiveType(run.Skill));
 
         // A blow that lands holds the animation of the attacker for a moment, on its client as here.
         if (targets.Length > 0)

@@ -508,12 +508,12 @@ public sealed partial class SkillActionProvider(ReadOnlyCollection<SkillRow> ski
     }
 
     /// <summary>
-    /// The number a message that names an animation by number carries for an animation of a file (<see cref="AnimationNumbers"/>),
-    /// or null when the file does not have the animation or the clients number it by name.
+    /// The number a message that tells a townsman to play an animation carries for an animation of its file
+    /// (<see cref="AnimationNumbers"/>), or null when the file does not have the animation or the clients number it by name.
     /// </summary>
-    public int? GetAnimationNumber(string actionFile, string animation)
+    public int? GetTownsmanAnimationNumber(string actionFile, string animation)
     {
-        return GetFile(actionFile) is { } file ? AnimationNumbers.NumberOf(file, animation) : null;
+        return GetFile(actionFile) is { } file ? AnimationNumbers.NumberOfTownsman(file, animation) : null;
     }
 
     /// <summary>
