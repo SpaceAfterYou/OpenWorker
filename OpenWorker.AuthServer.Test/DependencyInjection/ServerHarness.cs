@@ -99,7 +99,7 @@ internal sealed class ServerHarness : IAsyncDisposable
             .ConfigureServices((context, collection) =>
             {
                 collection.AddTestPersistence();
-                collection.AddHotspot(context, EntityComponentService.Auth);
+                collection.AddHotspot(context, EntityComponentService.Auth, typeof(ServerHarness).Assembly);
 
                 services?.Invoke(collection);
 

@@ -10,9 +10,9 @@ using OpenWorker.Extensions;
 
 namespace OpenWorker.DependencyInjection;
 
-public sealed partial class ArchComponentProvider(IConfiguration configuration, ILogger<ArchComponentProvider> logger)
+public sealed partial class ArchComponentProvider(IConfiguration configuration, ServerAssemblies assemblies, ILogger<ArchComponentProvider> logger)
 {
-    private ComponentType[] Components { get; } = PrivateGetComponents(configuration, logger);
+    private ComponentType[] Components { get; } = PrivateGetComponents(configuration, assemblies, logger);
 
     private object[] Defaults => field ??= Components.Select(x => Activator.CreateInstance(x.Type)!).ToArray();
 
@@ -35,6 +35,7 @@ public sealed partial class ArchComponentProvider(IConfiguration configuration, 
 
     private static ComponentType[] PrivateGetComponents(
         IConfiguration configuration,
+        ServerAssemblies assemblies,
         ILogger<ArchComponentProvider> logger)
     {
         var target = configuration.GetValue<EntityComponentService>(ConfigurationUtils.InstanceTargetKey);
@@ -42,9 +43,7 @@ public sealed partial class ArchComponentProvider(IConfiguration configuration, 
 
         LogGettingComponents(logger, target);
 
-        var values = AppDomain.CurrentDomain
-            .GetAssemblies()
-            .SelectMany(x => x.GetTypes())
+        var values = assemblies.Types
             .Where(type =>
             {
                 var attribute = type

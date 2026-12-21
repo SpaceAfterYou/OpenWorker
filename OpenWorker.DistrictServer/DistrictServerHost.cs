@@ -104,7 +104,7 @@ public static class DistrictServerHost
         services.AddHostedService<CashShopSweepService>();
         services.AddHostedService<RewardLetterRecovery>();
 
-        services.AddHotspot(context, EntityComponentService.District);
+        services.AddHotspot(context, EntityComponentService.District, typeof(DistrictServerHost).Assembly);
 
         services.AddRegistrationService<ServerBootstrapService>();
     }

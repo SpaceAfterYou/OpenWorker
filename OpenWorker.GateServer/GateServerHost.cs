@@ -66,6 +66,6 @@ public static class GateServerHost
         services.AddPersonCreationOptions();
         services.AddRegistrationService<GateRegistrationService>();
 
-        services.AddHotspot(context, EntityComponentService.Gate);
+        services.AddHotspot(context, EntityComponentService.Gate, typeof(GateServerHost).Assembly);
     }
 }

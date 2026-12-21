@@ -2,6 +2,7 @@ using Arch.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWorker.DependencyInjection;
+using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Modules.Login.Components;
 
 namespace OpenWorker.AuthServer.Test;
@@ -13,14 +14,11 @@ public sealed class TestPlayerEntity
     [TestMethod]
     public void NewPlayerDoesNotInheritTheLoginOfAPreviousOne()
     {
-        // The component type must be loaded before the provider scans the assemblies.
-        _ = typeof(ClaimsComponent);
-
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Instance:Target"] = "Auth" })
             .Build();
 
-        var provider = new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance);
+        var provider = new ArchComponentProvider(configuration, ServerAssemblies.Of(typeof(TestPlayerEntity).Assembly), NullLogger<ArchComponentProvider>.Instance);
 
         using var world = World.Create();
 
@@ -37,13 +35,11 @@ public sealed class TestPlayerEntity
     [TestMethod]
     public void ComponentSetOnOnePlayerStaysWithThatPlayer()
     {
-        _ = typeof(ClaimsComponent);
-
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Instance:Target"] = "Auth" })
             .Build();
 
-        var provider = new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance);
+        var provider = new ArchComponentProvider(configuration, ServerAssemblies.Of(typeof(TestPlayerEntity).Assembly), NullLogger<ArchComponentProvider>.Instance);
 
         using var world = World.Create();
 

@@ -43,7 +43,7 @@ internal sealed class ServerServiceHost : IAsyncDisposable
         var services = new ServiceCollection().AddSingleton<ProbeHandler>().AddSingleton(empty).BuildServiceProvider();
 
         var executor = new HandlerExecutor(
-            new HandlerTable(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance)),
+            new HandlerTable(new HandlerTableBuilder(new HandlerBuilder(), TestAssemblies.All, NullLogger<HandlerTable>.Instance)),
             services,
             _ecs,
             new HandlerErrorBudget(new FakeTimeProvider(), Options.Create(new HandlerErrorBudgetOptions { MaxErrors = 10, Window = TimeSpan.FromMinutes(1) })),
@@ -62,7 +62,7 @@ internal sealed class ServerServiceHost : IAsyncDisposable
             Options.Create(new GameOptions { Version = "1.0" }),
             Options.Create(hotspot ?? new HotspotOptions()),
             Options.Create(new ShutdownOptions { Timeout = TimeSpan.FromSeconds(30), DrainTimeout = TimeSpan.FromSeconds(15) }),
-            new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance),
+            new ArchComponentProvider(configuration, TestAssemblies.All, NullLogger<ArchComponentProvider>.Instance),
             _state,
             new SessionTracker(),
             [],

@@ -36,6 +36,6 @@ public static class AuthServerHost
         services.AddGameplay();
         services.AddGateSyncService();
 
-        services.AddHotspot(context, EntityComponentService.Auth);
+        services.AddHotspot(context, EntityComponentService.Auth, typeof(AuthServerHost).Assembly);
     }
 }

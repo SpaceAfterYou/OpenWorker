@@ -189,7 +189,7 @@ public sealed class HandlerExecutorTest
 {
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
-    private static readonly HandlerTable Collection = new(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance));
+    private static readonly HandlerTable Collection = new(new HandlerTableBuilder(new HandlerBuilder(), TestAssemblies.All, NullLogger<HandlerTable>.Instance));
 
     private static readonly byte[] OpcodeBytes = [(byte)GroupOpcode.System, (byte)ProbeRequest.Command];
 
@@ -592,7 +592,7 @@ public sealed class HandlerExecutorTest
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)
             .AddSingleton(world)
-            .AddHotspotHandlers()
+            .AddHotspotHandlers(TestAssemblies.All)
             .BuildServiceProvider();
 
         var budget = services.GetRequiredService<HandlerErrorBudget>();

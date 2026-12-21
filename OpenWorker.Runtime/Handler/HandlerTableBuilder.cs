@@ -1,15 +1,17 @@
 ﻿using Microsoft.Extensions.Logging;
+using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.Hotspot.Handler.Extensions;
 
 namespace OpenWorker.Hotspot.Handler;
 
-public sealed partial class HandlerTableBuilder(HandlerBuilder builder, ILogger<HandlerTable> logger)
+public sealed partial class HandlerTableBuilder(HandlerBuilder builder, ServerAssemblies assemblies, ILogger<HandlerTable> logger)
 {
-    internal static IEnumerable<Type> InDomain =>
-        AppDomain.CurrentDomain.GetAssemblies()
-            .SelectMany(assembly => assembly.GetTypes())
-            .Where(TypeExtension.IsHotspotHandler);
+    /// <summary>
+    /// The classes of handlers of a server: the registration of the handlers and the table are made from the same list.
+    /// </summary>
+    internal static IEnumerable<Type> HandlersIn(ServerAssemblies assemblies) =>
+        assemblies.Types.Where(TypeExtension.IsHotspotHandler);
 
     internal Handler[] Build()
     {
@@ -53,7 +55,7 @@ public sealed partial class HandlerTableBuilder(HandlerBuilder builder, ILogger<
 
     private IEnumerable<IEnumerable<CreatedHandler>> CollectAndCreate()
     {
-        return InDomain.Select(builder.CreateForType);
+        return HandlersIn(assemblies).Select(builder.CreateForType);
     }
 
     private static IEnumerable<Handler> CreateEmptyCollection()

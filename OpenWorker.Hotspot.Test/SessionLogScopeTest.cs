@@ -30,7 +30,7 @@ namespace OpenWorker.Hotspot.Test;
 [DoNotParallelize]
 public sealed partial class SessionLogScopeTest
 {
-    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance));
+    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), TestAssemblies.All, NullLogger<HandlerTable>.Instance));
 
     /// <summary>
     /// A line the way it was when it was written: the scopes are printed at once, because the scope of a session is one
@@ -418,7 +418,7 @@ public sealed partial class SessionLogScopeTest
                 Options.Create(new GameOptions { Version = "1.0" }),
                 Options.Create(new HotspotOptions()),
                 Options.Create(new ShutdownOptions { Timeout = TimeSpan.FromSeconds(30), DrainTimeout = TimeSpan.FromSeconds(15) }),
-                new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance),
+                new ArchComponentProvider(configuration, TestAssemblies.All, NullLogger<ArchComponentProvider>.Instance),
                 _state,
                 new SessionTracker(),
                 [new CloseHandler(logs.Factory.CreateLogger<CloseHandler>())],

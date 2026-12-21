@@ -30,7 +30,7 @@ public sealed class TestMetricsWiring
                 services.AddCache();
                 services.AddPersistence();
                 services.AddSingleton<SimulationClock>();
-                services.AddHotspot(context, EntityComponentService.Auth);
+                services.AddHotspot(context, EntityComponentService.Auth, typeof(TestMetricsWiring).Assembly);
             })
             .Build();
     }

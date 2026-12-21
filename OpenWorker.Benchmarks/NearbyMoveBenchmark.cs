@@ -14,7 +14,6 @@ using OpenWorker.Domain.Enums;
 using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
-using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.League.Components;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
@@ -59,18 +58,13 @@ public class NearbyMoveBenchmark
     [GlobalSetup]
     public void Setup()
     {
-        // The provider looks for the types of the components in the loaded assemblies: load them first. A discarded typeof
-        // may be optimised away in the process of a benchmark, the assembly of a type may not.
-        GC.KeepAlive(typeof(ChannelMemberComponent).Assembly);
-        GC.KeepAlive(typeof(ServiceChannels).Assembly);
-        GC.KeepAlive(typeof(MovementService).Assembly);
-        GC.KeepAlive(typeof(ChannelAudience).Assembly);
+        var assemblies = ServerAssemblies.Of(typeof(NearbyMoveBenchmark).Assembly);
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [ConfigurationUtils.InstanceTargetKey] = nameof(EntityComponentService.District) })
             .Build();
 
-        var provider = new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance);
+        var provider = new ArchComponentProvider(configuration, assemblies, NullLogger<ArchComponentProvider>.Instance);
 
         _world = World.Create();
         _channels = new ServiceChannels(Options.Create(new ChannelOptions { From = 1, To = 1 }), _world);
@@ -94,7 +88,7 @@ public class NearbyMoveBenchmark
             }
         }
 
-        var table = new HandlerTable(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance));
+        var table = new HandlerTable(new HandlerTableBuilder(new HandlerBuilder(), assemblies, NullLogger<HandlerTable>.Instance));
         var budget = new HandlerErrorBudget(TimeProvider.System, Options.Create(new HandlerErrorBudgetOptions { MaxErrors = 10, Window = TimeSpan.FromMinutes(1) }));
         var errors = new HandlerExecutor(table, new ServiceCollection().BuildServiceProvider(), _world, budget, NullLogger<HandlerExecutor>.Instance);
         var pace = new MovementPace(new Dictionary<Hero, float> { [Hero.Lily] = 560f }, new WorldOptions(), TimeProvider.System);

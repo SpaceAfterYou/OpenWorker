@@ -12,7 +12,6 @@ using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
-using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.League.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.Hotspot.Messages.Abstractions;
@@ -138,15 +137,11 @@ internal static class ChannelMembers
     /// </summary>
     public static ArchComponentProvider Provider()
     {
-        // The provider looks for the types of the components in the loaded assemblies.
-        _ = typeof(ChannelMemberComponent);
-        _ = typeof(ServiceChannels);
-
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [ConfigurationUtils.InstanceTargetKey] = nameof(EntityComponentService.District) })
             .Build();
 
-        return new ArchComponentProvider(configuration, NullLogger<ArchComponentProvider>.Instance);
+        return new ArchComponentProvider(configuration, TestAssemblies.All, NullLogger<ArchComponentProvider>.Instance);
     }
 
     /// <summary>

@@ -23,7 +23,7 @@ namespace OpenWorker.Hotspot.Test;
 [DoNotParallelize]
 public sealed class HandlerMetricsTest
 {
-    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance));
+    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), TestAssemblies.All, NullLogger<HandlerTable>.Instance));
 
     private static readonly MessageOpcode ProbeOpcode = new(GroupOpcode.System, (byte)ProbeRequest.Command);
 
