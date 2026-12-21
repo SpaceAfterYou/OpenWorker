@@ -47,7 +47,8 @@ public sealed partial class PersonGameplay(
     NameFilter nameFilter,
     PrologueEntry prologue,
     IOptions<GameOptions> game,
-    IItemSerials serials)
+    IItemSerials serials,
+    TimeProvider time)
 {
     private short Gate { get; } = gate.Value.Id;
 
@@ -237,6 +238,17 @@ public sealed partial class PersonGameplay(
             return;
         }
 
+        // A character made a moment ago stays: the client has no message for the wait, so it gets the plain refusal.
+        var remaining = persistent.CreatedAt + creation.Value.DeleteWait - time.GetUtcNow().UtcDateTime;
+
+        if (remaining > TimeSpan.Zero)
+        {
+            LogDeleteTooSoon(logger, person, remaining);
+
+            SendListError(context.Player, PersonErrorCode.Failed);
+            return;
+        }
+
         var isLeagueMaster = await database
             .Set<LeaguePersistent>()
             .AnyAsync(x => x.MasterId == person, context.CancellationToken);
@@ -345,4 +357,7 @@ public sealed partial class PersonGameplay(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to delete person {Person}.")]
     private static partial void LogDeleteFailed(ILogger logger, Exception exception, int person);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Person {Person} was made too recently to be deleted: {Remaining} left.")]
+    private static partial void LogDeleteTooSoon(ILogger logger, int person, TimeSpan remaining);
 }

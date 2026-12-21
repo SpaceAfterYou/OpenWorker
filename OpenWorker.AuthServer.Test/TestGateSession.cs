@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Channel;
 using OpenWorker.DependencyInjection;
 using OpenWorker.Domain.Components;
@@ -14,6 +15,7 @@ using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Types;
 using OpenWorker.Extensions;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Mapping;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
@@ -89,12 +91,22 @@ public sealed class TestGateSession
         public LoginGameplay Login { get; }
         public PersonGameplay Person { get; }
 
+        /// <summary>
+        /// When the seeded characters were made and the clock of the harness starts.
+        /// </summary>
+        public static DateTime Created { get; } = new(2026, 12, 21, 12, 0, 0, DateTimeKind.Utc);
+
+        public FakeTimeProvider Time { get; } = new(new DateTimeOffset(Created));
+
         public Harness()
         {
             Session = new SessionValue(Account);
 
             _listener.Start();
             _client.Connect(IPAddress.Loopback, ((IPEndPoint)_listener.LocalEndpoint).Port);
+
+            // A message that was never sent fails a test instead of stopping it.
+            _client.ReceiveTimeout = 5000;
 
             Player = World.Create(
                 new ServerSessionComponent(_listener.AcceptTcpClient()),
@@ -157,7 +169,8 @@ public sealed class TestGateSession
                 // These tests select no character: the prologue is never asked.
                 (PrologueEntry)null!,
                 Options.Create(new GameOptions { Version = "1.0", Prologue = false }),
-                new LocalItemSerials());
+                new LocalItemSerials(),
+                Time);
         }
 
         public async Task<(int ActivePerson, int OtherPerson)> SeedAsync()
@@ -205,6 +218,7 @@ public sealed class TestGateSession
                 PositionZ = 0,
                 RotationX = 0,
                 FatiguePointCommon = 0,
+                CreatedAt = Created,
                 Account = account,
                 Gate = gate
             };
@@ -249,6 +263,22 @@ public sealed class TestGateSession
             MessageEncryption.Exchange(payload.AsSpan(), header.Version);
 
             return payload;
+        }
+
+        /// <summary>
+        /// The code of the next refusal sent on the character list, past what was sent before it.
+        /// </summary>
+        public ushort ReadListRefusal()
+        {
+            while (true)
+            {
+                var payload = ReadPayload();
+
+                if (payload is [(byte)GroupOpcode.Character, (byte)CharacterOpcode.ListRes | 0x80, ..])
+                {
+                    return BitConverter.ToUInt16(payload, 2);
+                }
+            }
         }
 
         public int[] VisiblePersons()
@@ -403,31 +433,48 @@ public sealed class TestGateSession
 
         await harness.Login.TryJoinAsync(harness.Context, harness.CreateEnterRequest(harness.Account));
 
-        static PersonDeleteReqRequest Request(int person)
-        {
-            var stream = new MemoryStream();
-            var writer = new BinaryWriter(stream);
+        harness.Time.Advance(TimeSpan.FromDays(1));
 
-            writer.Write(person);
-            writer.Flush();
-            stream.Position = 0;
-
-            return new PersonDeleteReqRequest(new BinaryReader(stream));
-        }
-
-        await harness.Person.DeleteAsync(harness.Context, Request(hidden));
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(hidden));
 
         await using (var database = await harness.Factory.CreateDbContextAsync())
         {
             Assert.IsTrue(await database.Persons.AnyAsync(e => e.Id == hidden));
         }
 
-        await harness.Person.DeleteAsync(harness.Context, Request(active));
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
 
         await using (var database = await harness.Factory.CreateDbContextAsync())
         {
             Assert.IsFalse(await database.Persons.AnyAsync(e => e.Id == active));
         }
+
+        Assert.IsEmpty(harness.VisiblePersons());
+    }
+
+    /// <summary>
+    /// A character is kept for the day after its creation: the client gets the plain refusal until the wait has passed.
+    /// </summary>
+    [TestMethod]
+    public async Task PersonIsKeptUntilTheWaitAfterItsCreationHasPassed()
+    {
+        await using var harness = new Harness();
+
+        var (active, _) = await harness.SeedAsync();
+        await ReserveSessionAsync(harness);
+
+        await harness.Login.TryJoinAsync(harness.Context, harness.CreateEnterRequest(harness.Account));
+
+        harness.Time.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
+
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
+
+        Assert.AreEqual((ushort)PersonErrorCode.Failed, harness.ReadListRefusal());
+        CollectionAssert.AreEqual(new[] { active }, harness.VisiblePersons());
+
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
 
         Assert.IsEmpty(harness.VisiblePersons());
     }
@@ -447,6 +494,18 @@ public sealed class TestGateSession
         Assert.HasCount(1, list.Persons);
         Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Current);
         Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Max);
+    }
+
+    private static PersonDeleteReqRequest DeleteRequest(int person)
+    {
+        var stream = new MemoryStream();
+        var writer = new BinaryWriter(stream);
+
+        writer.Write(person);
+        writer.Flush();
+        stream.Position = 0;
+
+        return new PersonDeleteReqRequest(new BinaryReader(stream));
     }
 
     private static NameFilterRow FilterRow(string word)
