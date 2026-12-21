@@ -99,7 +99,7 @@ public sealed class PlayerSkillSeenTest
     }
 
 
-    private static SkillActiveSkillRequest Request(int skill, int parent, byte deck, int trap)
+    internal static SkillActiveSkillRequest Request(int skill, int parent, byte deck, int trap)
     {
         Span<byte> bytes = stackalloc byte[4 + 4 + 19 + 4 + 4 + 1 + 4];
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Domain.Enums;
+using OpenWorker.Gameplay.Combat;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Hotspot.Test;
@@ -55,6 +56,9 @@ public sealed class PlayerSkillCensusTest
             var wanted = new Dictionary<int, string>();
             var landed = new HashSet<int>();
 
+            // A hero of two combat types plays every skill in each of them.
+            int[] combatTypes = PlayerCombatType.StartOf(hero) == ActionFilter.Any ? [ActionFilter.Any] : [PlayerCombatType.First, PlayerCombatType.Second];
+
             foreach (var row in skills.Where(e => e.UseClass == (byte)hero)
                          .DistinctBy(e => (e.AnimationStart, e.AnimationLoop, e.AnimationExtra, e.AnimationEnd, e.ControlType, e.ChargeCount, e.Level, e.DivergenceGroup1 != 0)))
             {
@@ -81,15 +85,18 @@ public sealed class PlayerSkillCensusTest
 
                 foreach (var divergence in divergences)
                 {
-                    var mode = new SkillMode(row.Level, divergence);
-
-                    foreach (var hold in Holds(animations))
+                    foreach (var combatType in combatTypes)
                     {
-                        landed.UnionWith(Play(animations, mode, hold, null));
+                        var mode = new SkillMode(row.Level, divergence, combatType);
 
-                        foreach (var combo in combos)
+                        foreach (var hold in Holds(animations))
                         {
-                            landed.UnionWith(Play(animations, mode, hold, combo));
+                            landed.UnionWith(Play(animations, mode, hold, null));
+
+                            foreach (var combo in combos)
+                            {
+                                landed.UnionWith(Play(animations, mode, hold, combo));
+                            }
                         }
                     }
                 }

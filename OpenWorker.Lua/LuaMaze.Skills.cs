@@ -34,8 +34,8 @@ public partial class LuaMaze
     /// The client only says that a skill has started, so the server decides what it hits and when.
     /// A new skill interrupts the previous one, along with the attacks it has not reached yet.
     /// </summary>
-    /// <param name="mode">The level and divergence the skill is played with, which pick the events of its animations; without
-    /// one every event counts.</param>
+    /// <param name="mode">The level, divergence and combat type the skill is played with, which pick the events of its animations;
+    /// without one every event counts.</param>
     [LuaIgnoreMember]
     public void StartSkill(Entity player, int skill, SkillPositionValue position, SkillMode? mode = null)
     {

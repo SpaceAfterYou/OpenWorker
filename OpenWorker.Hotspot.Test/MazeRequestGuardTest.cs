@@ -34,6 +34,7 @@ using OpenWorker.Lua.Managers;
 using OpenWorker.MazeServer.Services;
 using OpenWorker.UpdateContent.Res.Rows;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Server.Common;
 using OpenWorker.Wire;
 
 namespace OpenWorker.Hotspot.Test;
@@ -65,7 +66,7 @@ public sealed class MazeRequestGuardTest
     internal static ServiceHandleContext Context(Entity player) => new(player, CancellationToken.None);
 
     internal static MazeService Service(World world, Hotspot.Handler.HandlerExecutor? errors = null, MazeAdmission? admission = null, MovementPace? pace = null,
-        ServerChanges? changes = null)
+        ServerChanges? changes = null, SkillUse? skillUse = null, SimulationClock? clock = null, IPlayerAudience? audience = null)
     {
         // The handlers under test never reach Redis, the batches or the other server.
         return new MazeService(
@@ -78,11 +79,11 @@ public sealed class MazeRequestGuardTest
             TestMazes.Quests(world),
             null!,
             null!,
-            null!,
+            skillUse!,
             pace!,
             errors!,
-            null!,
-            null!,
+            clock!,
+            audience!,
             null!,
             admission!,
             changes ?? new ServerChanges(world, TimeProvider.System),
