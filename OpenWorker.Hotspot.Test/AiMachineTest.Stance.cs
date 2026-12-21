@@ -91,4 +91,26 @@ public sealed partial class AiMachineTest
         Assert.AreEqual(AiMachine.NoTarget, second.TargetId, "The script's own sight does not.");
         Assert.AreNotEqual(AiMachine.NoTarget, third.TargetId, "A ratio below one leaves the script's sight as it is.");
     }
+
+    /// <summary>
+    /// A monster that replaces another sights at least as far as that one did, in distance and whatever its own ratio, and a
+    /// floor below its script's sight changes nothing.
+    /// </summary>
+    [TestMethod]
+    public void ASightFloorWidensTheSightAndNeverNarrowsIt()
+    {
+        var raised = new Host { Player = Player(new Vector3(1500, 0, 0)), SightFloor = 1600f };
+        var lowered = new Host { Player = Player(new Vector3(500, 0, 0)), SightFloor = 100f };
+        var (first, second) = (Create(Fighter(), raised), Create(Fighter(), lowered));
+
+        first.Start();
+        second.Start();
+        Run(first, raised, 1f);
+        Run(second, lowered, 1f);
+
+        Assert.AreNotEqual(AiMachine.NoTarget, first.TargetId, "The sight of the monster it replaces reaches farther than its own script.");
+        Assert.AreNotEqual(AiMachine.NoTarget, second.TargetId, "A floor under the script's sight leaves it as it is.");
+        Assert.AreEqual(1600f, first.SightDistance);
+        Assert.AreEqual(1000f, second.SightDistance);
+    }
 }

@@ -117,6 +117,12 @@ public sealed partial class AiMachine
     public AiProfile Profile => _profile;
 
     /// <summary>
+    /// How far the monster sights an enemy: what its script says, widened by the spawn box, and never less than the sight of
+    /// the monster it replaces. A box only widens: a ratio of one or less changes nothing.
+    /// </summary>
+    public float SightDistance => Math.Max(_profile.SightDistance * (_host.SightRatio > 1f ? _host.SightRatio : 1f), _host.SightFloor);
+
+    /// <summary>
     /// The number the state has been told to take: the skill slot or the group the monster uses right now.
     /// </summary>
     public int SelectedSkillSlot => _skillSlot;
@@ -955,8 +961,7 @@ public sealed partial class AiMachine
 
     private void SearchTarget()
     {
-        // The spawn box can only widen the sight.
-        var sight = _profile.SightDistance * (_host.SightRatio > 1f ? _host.SightRatio : 1f);
+        var sight = SightDistance;
 
         if (sight <= 0f || _host.FindEnemy(sight) is not { } enemy)
         {

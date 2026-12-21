@@ -741,6 +741,7 @@ public sealed partial class LuaCreatureManager
         var escort = new EscortBody(ecs, this, services.Actions, creature, body.Behavior, body.Machine.Profile, body.HomePosition);
 
         escort.SetStance(body.IsStatic, body.SightRatio);
+        escort.RaiseSight(body.SightFloor);
 
         Bodies[creature] = escort;
         Minds.Add(escort);

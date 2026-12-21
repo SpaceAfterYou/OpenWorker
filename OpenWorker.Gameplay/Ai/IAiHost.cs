@@ -192,6 +192,11 @@ public interface IAiHost
     float SightRatio => 1f;
 
     /// <summary>
+    /// The least distance the monster sights an enemy at, whatever its script says: the sight of the monster it replaces.
+    /// </summary>
+    float SightFloor => 0f;
+
+    /// <summary>
     /// Whether a place lies in the sector the monster belongs to.
     /// </summary>
     bool IsInOwnSector(Vector3 position) => true;

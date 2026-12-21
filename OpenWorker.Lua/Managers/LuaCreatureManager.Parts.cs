@@ -281,18 +281,27 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// The monster is taken away and another appears in its place, facing the same way, with the life and the super armor it had
-    /// and in its sector and box. The clients see the first go and the second come, then the parts and the armor of the second,
-    /// then the buffs the first carried, which the second carries on. Nobody killed the first: it gives nothing and its script is
-    /// not told.
+    /// The monster is taken away and another appears in its place, facing the same way, with the life and the super armor it had,
+    /// in its sector and box, sighting at least as far as it did. The move type and the look ratio of its box are not carried: the
+    /// new one is free, and the sight the ratio gave goes on as a distance. The clients see the first go and the second come, then
+    /// the parts and the armor of the second, then the buffs the first carried, which the second carries on. Nobody killed the
+    /// first: it gives nothing and its script is not told.
     /// </summary>
-    private Entity ChangeMonster(Entity monster, int next)
+    internal Entity ChangeMonster(Entity monster, int next)
     {
         var place = ecs.Get<WorldComponent>(monster);
         var origin = ecs.Get<NonPlayableCreatureComponent>(monster);
         var health = ecs.Get<CreatureComponent>(monster).Health;
         var armor = ecs.Get<MonsterCombatComponent>(monster).SuperArmor;
-        AggroGroup? group = Bodies.TryGetValue(monster, out var body) ? body.Group : null;
+        AggroGroup? group = null;
+        var sight = 0f;
+
+        if (Bodies.TryGetValue(monster, out var body))
+        {
+            group = body.Group;
+            sight = body.Machine.SightDistance;
+        }
+
         var actor = ecs.Get<ActorComponent>(monster);
         var buffs = Buffs?.Carried(monster) ?? [];
 
@@ -310,9 +319,14 @@ public sealed partial class LuaCreatureManager
             ecs.Set(created, combat with { SuperArmor = Math.Clamp(armor, 0f, combat.MaxSuperArmor) });
         }
 
-        if (group is { } aggro && Bodies.TryGetValue(created, out var mind))
+        if (Bodies.TryGetValue(created, out var mind))
         {
-            mind.SetGroup(aggro);
+            if (group is { } aggro)
+            {
+                mind.SetGroup(aggro);
+            }
+
+            mind.RaiseSight(sight);
         }
 
         BroadcastAround(monster, new WorldOutInfoMonsterResponse { Actors = [actor] });
