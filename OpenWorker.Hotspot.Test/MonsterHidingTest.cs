@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Numerics;
 using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -81,32 +82,120 @@ public sealed class MonsterHidingTest
     [TestMethod]
     public void AHidingForATimeRunsOutByTheSpeedOfTheAnimation()
     {
-        const int skill = 1300000001;
-        const int row = 1000;
-        const string file = "MOB_Hider";
+        var hide = new InvisibleEvent(0f, 0, InvisibleEvent.ForTime, 1000);
 
-        var folder = Directory.CreateTempSubdirectory();
-        var world = World.Create();
+        using var stage = new Stage(new ActionAnimation("B_Skill_01", 3f, [], Hides: [hide], Speeds: [new SpeedEvent(0f, 2f, 0.5f, false)]));
 
-        try
+        stage.UseSkill();
+        stage.Advance(1.5f);
+        Assert.IsTrue(stage.Body.IsOutOfReach, "Half a second of the animation has played.");
+
+        stage.Advance(1f);
+        Assert.IsFalse(stage.Body.IsOutOfReach, "The second of the animation has played.");
+    }
+
+    /// <summary>
+    /// A monster that hides until some of the monsters it brought in have died stays gone until that many have.
+    /// </summary>
+    [TestMethod]
+    public void AHidingThatWaitsForItsSummonsEndsWhenEnoughOfThemHaveDied()
+    {
+        using var stage = new Stage(new ActionAnimation("B_Skill_01", 3f, [Summon(Imp, 0.5f), Summon(Wisp, 0.5f)], Hides: [new InvisibleEvent(0.5f, 0, InvisibleEvent.UntilSummonsDie, 2)]));
+
+        stage.UseSkill();
+        stage.Advance(1f);
+
+        Assert.IsTrue(stage.Body.IsOutOfReach);
+        Assert.HasCount(2, stage.Others());
+
+        stage.Advance(5f);
+        Assert.IsTrue(stage.Body.IsOutOfReach, "Nothing has died.");
+
+        stage.Kill(Imp);
+        stage.Advance(0.2f);
+        Assert.IsTrue(stage.Body.IsOutOfReach, "One of the two is dead.");
+
+        stage.Kill(Wisp);
+        stage.Advance(0.2f);
+        Assert.IsFalse(stage.Body.IsOutOfReach, "Both are dead.");
+        Assert.IsNull(stage.Body.HidingNotice());
+    }
+
+    /// <summary>
+    /// Only the monsters the hider brought in count, and only their deaths after it has gone.
+    /// </summary>
+    [TestMethod]
+    public void OnlyTheDeathsOfItsOwnSummonsWhileItIsGoneCount()
+    {
+        using var stage = new Stage(new ActionAnimation("B_Skill_01", 3f, [Summon(Imp, 0.2f), Summon(Bat, 1.2f)], Hides: [new InvisibleEvent(1f, 0, InvisibleEvent.UntilSummonsDie, 1)]));
+
+        stage.UseSkill();
+        stage.Advance(0.5f);
+        stage.Kill(Imp);
+        stage.Advance(0.6f);
+
+        Assert.IsTrue(stage.Body.IsOutOfReach, "It has gone, and the summon that died before it went does not count.");
+
+        stage.Bring(Wisp);
+        stage.Kill(Wisp);
+        stage.Advance(0.5f);
+
+        Assert.HasCount(1, stage.Others(), "The bat is here.");
+        Assert.IsTrue(stage.Body.IsOutOfReach, "A monster it did not bring in has died.");
+
+        stage.Kill(Bat);
+        stage.Advance(0.2f);
+
+        Assert.IsFalse(stage.Body.IsOutOfReach, "A summon has died while it was gone.");
+    }
+
+    private const int Imp = 1001;
+    private const int Wisp = 1002;
+    private const int Bat = 1003;
+    private const short SummonAttack = 3;
+
+    private static AttackTrigger Summon(int monster, float start)
+    {
+        return new AttackTrigger(1, AttackTrigger.BoxRange, SummonAttack, monster, start, 0f, Vector3.Zero, 0f, 0f, 100f, 0f, 0f);
+    }
+
+    /// <summary>
+    /// A maze with a monster that plays one animation as its skill, and three other kinds of monster to bring in or to die.
+    /// </summary>
+    private sealed class Stage : IDisposable
+    {
+        private const int Skill = 1300000001;
+        private const int Hider = 1000;
+        private const string ActionName = "MOB_Hider";
+
+        private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory();
+        private readonly FakeTimeProvider _time = new();
+        private readonly SimulationClock _clock;
+        private readonly World _world = World.Create();
+        private readonly LuaMaze _maze;
+
+        public Stage(ActionAnimation animation)
         {
-            File.WriteAllText(Path.Join(folder.FullName, "Ai_Still.lua"), "function Initial_Normal(self, monster)\n  local ai = monster:GetAi()\n  ai:SetAiCheckTime(0.1)\nend\n");
+            File.WriteAllText(Path.Join(_folder.FullName, "Ai_Still.lua"), "function Initial_Normal(self, monster)\n  local ai = monster:GetAi()\n  ai:SetAiCheckTime(0.1)\nend\n");
 
-            var hide = new InvisibleEvent(0f, 0, InvisibleEvent.ForTime, 1000);
-            var animation = new ActionAnimation("B_Skill_01", 3f, [], Hides: [hide], Speeds: [new SpeedEvent(0f, 2f, 0.5f, false)]);
-            var skills = new ReadOnlyCollection<SkillRow>([TestRows.Build<SkillRow>(("Id", skill), ("AnimationStart", animation.Name))]);
-            var monsters = new ReadOnlyCollection<MonsterRow>([TestRows.Build<MonsterRow>(("Id", row), ("AiScript", "Ai_Still"), ("ActionFile", file), ("Skill1", skill))]);
-            var actions = new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance) { Folder = folder.FullName };
+            var skills = new ReadOnlyCollection<SkillRow>([TestRows.Build<SkillRow>(("Id", Skill), ("AnimationStart", animation.Name))]);
+            var monsters = new ReadOnlyCollection<MonsterRow>([
+                TestRows.Build<MonsterRow>(("Id", Hider), ("AiScript", "Ai_Still"), ("ActionFile", ActionName), ("Skill1", Skill)),
+                TestRows.Build<MonsterRow>(("Id", Imp), ("AiScript", "Ai_Still")),
+                TestRows.Build<MonsterRow>(("Id", Wisp), ("AiScript", "Ai_Still")),
+                TestRows.Build<MonsterRow>(("Id", Bat), ("AiScript", "Ai_Still"))
+            ]);
+            var actions = new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance) { Folder = _folder.FullName };
 
-            actions.Add(file, ActionFile.Of(animation));
+            actions.Add(ActionName, ActionFile.Of(animation));
 
-            var time = new FakeTimeProvider();
-            var clock = TestMazes.Clock(time);
+            _clock = TestMazes.Clock(_time);
+
             var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>());
-            var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills), actions, clock,
+            var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, _folder.FullName), new MonsterBehaviorTables(monsters, skills), actions, _clock,
                 new NavMeshProvider());
-            var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(row));
-            var player = world.Create(
+            var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(Hider));
+            var player = _world.Create(
                 new ActorComponent(100, ActorType.User),
                 new ServerSessionComponent(new RecordingConnection()),
                 new WorldComponent { Location = 0, Position = new Vector3(0f, 0f, -10000f), Rotation = 0f, Jump = 0 },
@@ -121,35 +210,59 @@ public sealed class MonsterHidingTest
                     SuperArmor = default,
                     Speed = new SpeedComponentEntry { Move = 1f, Attack = 1f }
                 });
-            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock);
 
-            maze.SpawnSector(1);
+            _maze = TestMazes.Create(_world, player, batch: batch, creatures: new LuaCreatureManager(_world, batch, combat, services), tables: combat, clock: _clock);
+            _maze.SpawnSector(1);
 
-            var body = maze.Creatures.BodyOf(maze.Creatures.FindMonsters((_, _) => true).Single())!;
-
-            Assert.IsTrue(body.UseSkill(body.GetSkill(0)!, new AiTarget(100, body.Position + new Vector3(0f, -300f, 0f), 50f, 0f, 1, 1, false)));
-
-            void Advance(float seconds)
-            {
-                for (var step = 0; step < seconds / SimulationClock.Period.TotalSeconds; step++)
-                {
-                    time.Advance(SimulationClock.Period);
-                    clock.Tick();
-                    maze.Creatures.Step(SimulationClock.Period);
-                }
-            }
-
-            Advance(1.5f);
-            Assert.IsTrue(body.IsOutOfReach, "Half a second of the animation has played.");
-
-            Advance(1f);
-            Assert.IsFalse(body.IsOutOfReach, "The second of the animation has played.");
+            Body = _maze.Creatures.BodyOf(_maze.Creatures.FindMonsters((_, _) => true).Single())!;
         }
 
-        finally
+        public MonsterBody Body { get; }
+
+        public void UseSkill()
         {
-            World.Destroy(world);
-            folder.Delete(true);
+            Assert.IsTrue(Body.UseSkill(Body.GetSkill(0)!, new AiTarget(100, Body.Position + new Vector3(0f, -300f, 0f), 50f, 0f, 1, 1, false)));
+        }
+
+        public void Advance(float seconds)
+        {
+            for (var step = 0; step < seconds / SimulationClock.Period.TotalSeconds; step++)
+            {
+                _time.Advance(SimulationClock.Period);
+                _clock.Tick();
+                _maze.Creatures.Step(SimulationClock.Period);
+            }
+        }
+
+        /// <summary>
+        /// The monsters of the maze other than the hider.
+        /// </summary>
+        public Entity[] Others()
+        {
+            return _maze.Creatures.FindMonsters((_, _) => true).Where(e => e != Body.Entity).ToArray();
+        }
+
+        /// <summary>
+        /// A monster of its own, which the hider did not bring in.
+        /// </summary>
+        public void Bring(int monster)
+        {
+            _maze.Creatures.CreateMonstersAt(monster, [Body.Position], 0f, 1);
+        }
+
+        /// <summary>
+        /// Every monster of the kind dies, as when a script destroys them.
+        /// </summary>
+        public void Kill(int monster)
+        {
+            _maze.ExecuteDestroy(2, monster.ToString(CultureInfo.InvariantCulture), string.Empty, false);
+            Advance(0.1f);
+        }
+
+        public void Dispose()
+        {
+            World.Destroy(_world);
+            _folder.Delete(true);
         }
     }
 }

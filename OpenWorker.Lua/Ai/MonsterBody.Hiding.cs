@@ -23,11 +23,19 @@ internal partial class MonsterBody
     public bool IsOutOfReach => !_hiding.CanBeHit;
 
     /// <summary>
-    /// The kinds of hiding the body follows. The kind that waits for the monsters it summoned is not: nothing summons in a maze yet.
+    /// The kinds of hiding the body follows: every kind the animation files hold.
     /// </summary>
     internal static bool IsFollowed(InvisibleEvent hide)
     {
-        return hide.ConditionType is InvisibleEvent.ForTime or InvisibleEvent.UntilHurt or InvisibleEvent.UntilMonstersDie;
+        return hide.ConditionType is InvisibleEvent.ForTime or InvisibleEvent.UntilHurt or InvisibleEvent.UntilSummonsDie or InvisibleEvent.UntilMonstersDie;
+    }
+
+    /// <summary>
+    /// A monster this one brought in has died; if this one is gone waiting for that, it counts.
+    /// </summary>
+    internal void SummonDied()
+    {
+        _hiding.NoteSummonDeath();
     }
 
     /// <summary>

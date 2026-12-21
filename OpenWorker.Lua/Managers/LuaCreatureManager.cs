@@ -912,6 +912,7 @@ public sealed partial class LuaCreatureManager
 
         Defenses.Remove(creature);
         ForgetParts(creature);
+        ForgetSummons(creature);
         Creatures.Remove(creature);
         Sight?.Remove(creature);
         Crossed.Remove(creature);
@@ -942,6 +943,7 @@ public sealed partial class LuaCreatureManager
         Minds.Clear();
         SpareBodies.Clear();
         Defenses.Clear();
+        Summoners.Clear();
         Players.Clear();
         Sight?.Clear();
         Crossed.Clear();

@@ -883,7 +883,6 @@ internal partial class MonsterBody : IAiHost
 
             for (var index = 0; index < timeline.Hidings.Count; index++)
             {
-                // The kinds that wait for other monsters to die are not followed.
                 if (IsFollowed(timeline.Hidings[index].Event))
                 {
                     _hidings.Add((now + timeline.Hidings[index].Time, timeline.Hidings[index].Event));

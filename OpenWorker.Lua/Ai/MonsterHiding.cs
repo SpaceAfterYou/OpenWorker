@@ -28,6 +28,9 @@ internal sealed class MonsterHiding
     private double _left;
     private double _nextLook;
 
+    // The monsters it brought in that have died since it went.
+    private int _summonDeaths;
+
     public InvisibleEvent? Event { get; private set; }
 
     public bool IsHidden => Event is not null;
@@ -45,6 +48,18 @@ internal sealed class MonsterHiding
         Event = hide;
         _left = hide.Value * 0.001;
         _nextLook = now + Look;
+        _summonDeaths = 0;
+    }
+
+    /// <summary>
+    /// A monster this one brought in has died. Only the deaths while it is gone count.
+    /// </summary>
+    public void NoteSummonDeath()
+    {
+        if (Event?.ConditionType == InvisibleEvent.UntilSummonsDie)
+        {
+            _summonDeaths++;
+        }
     }
 
     /// <summary>
@@ -65,7 +80,8 @@ internal sealed class MonsterHiding
     }
 
     /// <summary>
-    /// Whether the hiding is over: its time has passed, the life is down to the share, or none of the monsters it waits for lives.
+    /// Whether the hiding is over: its time has passed, the life is down to the share, enough of the monsters it brought in have
+    /// died, or none of the monsters it waits for lives.
     /// </summary>
     public bool IsOver(double now, int health, int maxHealth, Func<int, bool> isMonsterAlive)
     {
@@ -76,6 +92,9 @@ internal sealed class MonsterHiding
 
             case InvisibleEvent.ForTime:
                 return _left <= 0;
+
+            case InvisibleEvent.UntilSummonsDie:
+                return _summonDeaths > 0 && _summonDeaths >= Event.Value;
 
             case InvisibleEvent.UntilMonstersDie:
                 // Looked at once a second.
