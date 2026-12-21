@@ -173,10 +173,11 @@ public sealed class PersonRegistry(World world, InventoryFactory inventories) : 
                 Current = 100,
                 Max = 100
             },
+            // A person has no soul vapor outside a district or a maze; its size comes with the stats there.
             SoulVapor = new AbilityComponentEntry
             {
-                Current = 100,
-                Max = 100
+                Current = 0,
+                Max = 0
             },
             Stamina = new AbilityComponentEntry
             {

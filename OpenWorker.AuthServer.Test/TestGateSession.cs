@@ -13,6 +13,7 @@ using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Types;
 using OpenWorker.Extensions;
+using OpenWorker.Gameplay.Mapping;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.GateServer.Gameplay;
@@ -422,5 +423,22 @@ public sealed class TestGateSession
         }
 
         Assert.IsEmpty(harness.VisiblePersons());
+    }
+
+    [TestMethod]
+    public async Task CharacterListShowsNoSoulVapor()
+    {
+        await using var harness = new Harness();
+
+        await harness.SeedAsync();
+        await ReserveSessionAsync(harness);
+
+        await harness.Login.TryJoinAsync(harness.Context, harness.CreateEnterRequest(harness.Account));
+
+        var list = PersonSnapshotMapper.CreateCharacterListResponse(harness.World, harness.Player);
+
+        Assert.HasCount(1, list.Persons);
+        Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Current);
+        Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Max);
     }
 }
