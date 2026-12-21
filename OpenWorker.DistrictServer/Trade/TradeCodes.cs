@@ -57,6 +57,9 @@ public static class TradeCodes
     /// <summary>The shop is full, or the line is not in it.</summary>
     public const ushort ShopFull = 52432;
 
+    /// <summary>The item named as the permit of the shop is not a permit.</summary>
+    public const ushort NotShopPermit = 52433;
+
     /// <summary>There is no shop, or nothing in it.</summary>
     public const ushort NoShop = 52434;
 
@@ -65,6 +68,9 @@ public static class TradeCodes
 
     /// <summary>The owner of the shop is not here.</summary>
     public const ushort ShopGone = 52436;
+
+    /// <summary>A shop can be opened only in a place of the map marked for it.</summary>
+    public const ushort NotInShopArea = 52438;
 }
 
 /// <summary>

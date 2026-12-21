@@ -3,6 +3,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Types;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persistence;
@@ -46,8 +47,8 @@ public sealed class PrivateShop(Entity owner, ActorValue actor, string title)
 }
 
 /// <summary>
-/// The private shops of this district. A player opens a shop with up to five items of its bags and their prices; the
-/// players of its channel see the sign over its head (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop
+/// The private shops of this district. A player opens a shop, in a place of the map marked for it, with up to five items of
+/// its bags and their prices; the players of its channel see the sign over its head (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop
 /// closes when its owner closes it, sells the last item or leaves. Everything runs on the world loop, and a sale is one
 /// synchronous block that checks the item, the gold and the room and then moves them.
 /// </summary>
@@ -55,6 +56,7 @@ public sealed partial class PrivateShops(
     World world,
     Trades trades,
     TradeGoods goods,
+    IPrivateShopZone zone,
     IPlayerAudience audience,
     IPersonFlush persons,
     ILogger<PrivateShops> logger)
@@ -90,6 +92,13 @@ public sealed partial class PrivateShops(
     /// </summary>
     public void Start(Entity player, string title, IReadOnlyList<PrivateShopItemValue> items)
     {
+        // A shop is opened only in a place of the map marked for it, whatever the client believes.
+        if (!world.TryGet<WorldComponent>(player, out var place) || !zone.Contains(place.Position))
+        {
+            Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.NotInShopArea);
+            return;
+        }
+
         if (_shops.ContainsKey(player))
         {
             Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.ShopSelling);
