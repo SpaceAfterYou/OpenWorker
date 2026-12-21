@@ -2,6 +2,7 @@ using System.Globalization;
 using Arch.Core;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
 using OpenWorker.Gameplay.Modules.Login.Components;
@@ -21,15 +22,17 @@ namespace OpenWorker.Gameplay.Modules.Items;
 /// What the bags cannot hold depends on where the reward comes from. A quest, a soul metry, a cube and a helper refuse the
 /// whole reward and keep it for later, as the original does. The reward of a daily mission always goes by letter; the
 /// reward of a day of attendance, of the time played and of an achievement goes into the bags, and what does not fit goes by
-/// letter, with gold the purse cannot hold. The letter is one of the game, to the account of the person
-/// (<see cref="IPostStore.SendToAccountAsync"/>), written after the reward counts as given, the way the original sends it, so
-/// the feature that gives it waits for nothing.
+/// letter, with gold the purse cannot hold. The letter is one of the game, written after the reward counts as given, the
+/// way the original sends it, so the feature that gives it waits for nothing. The letter of a daily mission goes to the box
+/// of the person (<see cref="IPostStore.SendToPersonAsync"/>), the others to the box of its account
+/// (<see cref="IPostStore.SendToAccountAsync"/>).
 /// </para>
 /// <para>
-/// A letter the database does not take at once is kept as a pending letter (<see cref="IPostStore.SendPendingToAccountAsync"/>),
-/// which nobody sees, and delivered from it: by the tries that follow, or, when they fail or the server stops, by
-/// <see cref="DeliverPendingAsync"/> at the next start of a district. A pending letter is delivered once, by whichever comes
-/// first, so the reward is neither lost nor given twice.
+/// A letter the database does not take at once is kept as a pending letter (<see cref="IPostStore.SendPendingToAccountAsync"/>,
+/// <see cref="IPostStore.SendPendingToPersonAsync"/>), which nobody sees, and delivered from it, to the box it was written
+/// for: by the tries that follow, or, when they fail or the server stops, by <see cref="DeliverPendingAsync"/> at the next
+/// start of a district. A pending letter is delivered once, by whichever comes first, so the reward is neither lost nor
+/// given twice.
 /// </para>
 /// </summary>
 public sealed partial class InventoryRewardGranter(
@@ -66,6 +69,11 @@ public sealed partial class InventoryRewardGranter(
         Letter
     }
 
+    /// <summary>
+    /// The account of the player and the person it plays.
+    /// </summary>
+    private readonly record struct Mailbox(int Account, int Person);
+
     private static Delivery DeliveryOf(RewardSource source) => source switch
     {
         RewardSource.DailyMission => Delivery.Letter,
@@ -73,17 +81,24 @@ public sealed partial class InventoryRewardGranter(
         _ => Delivery.Bag
     };
 
+    /// <summary>
+    /// Where the letter of a reward is written: the box of the person for a daily mission, as the original does, the box of
+    /// the account for the others.
+    /// </summary>
+    private static bool ToPerson(RewardSource source) => source == RewardSource.DailyMission;
+
     public ValueTask<bool> TryGrantAsync(Entity player, Reward reward, RewardSource source, CancellationToken cancellationToken)
     {
         var delivery = DeliveryOf(source);
 
         // Without a post, or for a person that has no account here, nothing can go by letter.
-        if (delivery == Delivery.Bag || post is null || !world.IsAlive(player) || !world.TryGet<ClaimsComponent>(player, out var claims))
+        if (delivery == Delivery.Bag || post is null || !world.IsAlive(player) ||
+            !world.TryGet<ClaimsComponent>(player, out var claims) || !world.TryGet<ActorComponent>(player, out var actor))
         {
             return ValueTask.FromResult(TryGrant(player, reward));
         }
 
-        return ValueTask.FromResult(TryGrantOrMail(player, claims.Account, reward, source, delivery));
+        return ValueTask.FromResult(TryGrantOrMail(player, new Mailbox(claims.Account, actor.Identifier), reward, source, delivery));
     }
 
     /// <summary>
@@ -122,7 +137,7 @@ public sealed partial class InventoryRewardGranter(
     /// letter is on its way. Refused, with nothing given, only for what no letter carries: an item the tables do not know,
     /// ether or battle points the purse cannot hold.
     /// </summary>
-    private bool TryGrantOrMail(Entity player, int account, Reward reward, RewardSource source, Delivery delivery)
+    private bool TryGrantOrMail(Entity player, Mailbox box, Reward reward, RewardSource source, Delivery delivery)
     {
         var items = ItemsOf(reward);
 
@@ -171,7 +186,7 @@ public sealed partial class InventoryRewardGranter(
 
             for (var i = 0; i < letters.Length; i++)
             {
-                _ = MailAsync(player, account, source, letters[i], i == 0 ? mailGold : 0);
+                _ = MailAsync(player, box, source, letters[i], i == 0 ? mailGold : 0);
             }
         }
 
@@ -205,14 +220,15 @@ public sealed partial class InventoryRewardGranter(
     }
 
     /// <summary>
-    /// Writes one letter of the reward to the account and tells the person when it is in, if the person is still here. The
-    /// items are made when the letter is written, with what the tables give a new item, and are taken out of the letter under
-    /// serials of their own. A letter that is not written at once is kept pending and delivered from there. Every write is
-    /// under one serial of the letter, so a write whose answer was lost is found by the next instead of written twice.
+    /// Writes one letter of the reward to the box of the source and tells the person when it is in, if the person is still
+    /// here. The items are made when the letter is written, with what the tables give a new item, and are taken out of the
+    /// letter under serials of their own. A letter that is not written at once is kept pending and delivered from there.
+    /// Every write is under one serial of the letter, so a write whose answer was lost is found by the next instead of
+    /// written twice.
     /// </summary>
-    private async Task MailAsync(Entity player, int account, RewardSource source, (int Item, int Count)[] items, long gold)
+    private async Task MailAsync(Entity player, Mailbox box, RewardSource source, (int Item, int Count)[] items, long gold)
     {
-        var (title, body, row) = Text(source);
+        var account = box.Account;
 
         PostPersistent? letter = null;
         PostPersistent? pending = null;
@@ -229,18 +245,14 @@ public sealed partial class InventoryRewardGranter(
 
                 if (attempt == 0)
                 {
-                    letter = await post!.SendToAccountAsync(
-                        new PostAccountDraft(account, Sender, title, body, gold, await MakeAsync(items), GameLetters.AccountKind, row) { Serial = serial },
-                        CancellationToken.None);
+                    letter = await WriteAsync(box, source, serial, gold, await MakeAsync(items), pending: false);
 
                     continue;
                 }
 
                 // Each item with its count only: the items are made when the letter is delivered.
-                pending ??= await post!.SendPendingToAccountAsync(
-                    new PostAccountDraft(account, Sender, title, body, gold, items.Select(e => new PostItemPersistent { Item = e.Item, Count = (short)e.Count }).ToList(),
-                        GameLetters.AccountKind, row) { Serial = serial },
-                    CancellationToken.None);
+                pending ??= await WriteAsync(box, source, serial, gold,
+                    items.Select(e => new PostItemPersistent { Item = e.Item, Count = (short)e.Count }).ToList(), pending: true);
 
                 // The letter itself when an earlier write landed after all.
                 letter = (pending.State & PostState.Pending) == 0 ? pending : await DeliverAsync(pending.Id, items);
@@ -280,7 +292,23 @@ public sealed partial class InventoryRewardGranter(
             }
         }
 
-        await TellAsync(player, account, letter);
+        await TellAsync(player, box, letter);
+    }
+
+    private Task<PostPersistent> WriteAsync(Mailbox box, RewardSource source, long serial, long gold, List<PostItemPersistent> items, bool pending)
+    {
+        var (title, body, row) = Text(source);
+
+        if (ToPerson(source))
+        {
+            var draft = new PostPersonDraft(box.Person, Sender, title, body, gold, items, GameLetters.PersonKind, row) { Serial = serial };
+
+            return pending ? post!.SendPendingToPersonAsync(draft, CancellationToken.None) : post!.SendToPersonAsync(draft, CancellationToken.None);
+        }
+
+        var forAccount = new PostAccountDraft(box.Account, Sender, title, body, gold, items, GameLetters.AccountKind, row) { Serial = serial };
+
+        return pending ? post!.SendPendingToAccountAsync(forAccount, CancellationToken.None) : post!.SendToAccountAsync(forAccount, CancellationToken.None);
     }
 
     /// <summary>
@@ -308,7 +336,7 @@ public sealed partial class InventoryRewardGranter(
 
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                LogPendingNotDelivered(e, letter.ReceiverAccountId ?? 0, letter.Id);
+                LogPendingNotDelivered(e, letter.ReceiverId ?? letter.ReceiverAccountId ?? 0, letter.Id);
             }
         }
 
@@ -352,30 +380,41 @@ public sealed partial class InventoryRewardGranter(
         };
     }
 
-    private async Task TellAsync(Entity player, int account, PostPersistent letter)
+    private async Task TellAsync(Entity player, Mailbox box, PostPersistent letter)
     {
+        var toPerson = letter.Kind == PostKind.Person;
         int unread;
 
         try
         {
-            (_, unread) = await post!.CountUnreadAsync(0, account);
+            var (mine, shared) = await post!.CountUnreadAsync(box.Person, box.Account);
+
+            unread = toPerson ? mine : shared;
         }
 
         catch (Exception e)
         {
             // The letter is in; the person sees it when the post is opened.
-            LogNotTold(e, account, letter.Id);
+            LogNotTold(e, box.Account, letter.Id);
 
             return;
         }
 
-        if (world.IsAlive(player) && world.Has<ServerSessionComponent>(player))
+        if (!world.IsAlive(player) || !world.Has<ServerSessionComponent>(player))
         {
-            world.Get<ServerSessionComponent>(player).Send(new PostAccountRecvResponse
-            {
-                PostCount = (short)Math.Min(unread, short.MaxValue),
-                Value = PostLetters.Account(letter)
-            });
+            return;
+        }
+
+        var session = world.Get<ServerSessionComponent>(player);
+        var count = (short)Math.Min(unread, short.MaxValue);
+
+        if (toPerson)
+        {
+            session.Send(new PostRecvResponse { PostCount = count, Value = PostLetters.Received(letter) });
+        }
+        else
+        {
+            session.Send(new PostAccountRecvResponse { PostCount = count, Value = PostLetters.Account(letter) });
         }
     }
 
@@ -385,8 +424,8 @@ public sealed partial class InventoryRewardGranter(
     [LoggerMessage(Level = LogLevel.Warning, Message = "The letter with a reward from {Source} to account {Account} is kept as pending letter {Letter}; a district delivers it at its next start")]
     private partial void LogLetterPending(Exception exception, int account, RewardSource source, long letter);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The pending letter {Letter} of account {Account} was not delivered; it is tried again later")]
-    private partial void LogPendingNotDelivered(Exception exception, int account, long letter);
+    [LoggerMessage(Level = LogLevel.Error, Message = "The pending letter {Letter} for receiver {Receiver} was not delivered; it is tried again later")]
+    private partial void LogPendingNotDelivered(Exception exception, int receiver, long letter);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The letter with a reward from {Source} to account {Account} is lost: {Gold} gold, items {Items}")]
     private partial void LogLetterLost(Exception exception, int account, RewardSource source, long gold, string items);

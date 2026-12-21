@@ -30,6 +30,7 @@ public sealed class RewardLetterTest
     private const int Gear = 521;
 
     private const int Account = 31;
+    private const int Person = 7;
 
     [TestMethod]
     public async Task WhatFitsIsGivenAndTheRestGoesByLetter()
@@ -57,8 +58,12 @@ public sealed class RewardLetterTest
         await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.AccountRecv) == 1, "the person is told of the letter");
     }
 
+    /// <summary>
+    /// The letter of a daily mission lies in the box of the person, not of the account, and the person is told by the notice of
+    /// a letter of a person.
+    /// </summary>
     [TestMethod]
-    public async Task TheRewardOfADailyMissionGoesByLetterEvenWithRoom()
+    public async Task TheRewardOfADailyMissionGoesByLetterToThePersonEvenWithRoom()
     {
         using var f = new Fixture();
 
@@ -66,11 +71,47 @@ public sealed class RewardLetterTest
 
         Assert.AreEqual(0, f.Inventory.CountOf(f.Player, Material), "nothing goes into the bag");
 
-        await MetricAssertions.UntilAsync(() => f.Post.Letters.Count == 1, "the reward goes by letter");
+        await MetricAssertions.UntilAsync(() => f.Post.PersonLetters.Count == 1, "the reward goes by letter");
 
-        Assert.AreEqual(Material, f.Post.Letters[0].Items[0].Item);
-        Assert.AreEqual((short)10, f.Post.Letters[0].Items[0].Count);
-        Assert.AreEqual(GameLetters.DailyMissionReward, f.Post.Letters[0].SubType, "the row of the reward of a daily mission");
+        var letter = f.Post.PersonLetters[0];
+
+        Assert.AreEqual(Person, letter.Person);
+        Assert.AreEqual(Material, letter.Items[0].Item);
+        Assert.AreEqual((short)10, letter.Items[0].Count);
+        Assert.AreEqual(GameLetters.PersonKind, letter.MainType);
+        Assert.AreEqual(GameLetters.DailyMissionReward, letter.SubType, "the row of the reward of a daily mission");
+        Assert.HasCount(0, f.Post.Letters, "the box of the account gets nothing");
+
+        await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.Recv) == 1, "the person is told of the letter");
+
+        Assert.AreEqual(0, f.Received(PostOpcode.AccountRecv));
+    }
+
+    /// <summary>
+    /// A letter of a daily mission the database refused is kept pending for the person and delivered to the person.
+    /// </summary>
+    [TestMethod]
+    public async Task ALetterOfADailyMissionKeptPendingIsDeliveredToThePerson()
+    {
+        using var f = new Fixture();
+
+        f.Post.Failures = 1;
+
+        Assert.IsTrue(await f.Granter.TryGrantAsync(f.Player, new Reward([new RewardItem(Material, 10)]), RewardSource.DailyMission, CancellationToken.None));
+
+        await MetricAssertions.UntilAsync(() =>
+        {
+            f.Time.Advance(TimeSpan.FromMilliseconds(250));
+
+            return f.Post.PersonLetters.Count == 1;
+        }, "the pending letter is delivered by the next try");
+
+        Assert.AreEqual(Person, f.Post.PersonLetters[0].Person);
+        Assert.HasCount(0, f.Post.Pending);
+        Assert.HasCount(0, f.Post.PendingPerson);
+        Assert.HasCount(0, f.Post.Letters, "the box of the account gets nothing");
+
+        await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.Recv) == 1, "the person is told of the letter");
     }
 
     [TestMethod]
@@ -223,7 +264,7 @@ public sealed class RewardLetterTest
 
             var person = new PersonPersistent
             {
-                Id = 7,
+                Id = Person,
                 Name = "Test",
                 Hero = Hero.Haru,
                 DefaultHairStyle = 0, DefaultHairColor = 0, DefaultEyeColor = 0, DefaultSkinColor = 0,
@@ -232,7 +273,7 @@ public sealed class RewardLetterTest
                 Account = null!, Gate = null!
             };
 
-            World.Set(Player, new ActorComponent(7, ActorType.User));
+            World.Set(Player, new ActorComponent(Person, ActorType.User));
             World.Set(Player, new InventoryComponent(new InventoryFactory(catalog, TestTables.Load<CreateClothRow>("tb_Create_Cloth"), serials).CreateNew(person)));
             World.Set(Player, new LevelComponent(1, 0));
             World.Set(Player, new PersonInfoComponent { Name = "Test", Hero = Hero.Haru });
@@ -272,7 +313,9 @@ public sealed class RewardLetterTest
         private readonly Dictionary<long, PostPersistent> _written = [];
 
         public List<PostAccountDraft> Letters { get; } = [];
+        public List<PostPersonDraft> PersonLetters { get; } = [];
         public Dictionary<long, PostAccountDraft> Pending { get; } = [];
+        public Dictionary<long, PostPersonDraft> PendingPerson { get; } = [];
         public int Calls { get; private set; }
         public int Failures { get; set; }
         public int LostAnswers { get; set; }
@@ -328,9 +371,47 @@ public sealed class RewardLetterTest
             return Task.FromResult(letter);
         }
 
+        public Task<PostPersistent> SendToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+
+            if (Failures > 0)
+            {
+                Failures--;
+
+                return Task.FromException<PostPersistent>(new InvalidOperationException("The database did not take the letter."));
+            }
+
+            if (_written.TryGetValue(draft.Serial, out var there))
+            {
+                return Task.FromResult(there);
+            }
+
+            PersonLetters.Add(draft);
+
+            return Task.FromResult(WritePerson(draft, PostState.None));
+        }
+
+        public Task<PostPersistent> SendPendingToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default)
+        {
+            if (_written.TryGetValue(draft.Serial, out var there))
+            {
+                return Task.FromResult(there);
+            }
+
+            var letter = WritePerson(draft, PostState.Pending);
+
+            PendingPerson[letter.Id] = draft;
+
+            return Task.FromResult(letter);
+        }
+
         public Task<List<PostPersistent>> ListPendingAsync(DateTime writtenBefore, int limit, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(Pending.Select(e => Letter(e.Key, e.Value, PostState.Pending)).Take(limit).ToList());
+            return Task.FromResult(Pending.Select(e => Letter(e.Key, e.Value, PostState.Pending))
+                .Concat(PendingPerson.Select(e => Letter(e.Key, e.Value, PostState.Pending)))
+                .Take(limit)
+                .ToList());
         }
 
         public Task<PostPersistent?> DeliverPendingAsync(long serial, IReadOnlyList<PostItemPersistent> items, CancellationToken cancellationToken = default)
@@ -342,6 +423,15 @@ public sealed class RewardLetterTest
                 DeliveryFailures--;
 
                 return Task.FromException<PostPersistent?>(new InvalidOperationException("The database did not deliver the letter."));
+            }
+
+            if (PendingPerson.Remove(serial, out var person))
+            {
+                var deliveredToPerson = person with { Items = items };
+
+                PersonLetters.Add(deliveredToPerson);
+
+                return Task.FromResult<PostPersistent?>(_written[serial] = Letter(serial, deliveredToPerson, PostState.None));
             }
 
             if (!Pending.Remove(serial, out var draft))
@@ -361,6 +451,32 @@ public sealed class RewardLetterTest
             var serial = draft.Serial != 0 ? draft.Serial : ++_serial;
 
             return _written[serial] = Letter(serial, draft, state);
+        }
+
+        private PostPersistent WritePerson(PostPersonDraft draft, PostState state)
+        {
+            var serial = draft.Serial != 0 ? draft.Serial : ++_serial;
+
+            return _written[serial] = Letter(serial, draft, state);
+        }
+
+        private static PostPersistent Letter(long serial, PostPersonDraft draft, PostState state)
+        {
+            return new PostPersistent
+            {
+                Id = serial,
+                State = state,
+                Kind = PostKind.Person,
+                ReceiverId = draft.Person,
+                SenderName = draft.SenderName,
+                Title = draft.Title,
+                Body = draft.Body,
+                Money = draft.Money,
+                Items = draft.Items.ToList(),
+                MainType = draft.MainType,
+                SubType = draft.SubType,
+                ExpiresAt = DateTime.UtcNow + PostLimits.Lifetime
+            };
         }
 
         private static PostPersistent Letter(long serial, PostAccountDraft draft, PostState state)
@@ -384,11 +500,9 @@ public sealed class RewardLetterTest
 
         public Task<(int Person, int Account)> CountUnreadAsync(int person, int account, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult((0, Letters.Count(e => e.Account == account)));
+            return Task.FromResult((PersonLetters.Count(e => e.Person == person), Letters.Count(e => e.Account == account)));
         }
 
-        public Task<PostPersistent> SendToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<PostPersistent> SendPendingToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PostSendResult> SendAsync(PostDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<PostPersistent>> ListReceivedAsync(int person, bool saved, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<PostPersistent>> ListSentAsync(int person, CancellationToken cancellationToken = default) => throw new NotSupportedException();
