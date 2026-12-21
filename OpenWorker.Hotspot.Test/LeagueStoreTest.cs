@@ -236,10 +236,40 @@ public sealed class LeagueStoreTest
     [TestMethod]
     public async Task RenamingAPositionRefusesAWordOfTheNameFilter()
     {
-        var person = await CreatePersonAsync("posperson");
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, await RenameAPositionOfAPersonInNoLeagueAsync("posfilter", "aBAd"));
+    }
+
+    /// <summary>
+    /// A position name with a character that is not a letter or a digit is refused before the league of the person is looked
+    /// at, with the same code as a word of the name filter.
+    /// </summary>
+    [TestMethod]
+    public async Task RenamingAPositionRefusesACharacterThatIsNoLetterOrDigit()
+    {
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, await RenameAPositionOfAPersonInNoLeagueAsync("posmark", "a!"));
+    }
+
+    /// <summary>
+    /// An empty position name or one of more than four characters is refused before the league of the person is looked at:
+    /// a person in no league is told the name is bad, not that they are in no league.
+    /// </summary>
+    [TestMethod]
+    public async Task RenamingAPositionRefusesAnEmptyOrALongNameBeforeLookingAtTheLeague()
+    {
+        Assert.AreEqual(LeagueServiceBase.Text.BadPositionName, await RenameAPositionOfAPersonInNoLeagueAsync("posempty", string.Empty));
+        Assert.AreEqual(LeagueServiceBase.Text.BadPositionName, await RenameAPositionOfAPersonInNoLeagueAsync("poslong", "abcde"));
+    }
+
+    /// <summary>
+    /// The code of the error a person who is in no league is answered when they rename the first position, or null when
+    /// there is no error.
+    /// </summary>
+    private static async Task<int?> RenameAPositionOfAPersonInNoLeagueAsync(string account, string name)
+    {
+        var person = await CreatePersonAsync(account);
 
         using var server = new TestServer(new MemoryCommunity());
-        using var player = server.Join(person, "posperson");
+        using var player = server.Join(person, account);
         var service = new Founding(server, Factory);
 
         player.Read();
@@ -247,14 +277,14 @@ public sealed class LeagueStoreTest
         using var reader = Request(w =>
         {
             w.Write(1);
-            Text(w, "aBAd");
+            Text(w, name);
             w.Write(0);
             Text(w, string.Empty);
         });
 
         server.Run(() => service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None), new LeaguePositionNameChangeRequest(reader)).AsTask());
 
-        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, ErrorOf(player.Read(), LeagueOpcode.PositionNameChange));
+        return ErrorOf(player.Read(), LeagueOpcode.PositionNameChange);
     }
 
     private static LeagueCreateRequest Create(string name)

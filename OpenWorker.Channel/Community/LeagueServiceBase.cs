@@ -783,7 +783,7 @@ public abstract class LeagueServiceBase(
             return;
         }
 
-        if (!nameFilter.IsUsable(name))
+        if (!IsUsableName(name))
         {
             Fail(context, LeagueOpcode.PositionNameChange, Text.ForbiddenText);
             return;
@@ -1023,8 +1023,13 @@ public abstract class LeagueServiceBase(
             return Text.BadName;
         }
 
-        return nameFilter.IsUsable(name) && name.All(char.IsLetterOrDigit) ? null : Text.ForbiddenText;
+        return IsUsableName(name) ? null : Text.ForbiddenText;
     }
+
+    /// <summary>
+    /// A name a player types for a league or a position: letters and digits only, and no word of the name filter.
+    /// </summary>
+    private bool IsUsableName(string name) => nameFilter.IsUsable(name) && name.All(char.IsLetterOrDigit);
 
     /// <summary>
     /// The level of the person who asks. Every rule that depends on the level asks here.
