@@ -245,39 +245,47 @@ public abstract class ItemServiceBase(
     }
 
     /// <summary>
-    /// The player sets the cards of its quick slots. What it asks for that it has not got is left out, a request that names
-    /// what no client sends counts against its budget, and the client is shown the slots as they are kept.
+    /// The player sets the cards of its quick slots. The client is shown the slots as they are kept; two cards of one effect
+    /// come with its message, and a card the tables do not know counts against the budget of the session as well.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotCardRequest request)
     {
+        if (inventory.InventoryOf(context.Player) is not { } bag)
+        {
+            Refuse(context.Player, request.Opcode);
+
+            return ValueTask.CompletedTask;
+        }
+
         var update = quickSlots?.SetCards(context.Player, request.Cards) ?? QuickSlotUpdate.Refused;
 
-        if (inventory.InventoryOf(context.Player) is { } bag)
-        {
-            Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
-        }
+        Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
 
         return ValueTask.CompletedTask;
     }
 
     /// <summary>
-    /// The player sets the items of its quick slots, with the same rules as the cards.
+    /// The player sets the items of its quick slots. An item it has none of is told with the client's message and left out.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotItemRequest request)
     {
+        if (inventory.InventoryOf(context.Player) is not { } bag)
+        {
+            Refuse(context.Player, request.Opcode);
+
+            return ValueTask.CompletedTask;
+        }
+
         var update = quickSlots?.SetItems(context.Player, request.Items) ?? QuickSlotUpdate.Refused;
 
-        if (inventory.InventoryOf(context.Player) is { } bag)
-        {
-            Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotItemResponse { Items = bag.QuickSlotItems });
-        }
+        Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotItemResponse { Items = bag.QuickSlotItems });
 
         return ValueTask.CompletedTask;
     }
 
     /// <summary>
     /// Tells the client how its quick slots stand. A change that did not go through as asked comes with the client's own
-    /// message before the slots.
+    /// message before the slots. Only a value no client sends counts against the budget of the session.
     /// </summary>
     private void Answer<T>(Entity player, MessageOpcode opcode, QuickSlotUpdate update, T slots) where T : struct, IResponseHotspotMessage
     {
@@ -295,6 +303,14 @@ public abstract class ItemServiceBase(
         {
             errors?.Charge(player, opcode, HandlerErrorReason.Violation);
         }
+    }
+
+    /// <summary>
+    /// Tells a person that has no inventory that its quick slots did not change, so that its dialog does not wait.
+    /// </summary>
+    private void Refuse(Entity player, MessageOpcode opcode)
+    {
+        world.Get<ServerSessionComponent>(player).Send(new ErrorMessageResponse(opcode, QuickSlots.UpdateFailed));
     }
 
     /// <summary>

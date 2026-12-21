@@ -45,6 +45,8 @@ public sealed class QuickSlotsTest
     /// </summary>
     private sealed class Rig : IDisposable
     {
+        private int _told;
+
         public DistrictHarness District { get; } = new();
 
         public RecordingConnection Connection { get; } = new();
@@ -59,7 +61,8 @@ public sealed class QuickSlotsTest
 
         public Entity Player { get; }
 
-        public Rig()
+        /// <param name="effectTable">Whether the server has the table of the effects of the cards.</param>
+        public Rig(bool effectTable = true)
         {
             var catalog = new ItemCatalog(
                 new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Potion)), TestRows.Build<ItemRow>(("Id", Missing))]),
@@ -77,7 +80,7 @@ public sealed class QuickSlotsTest
                     TestRows.Build<AkashicRecordsRow>(("Id", Other), ("Position", (short)3)),
                     TestRows.Build<AkashicRecordsRow>(("Id", NotInBook), ("Position", (short)4))
                 ]),
-                new ReadOnlyCollection<AkashicEffectRow>([new(Card, 1), new(SameEffect, 1), new(Other, 2), new(NotInBook, 3)]));
+                new ReadOnlyCollection<AkashicEffectRow>(effectTable ? [new(Card, 1), new(SameEffect, 1), new(Other, 2), new(NotInBook, 3)] : []));
             Handler = new Items(District.Ecs, Inventory, Slots, District.Errors);
 
             Bag.Add(StorageGroup.Common, 8);
@@ -102,7 +105,19 @@ public sealed class QuickSlotsTest
             await Handler.OnHandleAsync(Context, new ItemUpdateQuickslotItemRequest(Reader(items)));
         }
 
-        public PlayerFrame[] Told() => [.. Connection.Frames.Select(PlayerFrame.Open)];
+        /// <summary>
+        /// The next frames the client is told, once they have come.
+        /// </summary>
+        public async ValueTask<PlayerFrame[]> NextAsync(int count)
+        {
+            await MetricAssertions.UntilAsync(() => Connection.Frames.Length >= _told + count, "The frames are told.");
+
+            var next = Connection.Frames[_told..(_told + count)].Select(PlayerFrame.Open).ToArray();
+
+            _told += count;
+
+            return next;
+        }
 
         public int Faults => District.Ecs.TryGet(Player, out HandlerErrorsComponent errors) ? errors.Count : 0;
 
@@ -110,7 +125,7 @@ public sealed class QuickSlotsTest
 
         private ServiceHandleContext Context => new(Player, CancellationToken.None);
 
-        private static BinaryReader Reader(int[] values)
+        public static BinaryReader Reader(int[] values)
         {
             var stream = new MemoryStream();
             var writer = new BinaryWriter(stream);
@@ -128,8 +143,8 @@ public sealed class QuickSlotsTest
     }
 
     /// <summary>
-    /// A card stays in a slot when the book holds it; one the book does not hold leaves its slot empty; a card the tables do not
-    /// know, or two cards of one effect, change nothing.
+    /// A card stays in a slot when the book holds it; one the book does not hold leaves its slot empty; two cards of one effect
+    /// change nothing; a card the tables do not know changes nothing and is told apart from them, wherever it stands.
     /// </summary>
     [TestMethod]
     public void ACardIsKeptWhenTheBookHoldsItAndItsEffectIsInOneSlot()
@@ -139,15 +154,34 @@ public sealed class QuickSlotsTest
         Assert.AreEqual(QuickSlotUpdate.Stored, rig.Slots.SetCards(rig.Player, [Card, 0, Other, 0, 0]));
         CollectionAssert.AreEqual(new[] { Card, 0, Other, 0, 0 }, rig.Bag.QuickSlotCards);
 
-        Assert.AreEqual(QuickSlotUpdate.Emptied, rig.Slots.SetCards(rig.Player, [0, NotInBook, SameEffect, 0, 0]));
+        Assert.AreEqual(QuickSlotUpdate.Stored, rig.Slots.SetCards(rig.Player, [0, NotInBook, SameEffect, 0, 0]));
         CollectionAssert.AreEqual(new[] { 0, 0, SameEffect, 0, 0 }, rig.Bag.QuickSlotCards, "What the book does not hold is left out, the rest is kept");
 
         var kept = rig.Bag.QuickSlotCards;
 
+        Assert.AreEqual(QuickSlotUpdate.Overlap, rig.Slots.SetCards(rig.Player, [Card, SameEffect, 0, 0, 0]), "Two cards of one effect");
+        Assert.AreEqual(QuickSlotUpdate.Overlap, rig.Slots.SetCards(rig.Player, [Card, 0, 0, 0, Card]), "The same card twice");
         Assert.AreEqual(QuickSlotUpdate.Refused, rig.Slots.SetCards(rig.Player, [Card, 0, 0, 12345, 0]), "No card of the tables");
-        Assert.AreEqual(QuickSlotUpdate.Refused, rig.Slots.SetCards(rig.Player, [Card, SameEffect, 0, 0, 0]), "Two cards of one effect");
-        Assert.AreEqual(QuickSlotUpdate.Refused, rig.Slots.SetCards(rig.Player, [Card, 0, 0, 0, Card]), "The same card twice");
-        Assert.AreSame(kept, rig.Bag.QuickSlotCards, "A refused request changes nothing");
+        Assert.AreEqual(QuickSlotUpdate.Refused, rig.Slots.SetCards(rig.Player, [Card, SameEffect, 0, 12345, 0]), "No card of the tables after two of one effect");
+        Assert.AreSame(kept, rig.Bag.QuickSlotCards, "A request that is not kept changes nothing");
+    }
+
+    /// <summary>
+    /// Without the server's table of the effects every card is its own effect: two levels of one card are both kept, and only
+    /// the same card twice is one effect.
+    /// </summary>
+    [TestMethod]
+    public void WithoutTheTableOfTheEffectsEveryCardIsItsOwnEffect()
+    {
+        using var rig = new Rig(effectTable: false);
+
+        Assert.AreEqual(QuickSlotUpdate.Stored, rig.Slots.SetCards(rig.Player, [Card, SameEffect, Other, 0, 0]));
+        CollectionAssert.AreEqual(new[] { Card, SameEffect, Other, 0, 0 }, rig.Bag.QuickSlotCards);
+
+        var kept = rig.Bag.QuickSlotCards;
+
+        Assert.AreEqual(QuickSlotUpdate.Overlap, rig.Slots.SetCards(rig.Player, [Card, 0, 0, 0, Card]));
+        Assert.AreSame(kept, rig.Bag.QuickSlotCards);
     }
 
     /// <summary>
@@ -172,27 +206,35 @@ public sealed class QuickSlotsTest
     }
 
     /// <summary>
-    /// The client is shown the slots as they are kept: a request that did not go through as asked comes with the client's own
-    /// message first, and one that asks for what no client sends counts against the budget of the session.
+    /// The client is always shown the slots as they are kept, with its own message first when a change did not go through as
+    /// asked. A card the book has lost is no failure, two cards of one effect are told but not held against the client, and
+    /// only a card or an item the tables do not know counts against the budget of the session.
     /// </summary>
     [TestMethod]
-    public async Task ARequestThatDoesNotGoThroughAsAskedIsToldAndOnlyAnImpossibleOneCounts()
+    public async Task ARequestThatDoesNotGoThroughAsAskedIsToldAndOnlyAnUnknownValueCounts()
     {
         using var rig = new Rig();
 
         await rig.SetCardsAsync(Card, 0, 0, 0, 0);
-        await MetricAssertions.UntilAsync(() => rig.Told().Length >= 1, "The slots are told.");
 
-        var stored = rig.Told().Single();
+        var stored = (await rig.NextAsync(1)).Single();
 
         Assert.IsTrue(stored.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard));
         Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(stored.Body));
         Assert.AreEqual(0, rig.Faults);
 
-        await rig.SetItemsAsync(Missing, 0);
-        await MetricAssertions.UntilAsync(() => rig.Told().Length >= 3, "The item slots are told with the message.");
+        await rig.SetCardsAsync(Card, NotInBook, 0, 0, 0);
 
-        var emptied = rig.Told()[1..];
+        var left = (await rig.NextAsync(1)).Single();
+
+        Assert.IsTrue(left.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard), "A card out of the book comes with no message");
+        Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(left.Body));
+        Assert.AreEqual(0, BinaryPrimitives.ReadInt32LittleEndian(left.Body.AsSpan(4)), "Its slot is shown empty");
+        Assert.AreEqual(0, rig.Faults);
+
+        await rig.SetItemsAsync(Missing, 0);
+
+        var emptied = await rig.NextAsync(2);
 
         Assert.IsTrue(emptied[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickslotItem | 0x80)));
         Assert.AreEqual(QuickSlots.UpdateFailed, BinaryPrimitives.ReadUInt16LittleEndian(emptied[0].Body));
@@ -201,14 +243,41 @@ public sealed class QuickSlotsTest
         Assert.AreEqual(0, rig.Faults, "An item used up in the meantime is no fault");
 
         await rig.SetCardsAsync(Card, SameEffect, 0, 0, 0);
-        await MetricAssertions.UntilAsync(() => rig.Told().Length >= 5, "The refusal is told with the slots as they are.");
 
-        var refused = rig.Told()[3..];
+        var overlap = await rig.NextAsync(2);
 
-        Assert.IsTrue(refused[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickSlotCard | 0x80)));
-        Assert.AreEqual(QuickSlots.UpdateFailed, BinaryPrimitives.ReadUInt16LittleEndian(refused[0].Body));
-        Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(refused[1].Body), "The slots the client is shown are the ones kept");
-        Assert.AreEqual(0, BinaryPrimitives.ReadInt32LittleEndian(refused[1].Body.AsSpan(4)));
-        Assert.AreEqual(1, rig.Faults);
+        Assert.IsTrue(overlap[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickSlotCard | 0x80)));
+        Assert.AreEqual(QuickSlots.UpdateFailed, BinaryPrimitives.ReadUInt16LittleEndian(overlap[0].Body));
+        Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(overlap[1].Body), "The slots the client is shown are the ones kept");
+        Assert.AreEqual(0, BinaryPrimitives.ReadInt32LittleEndian(overlap[1].Body.AsSpan(4)));
+        Assert.AreEqual(0, rig.Faults, "A client with no table of the effects sends two cards of one effect in good faith");
+
+        await rig.SetCardsAsync(Card, 0, 12345, 0, 0);
+
+        var unknown = await rig.NextAsync(2);
+
+        Assert.IsTrue(unknown[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickSlotCard | 0x80)));
+        Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(unknown[1].Body));
+        Assert.AreEqual(1, rig.Faults, "No card of the tables is what no client sends");
+    }
+
+    /// <summary>
+    /// A person with no inventory is not left waiting: it is told that its quick slots did not change.
+    /// </summary>
+    [TestMethod]
+    public async Task APersonWithoutAnInventoryIsToldItsQuickSlotsDidNotChange()
+    {
+        using var rig = new Rig();
+
+        var bare = rig.District.Ecs.Create(new ServerSessionComponent(rig.Connection));
+
+        await rig.Handler.OnHandleAsync(new ServiceHandleContext(bare, CancellationToken.None), new ItemUpdateQuickslotCardRequest(Rig.Reader([Card, 0, 0, 0, 0])));
+        await rig.Handler.OnHandleAsync(new ServiceHandleContext(bare, CancellationToken.None), new ItemUpdateQuickslotItemRequest(Rig.Reader([Potion, 0])));
+
+        var told = await rig.NextAsync(2);
+
+        Assert.IsTrue(told[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickSlotCard | 0x80)));
+        Assert.IsTrue(told[1].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickslotItem | 0x80)));
+        Assert.AreEqual(QuickSlots.UpdateFailed, BinaryPrimitives.ReadUInt16LittleEndian(told[1].Body));
     }
 }

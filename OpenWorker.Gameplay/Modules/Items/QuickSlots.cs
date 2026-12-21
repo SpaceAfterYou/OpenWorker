@@ -13,10 +13,13 @@ public enum QuickSlotUpdate
     /// <summary>Every slot holds what the client asked for.</summary>
     Stored,
 
-    /// <summary>A slot asked for something the person has not got: it is empty, and the other slots hold what was asked.</summary>
+    /// <summary>An item slot asked for an item the person has none of: it is empty, and the other slots hold what was asked.</summary>
     Emptied,
 
-    /// <summary>The request names something no client sends, or the same effect twice: nothing changed.</summary>
+    /// <summary>Two of the cards give one effect, the same card twice included: nothing changed. A client sends it in good faith.</summary>
+    Overlap,
+
+    /// <summary>The request names a card or an item the tables do not know, which no client sends: nothing changed.</summary>
     Refused
 }
 
@@ -24,7 +27,8 @@ public enum QuickSlotUpdate
 /// The quick slots of a person: five for the cards of its akashic record book and two for items of its bags. The client sends
 /// the whole set at every change. A card must be one the tables know, and no two of the cards may give the same effect; an
 /// item must be one the tables know. What the person has not got (a card out of the book, an item it has used up) is emptied,
-/// as the original does when it loads the slots, and the client is shown the slots as they are kept.
+/// as the original does when it loads the slots, and the client is shown the slots as they are kept. The client has no table of
+/// the effects, so it may send two cards of one effect in good faith: that is told to it and not held against it.
 /// </summary>
 public sealed class QuickSlots
 {
@@ -48,7 +52,8 @@ public sealed class QuickSlots
 
     /// <summary>
     /// Puts the cards the client asked for into the quick slots of the book. A card that is not in the book leaves its slot
-    /// empty; a card the tables do not know, or two cards of one effect, refuse the whole request.
+    /// empty and is no failure, for the client keeps a card it has taken apart in its own table and the slots told put it right.
+    /// Two cards of one effect change nothing; a card the tables do not know refuses the whole request, wherever it stands in it.
     /// </summary>
     public QuickSlotUpdate SetCards(Entity player, ReadOnlySpan<int> asked)
     {
@@ -59,7 +64,7 @@ public sealed class QuickSlots
 
         var kept = new int[CardSlots];
         var effects = new HashSet<int>(CardSlots);
-        var emptied = false;
+        var overlap = false;
 
         for (var slot = 0; slot < kept.Length && slot < asked.Length; slot++)
         {
@@ -77,23 +82,29 @@ public sealed class QuickSlots
 
             if (bag.AkashicRecords.At(row.Position)?.Card != card)
             {
-                emptied = true;
-
                 continue;
             }
 
             if (!effects.Add(EffectOf(card)))
             {
-                return QuickSlotUpdate.Refused;
+                // Read on: a card the tables do not know refuses the request all the same.
+                overlap = true;
+
+                continue;
             }
 
             kept[slot] = card;
         }
 
+        if (overlap)
+        {
+            return QuickSlotUpdate.Overlap;
+        }
+
         bag.QuickSlotCards = kept;
         bag.MarkChanged();
 
-        return emptied ? QuickSlotUpdate.Emptied : QuickSlotUpdate.Stored;
+        return QuickSlotUpdate.Stored;
     }
 
     /// <summary>
