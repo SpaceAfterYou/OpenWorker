@@ -5,6 +5,9 @@ using OpenWorker.DistrictServer;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Extensions;
 using OpenWorker.Hotspot.Handler;
+using OpenWorker.Hotspot.Handler.Abstractions;
+using OpenWorker.Hotspot.Modules.Maze.Requests;
+using OpenWorker.Hotspot.Modules.Persons.Requests;
 using OpenWorker.MazeServer;
 using OpenWorker.Server.Common;
 
@@ -32,6 +35,19 @@ public sealed class ServerAssembliesTest
         CollectionAssert.DoesNotContain(handlers, maze);
         CollectionAssert.Contains(handlers, typeof(DistrictServerHost).Assembly);
         CollectionAssert.Contains(handlers, typeof(KeepAliveComponent).Assembly);
+    }
+
+    /// <summary>
+    /// A cutscene update and a script box are answered in a maze only. In a district the request is dropped and nothing
+    /// is sent back, as the original does; no district handler stands in for the maze.
+    /// </summary>
+    [TestMethod]
+    public void TheDistrictHasNoHandlerForTheCutsceneUpdateAndTheScriptBox()
+    {
+        var handlers = HandlerTableBuilder.HandlersIn(ServerAssemblies.Of(typeof(DistrictServerHost).Assembly)).ToArray();
+
+        Assert.DoesNotContain(e => typeof(IHotspotHandler<PersonUpdateCutsceneRequest>).IsAssignableFrom(e), handlers);
+        Assert.DoesNotContain(e => typeof(IHotspotHandler<MazeLuaFunctionRequest>).IsAssignableFrom(e), handlers);
     }
 
     [TestMethod]
