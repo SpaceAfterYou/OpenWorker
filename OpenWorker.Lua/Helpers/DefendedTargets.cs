@@ -189,6 +189,9 @@ public sealed class DefendedTargets
         var hits = new List<SkillDmgValue>();
         var fallen = new List<Entity>();
 
+        // The blow is told to the players who see the one who strikes or any of those it strikes.
+        var seen = new List<Entity> { attacker.Entity };
+
         foreach (var creature in _targets)
         {
             if (!IsFoe(attacker, creature))
@@ -220,6 +223,8 @@ public sealed class DefendedTargets
                 escort.Machine.OnDamaged(new AiHit(attackerActor, result.Damage * HatePerDamage, result.Damage, collider is null ? AiHitKind.Skill : AiHitKind.Projectile));
             }
 
+            seen.Add(creature);
+
             hits.Add(default(SkillDmgValue) with
             {
                 UxActorId = actor,
@@ -243,7 +248,7 @@ public sealed class DefendedTargets
 
         var position = _ecs.Get<WorldComponent>(attacker.Entity);
 
-        _manager.Broadcast(new SkillActionBroadcastResponse
+        _manager.BroadcastAround(seen, new SkillActionBroadcastResponse
         {
             SkillDmgValueList = hits.ToArray(),
             SkillAction = default(SkillActionValue) with
@@ -266,7 +271,7 @@ public sealed class DefendedTargets
 
         foreach (var creature in fallen)
         {
-            _manager.Broadcast(new MonsterDieResponse { Actor = _ecs.Get<ActorComponent>(creature) });
+            _manager.BroadcastAround(creature, new MonsterDieResponse { Actor = _ecs.Get<ActorComponent>(creature) });
         }
     }
 }

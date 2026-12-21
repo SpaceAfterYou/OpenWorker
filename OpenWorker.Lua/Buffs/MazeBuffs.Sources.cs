@@ -122,7 +122,7 @@ public sealed partial class MazeBuffs
             return false;
         }
 
-        _creatures.Broadcast(new SkillAuraUpdateBroadcastResponse { Target = _ecs.Get<ActorComponent>(source), Aura = (ushort)Math.Clamp(aura, 0, ushort.MaxValue) });
+        _creatures.BroadcastAround(source, new SkillAuraUpdateBroadcastResponse { Target = _ecs.Get<ActorComponent>(source), Aura = (ushort)Math.Clamp(aura, 0, ushort.MaxValue) });
 
         if (_manager is null || !_manager.TryGetAura(aura, out var row))
         {

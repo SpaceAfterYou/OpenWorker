@@ -140,7 +140,7 @@ public sealed class MazeAudience(World world, WorldMazeSight? sight = null) : IP
 
     public void Relocate(Entity player, Vector3 position)
     {
-        Grid(player)?.Relocate(player, position, world);
+        sight?.Relocate(player, position);
     }
 
     void IEndOfPass.EndOfPass()

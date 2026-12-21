@@ -170,6 +170,12 @@ public sealed partial class MazeService(
             return;
         }
 
+        // In the open maze of the world the player is placed before the maze starts, so what the start brings in reaches it.
+        if (maze.IsWorld)
+        {
+            sight?.Arrive(context.Player, maze);
+        }
+
         var first = maze.TryStart();
 
         if (first)
@@ -215,11 +221,9 @@ public sealed partial class MazeService(
     /// </summary>
     private void ShowMembers(Entity player, LuaMaze maze)
     {
-        // In the open maze of the world only those around see each other.
+        // In the open maze of the world only those around see each other, as it was placed when it loaded.
         if (maze.IsWorld && sight is not null)
         {
-            sight.Arrive(player, maze);
-
             return;
         }
 

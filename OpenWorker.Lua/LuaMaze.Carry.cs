@@ -127,7 +127,7 @@ public partial class LuaMaze
             body.BeginCarried();
             run.Taken.Add(new Carried(monster, body, distance > float.Epsilon ? between / distance : new Vector3(0f, -1f, 0f), distance));
 
-            creatureManager.Broadcast(new MovementAttacedBtResponse
+            creatureManager.BroadcastAround(monster, new MovementAttacedBtResponse
             {
                 Owner = Ecs.Get<ActorComponent>(member.Player),
                 Actor = Ecs.Get<ActorComponent>(monster),

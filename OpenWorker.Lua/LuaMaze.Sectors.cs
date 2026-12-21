@@ -52,7 +52,7 @@ public partial class LuaMaze
         var place = Ecs.Get<NonPlayableCreatureComponent>(target);
         var position = Ecs.Get<WorldComponent>(target).Position;
 
-        creatureManager.Broadcast(new MonsterDieResponse { Actor = Ecs.Get<ActorComponent>(target) });
+        creatureManager.BroadcastAround(target, new MonsterDieResponse { Actor = Ecs.Get<ActorComponent>(target) });
 
         creatureManager.Remove(target);
 

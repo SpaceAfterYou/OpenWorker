@@ -229,7 +229,7 @@ public partial class LuaMaze
         }
 
         Ecs.Set(escort.Monster, Ecs.Get<CreatureComponent>(escort.Monster) with { Health = 0 });
-        creatureManager.Broadcast(new MonsterDieResponse { Actor = Ecs.Get<ActorComponent>(escort.Monster) });
+        creatureManager.BroadcastAround(escort.Monster, new MonsterDieResponse { Actor = Ecs.Get<ActorComponent>(escort.Monster) });
 
         return true;
     }
@@ -383,9 +383,9 @@ public partial class LuaMaze
         var skill = combat.GetSkill(strike.Skill);
         var hits = standing.Select(e => ApplyDamage(strike.Escorted, e.Target, e.Part, stats, skill, strike.Trigger.DamageRate, strike.Trigger, strike.Skill, HitKinds.Of(strike.Trigger))).ToArray();
 
-        creatureManager.TellHitSlow(hits, strike.Trigger);
+        creatureManager.TellHitSlow(hits, strike.Trigger, targets);
 
-        creatureManager.Broadcast(new SkillActionBroadcastResponse
+        creatureManager.BroadcastAround(targets, new SkillActionBroadcastResponse
         {
             SkillDmgValueList = hits,
             SkillAction = default(SkillActionValue) with

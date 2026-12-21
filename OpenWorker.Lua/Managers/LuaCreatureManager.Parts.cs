@@ -214,7 +214,7 @@ public sealed partial class LuaCreatureManager
 
         Parts[monster] = parts;
 
-        Broadcast(PartsMessage(monster, parts));
+        BroadcastAround(monster, PartsMessage(monster, parts));
 
         if (!Breaking.ContainsKey(monster) && !Changing.ContainsKey(monster) && Services?.Parts?.BreakOf(parts) is { } broken)
         {
@@ -315,7 +315,7 @@ public sealed partial class LuaCreatureManager
             mind.SetGroup(aggro);
         }
 
-        Broadcast(new WorldOutInfoMonsterResponse { Actors = [actor] });
+        BroadcastAround(monster, new WorldOutInfoMonsterResponse { Actors = [actor] });
 
         Remove(monster);
 
@@ -323,8 +323,8 @@ public sealed partial class LuaCreatureManager
 
         var after = ecs.Get<MonsterCombatComponent>(created);
 
-        Broadcast(PartsMessage(created, PartsOf(created)));
-        Broadcast(new MonsterSuperArmorGageResponse { Actor = ecs.Get<ActorComponent>(created), Current = after.SuperArmor, Max = after.MaxSuperArmor });
+        BroadcastAround(created, PartsMessage(created, PartsOf(created)));
+        BroadcastAround(created, new MonsterSuperArmorGageResponse { Actor = ecs.Get<ActorComponent>(created), Current = after.SuperArmor, Max = after.MaxSuperArmor });
 
         Buffs?.Carry(created, buffs, actor);
 

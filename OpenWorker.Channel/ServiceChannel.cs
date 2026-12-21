@@ -29,9 +29,6 @@ namespace OpenWorker.Channel;
 /// </summary>
 public sealed class ServiceChannel : IEndOfPass
 {
-    // The largest cell index: far enough for any map, and its neighbours stay within an int.
-    private const int MaxCell = 1 << 24;
-
     // The client reads the count of the actors of WorldOutInfoPc from one byte.
     private const int MaxActorsPerMessage = byte.MaxValue;
 
@@ -566,16 +563,7 @@ public sealed class ServiceChannel : IEndOfPass
         }
     }
 
-    private (int X, int Y) CellOf(Vector3 position)
-    {
-        return (Index(position.X), Index(position.Y));
-    }
-
-    private int Index(float coordinate)
-    {
-        // A place is finite (Place.IsValid); a far one still lands in a cell, at the edge of the grid.
-        return (int)Math.Clamp(MathF.Floor(coordinate / CellSize), -MaxCell, MaxCell);
-    }
+    private (int X, int Y) CellOf(Vector3 position) => SightCells.Of(position, CellSize);
 
     private static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 
@@ -594,7 +582,7 @@ public sealed class ServiceChannel : IEndOfPass
 
     private static bool Near(Cell first, Cell second)
     {
-        return Math.Abs(first.X - second.X) <= 1 && Math.Abs(first.Y - second.Y) <= 1;
+        return SightCells.Near(first.X, first.Y, second.X, second.Y);
     }
 
     /// <summary>

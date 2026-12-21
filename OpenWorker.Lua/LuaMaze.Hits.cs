@@ -129,9 +129,9 @@ public partial class LuaMaze
             gauges.Absorb(player, absorbed, attackerStats.SoulGaugeMax);
         }
 
-        creatureManager.TellHitSlow(hits, trigger);
+        creatureManager.TellHitSlow(hits, trigger, targets);
 
-        creatureManager.Broadcast(new SkillActionBroadcastResponse
+        creatureManager.BroadcastAround(targets, new SkillActionBroadcastResponse
         {
             SkillDmgValueList = hits,
             SkillAction = default(SkillActionValue) with
