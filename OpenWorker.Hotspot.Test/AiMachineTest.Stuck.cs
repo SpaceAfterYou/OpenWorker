@@ -23,9 +23,9 @@ public sealed partial class AiMachineTest
     }
 
     /// <summary>
-    /// How long a runaway lasts, in seconds, or the whole time when it does not end.
+    /// How long a runaway lasts, in seconds, or the whole time when it does not end, and how many runs the host was given.
     /// </summary>
-    private static float RunawayLasted(int limit, float seconds)
+    private static (float Lasted, int Runs) RunawayLasted(int limit, float seconds)
     {
         var host = new Host { Player = Player(Vector3.Zero), Position = new Vector3(900, 0, 0) };
         var machine = Create(Runner(limit), host);
@@ -35,30 +35,33 @@ public sealed partial class AiMachineTest
 
         Assert.AreNotEqual(AiMachine.NoTarget, machine.TargetId);
 
-        machine.Force(AiState.Runaway);
-
+        var runs = host.Log.Count(e => e == "run");
         var began = host.Age;
+
+        machine.Force(AiState.Runaway);
 
         while (host.Age - began < seconds && machine.State == AiState.Runaway)
         {
             Run(machine, host, Step);
         }
 
-        return host.Age - began;
+        return (host.Age - began, host.Log.Count(e => e == "run") - runs);
     }
 
     /// <summary>
-    /// A runaway whose time is over ends when its moves have added up to the limit of the state; short of that it runs on while
-    /// the target is near.
+    /// A runaway whose time is over ends when its moves have added up to the limit of the state; short of that it runs again
+    /// while the target is near, once for each second.
     /// </summary>
     [TestMethod]
     public void ARunawayEndsWhenItsMovesAddUpToTheLimit()
     {
-        var limited = RunawayLasted(limit: 600, seconds: 5f);
+        var (lasted, runs) = RunawayLasted(limit: 600, seconds: 5f);
 
-        Assert.IsGreaterThan(2f, limited);
-        Assert.IsLessThan(3f, limited);
-        Assert.IsGreaterThanOrEqualTo(5f, RunawayLasted(limit: 5000, seconds: 5f));
+        Assert.IsGreaterThan(2f, lasted);
+        Assert.IsLessThan(3f, lasted);
+        Assert.IsGreaterThanOrEqualTo(2, runs);
+        Assert.IsLessThanOrEqualTo(3, runs);
+        Assert.IsGreaterThanOrEqualTo(5f, RunawayLasted(limit: 5000, seconds: 5f).Lasted);
     }
 
     /// <summary>
