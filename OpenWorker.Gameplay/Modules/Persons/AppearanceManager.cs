@@ -43,7 +43,7 @@ public enum AppearanceGrant
     Granted,
 
     /// <summary>
-    /// The person owns it and it has not ended.
+    /// The person owns it and it has not ended, or was created with it.
     /// </summary>
     AlreadyOwned,
 
@@ -124,7 +124,8 @@ public sealed class AppearanceManager(
 
     /// <summary>
     /// Gives the person an appearance for a number of the units of the period of an item (none for good), unless it owns it
-    /// and it has not ended. An appearance that has ended is given again from now. The client is told what it owns.
+    /// and it has not ended, or the person was created with it. An appearance that has ended is given again from now. The
+    /// client is told what it owns.
     /// </summary>
     public AppearanceGrant Grant(Entity player, int appearance, int units)
     {
@@ -136,7 +137,7 @@ public sealed class AppearanceManager(
         var now = Now;
         var id = (ushort)appearance;
 
-        if (book.Owned.Exists(e => e.Id == id && !Ended(e, now)))
+        if (CreatedWith(player, appearance) || book.Owned.Exists(e => e.Id == id && !Ended(e, now)))
         {
             return AppearanceGrant.AlreadyOwned;
         }
@@ -217,6 +218,16 @@ public sealed class AppearanceManager(
     }
 
     private static bool Ended(OwnedAppearance owned, long now) => owned.EndsAt != 0 && owned.EndsAt <= now;
+
+    /// <summary>
+    /// Whether the appearance is one of the four the person was created with: those it owns without a record.
+    /// </summary>
+    private bool CreatedWith(Entity player, int appearance)
+    {
+        return world.TryGet<AppearanceComponent>(player, out var look)
+            && (look.HairStyle.Shape == appearance || look.HairColor.Shape == appearance
+                || look.EyeColor.Shape == appearance || look.SkinColor.Shape == appearance);
+    }
 
     private AppearanceBook? BookOf(Entity player)
     {

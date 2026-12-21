@@ -144,6 +144,16 @@ public sealed class AppearanceTest
             World.Set(Player, Wearing(hairStyle, hairColor, eyeColor, skinColor));
         }
 
+        /// <summary>
+        /// The person was created with that hair style.
+        /// </summary>
+        public void CreateWith(short hairStyle)
+        {
+            var look = World.Get<AppearanceComponent>(Player);
+
+            World.Set(Player, look with { HairStyle = look.HairStyle with { Shape = hairStyle } });
+        }
+
         public (short, short, short, short) Worn()
         {
             var look = World.Get<AppearanceComponent>(Player);
@@ -318,7 +328,13 @@ public sealed class AppearanceTest
 
         Assert.IsEmpty(Owned(rig.World, rig.Player, rig.Time));
         Assert.AreEqual(AppearanceGrant.Granted, rig.Appearances.Grant(rig.Player, 1101, 0), "one that ended is given again");
-        Assert.AreEqual(0, Owned(rig.World, rig.Player, rig.Time).Single().EndsAt, "no period is for good");    }
+        Assert.AreEqual(0, Owned(rig.World, rig.Player, rig.Time).Single().EndsAt, "no period is for good");
+
+        rig.CreateWith(2101);
+
+        Assert.AreEqual(AppearanceGrant.AlreadyOwned, rig.Appearances.Grant(rig.Player, 2101, 0), "the player was created with it");
+        Assert.AreEqual(1, Owned(rig.World, rig.Player, rig.Time).Length, "and it is not written down");
+    }
 
     [TestMethod]
     public async Task AnItemOfAnAppearanceGivesItOnceAndIsKeptWhenThePlayerOwnsItAlready()
@@ -336,12 +352,12 @@ public sealed class AppearanceTest
 
         // The items of the group of appearances the client has in its table.
         var item = ItemSetupFixture.Load<ItemRow>("tb_Item").First(e => fixture.Catalog.Classify(e.Id) is { Group: 19 } && e.UsePeriodValue > 0 && e.LevelLimit <= 1 && e.ClassLimit == (byte)Hero.Haru);
-        fixture.Give(item.Id, 2);
+        fixture.Give(item.Id, 3);
 
         // The item does not stack: two copies are two items.
         var copies = fixture.Bag.Items.Where(e => e.Item == item.Id).ToArray();
 
-        Assert.HasCount(2, copies);
+        Assert.HasCount(3, copies);
 
         var result = await use.UseAsync(fixture.Player, copies[0].Storage, copies[0].Slot, copies[0].Serial, CancellationToken.None);
 
@@ -353,7 +369,20 @@ public sealed class AppearanceTest
         result = await use.UseAsync(fixture.Player, copies[1].Storage, copies[1].Slot, copies[1].Serial, CancellationToken.None);
 
         Assert.AreEqual(ItemUseCodes.AppearanceOwned, result.Error, "the player owns it");
-        Assert.IsNotNull(fixture.Bag.At(copies[1].Storage, copies[1].Slot), "and keeps the copy");    }
+        Assert.IsNotNull(fixture.Bag.At(copies[1].Storage, copies[1].Slot), "and keeps the copy");
+
+        // The player was created with that appearance: it owns it without a record, and the item is kept as well.
+        var created = new AppearanceComponentEntry { Shape = (short)item.Model, Look = 0 };
+
+        fixture.World.Get<OwnedAppearanceComponent>(fixture.Player).Book!.Owned.Clear();
+        fixture.World.Add(fixture.Player, new AppearanceComponent { HairStyle = created, HairColor = created with { Shape = 0 }, EyeColor = created with { Shape = 0 }, SkinColor = created with { Shape = 0 } });
+
+        result = await use.UseAsync(fixture.Player, copies[2].Storage, copies[2].Slot, copies[2].Serial, CancellationToken.None);
+
+        Assert.AreEqual(ItemUseCodes.AppearanceOwned, result.Error, "the player was created with it");
+        Assert.IsNotNull(fixture.Bag.At(copies[2].Storage, copies[2].Slot), "and keeps the copy");
+        Assert.IsEmpty(Owned(fixture.World, fixture.Player, time));
+    }
 
     [TestMethod]
     public async Task TheGameMasterGivesAnAppearanceByItsNumber()
