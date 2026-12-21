@@ -29,9 +29,9 @@ internal sealed partial class BootstrapService(
     {
         LogBootstrapping(logger);
 
-        var types = AppDomain.CurrentDomain
-            .GetAssemblies()
-            .SelectMany(x => x.GetTypes())
+        // The documents are the records of this assembly, whichever assemblies the relay has loaded.
+        var types = typeof(BootstrapService).Assembly
+            .GetTypes()
             .Where(x => x.GetCustomAttribute<DocumentAttribute>() is not null)
             .ToArray();
 
