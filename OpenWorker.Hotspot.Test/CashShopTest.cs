@@ -14,6 +14,7 @@ using OpenWorker.Domain.Stores;
 using OpenWorker.Gameplay.Modules.CashShop;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
@@ -101,6 +102,62 @@ public sealed class CashShopTest
         Assert.HasCount(1, product.Choices, "the second choice gives another count in each table, so it and all after it are not sold");
         Assert.AreEqual(300, product.Choices[0].Price);
         Assert.AreEqual(300, catalog.Listing[0].CashInfoList[0].Price);
+    }
+
+    private static CashItemEntry Entry(int index, byte select = 0)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+
+        writer.Write(index);
+        writer.Write(select);
+        writer.Flush();
+        stream.Position = 0;
+
+        return new CashItemEntry(new BinaryReader(stream));
+    }
+
+    /// <summary>
+    /// A product of an appearance is sold as the item of its letter, once to an order and never to one who owns the appearance
+    /// already; a server that cannot give appearances sells none.
+    /// </summary>
+    [TestMethod]
+    public void AnAppearanceProductIsSoldOnceToAnOrderAndNotToOneWhoOwnsIt()
+    {
+        const int Hair = 839_110_001;
+        const int HairKind = 190_101;
+        const int Look = 1101;
+
+        var items = new ItemCatalog(
+            new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Hair), ("Classify", HairKind), ("Model", Look), ("Stack", (short)1))]),
+            new ReadOnlyCollection<ItemClassifyRow>([TestRows.Build<ItemClassifyRow>(("Id", HairKind), ("Group", (byte)19), ("StorageKind", (byte)12))]),
+            new([]),
+            new([]));
+
+        var orders = new CashShopOrders(
+            new CashShopCatalog(
+                new ReadOnlyCollection<CashShopRow>([TestRows.Build<CashShopRow>(("Id", Look), ("Item", Hair), ("SellActive", (byte)1), ("Gift", (byte)1), ("Billing", (short)Look))]),
+                new ReadOnlyCollection<CashBillingInfoRow>([TestRows.Build<CashBillingInfoRow>(("Id", (short)Look), ("Item1", Hair), ("Count1", 1))]),
+                new ReadOnlyCollection<CashBillingRow>([ServerPrices(Look, (Hair, 1, 300))]),
+                items),
+            items);
+
+        var buyer = new CashBuyer(3, 1, "buyer", (byte)Hero.Haru);
+        var now = DateTimeOffset.UtcNow;
+        CashItemEntry[] one = [Entry(Look)];
+
+        var (order, code) = orders.Check(one, buyer, false, now, _ => AppearanceGrant.Granted);
+
+        Assert.AreEqual(0, code);
+        Assert.AreEqual(300, order!.Price);
+        Assert.AreEqual(Hair, order.Items.Single().Item, "the letter carries the item and taking it gives the appearance");
+
+        Assert.AreEqual(CashShopCodes.AppearanceOwned, orders.Check(one, buyer, false, now, _ => AppearanceGrant.AlreadyOwned).Code);
+        Assert.AreEqual(CashShopCodes.AppearanceOwned, orders.Check([Entry(Look), Entry(Look)], buyer, false, now, _ => AppearanceGrant.Granted).Code,
+            "a second copy could never be taken");
+        Assert.AreEqual(CashShopCodes.WrongProduct, orders.Check(one, buyer, false, now, _ => AppearanceGrant.Unknown).Code, "no such appearance");
+        Assert.AreEqual(CashShopCodes.WrongProduct, orders.Check(one, buyer, false, now).Code, "a server that gives no appearances sells none");
+        Assert.AreEqual(0, orders.Check(one, buyer, true, now, _ => AppearanceGrant.Granted).Code, "as a present");
     }
 
     /// <summary>
