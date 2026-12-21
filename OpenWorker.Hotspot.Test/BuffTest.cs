@@ -3,7 +3,9 @@ using System.Collections.ObjectModel;
 using System.Numerics;
 using Arch.Core;
 using Lua;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Gameplay.Ai;
@@ -47,6 +49,8 @@ public sealed class BuffTest
     private const ushort FreeSkills = 920;
     private const ushort Haste = 921;
     private const ushort Mend = 10000;
+    private const ushort Once = 930;
+    private const ushort Absent = 931;
 
     private const byte FlatAttack = 33;
     private const byte FlatHealth = 13;
@@ -71,7 +75,9 @@ public sealed class BuffTest
         Row(FreeSkills, BuffKind.Buff, BuffEffect.FreeSkills, 10000, stat: FreeSkillsStat, value: 50),
         Row(Haste, BuffKind.Buff, BuffEffect.Cooldown, 10000, value: 1000),
         // The tutorial's own: a share of the life back every half second, for as long as it is in the maze.
-        Row(Mend, BuffKind.Buff, BuffEffect.Stats, 0, tick: 500, stat: HealthShare, value: 5)
+        Row(Mend, BuffKind.Buff, BuffEffect.Stats, 0, tick: 500, stat: HealthShare, value: 5),
+        // One that cannot be given again while it holds.
+        Row(Once, BuffKind.Buff, BuffEffect.Stats, 10000, overlapCount: 0)
     ]);
 
     private static Entity Player(World world, RecordingConnection connection, int health = 100)
@@ -93,8 +99,8 @@ public sealed class BuffTest
             });
     }
 
-    private static LuaMaze Maze(World world, Entity player) =>
-        TestMazes.Create(world, player, map: PartyMazeTest.MapWithMonster(1000), buffs: new BuffManager(Buffs));
+    private static LuaMaze Maze(World world, Entity player, ILogger<LuaMaze>? logger = null) =>
+        TestMazes.Create(world, player, logger, map: PartyMazeTest.MapWithMonster(1000), buffs: new BuffManager(Buffs));
 
     private static PlayerFrame[] Received(RecordingConnection connection, SkillOpcode command) =>
         connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)command)).ToArray();
@@ -525,6 +531,43 @@ public sealed class BuffTest
             maze.Buffs.Step(0.6f);
 
             Assert.AreEqual(60, world.Get<AbilityComponent>(player).Health.Current, "And again at each tick.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// A script is told its buff is unknown only when the buff table lacks it; a buff the table has that is not given (the
+    /// actor is not in the maze, or the buff is refused) is a line of its own.
+    /// </summary>
+    [TestMethod]
+    public async Task AScriptBuffIsUnknownOnlyWhenTheTableLacksIt()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var logger = new FakeLogger<LuaMaze>();
+            var player = Player(world, connection);
+            var maze = Maze(world, player, logger);
+            var actor = world.Get<ActorComponent>(player);
+
+            maze.ApplyBuff(actor, Once);
+            maze.ApplyBuff(actor, Once);
+            maze.ApplyBuff(new ActorComponent(999, ActorType.Monster), Once);
+            maze.ApplyBuff(actor, Absent);
+
+            await MetricAssertions.UntilAsync(() => Received(connection, SkillOpcode.BuffUpdateBt).Any(e => BuffOf(e) == Once), "The player is shown the buff.");
+
+            var records = logger.Collector.GetSnapshot();
+
+            Assert.AreEqual(1, records.Count(e => e.Level == LogLevel.Warning && e.Message.Contains($"buff {Absent} ", StringComparison.Ordinal)), "The buff the table lacks.");
+            Assert.AreEqual(1, records.Count(e => e.Level == LogLevel.Warning), "And no other.");
+            Assert.AreEqual(2, records.Count(e => e.Level == LogLevel.Debug && e.Message.Contains("not given", StringComparison.Ordinal)), "The second one is refused, the third has no one to go to.");
         }
 
         finally

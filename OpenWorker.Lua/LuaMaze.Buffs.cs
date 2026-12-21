@@ -117,10 +117,17 @@ public partial class LuaMaze
     {
         Logger.CallApplyBuff(actor, buff);
 
+        if (!_buffs.Knows(buff))
+        {
+            Logger.UnknownBuff(actor, buff);
+
+            return;
+        }
+
         // Everybody in the maze sees the buff on the one it is for.
         if (!ApplyScriptBuff(actor, buff))
         {
-            Logger.UnknownBuff(actor, buff);
+            Logger.ScriptBuffNotGiven(actor, buff);
         }
     }
 }

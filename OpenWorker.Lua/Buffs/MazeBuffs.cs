@@ -407,6 +407,11 @@ public sealed partial class MazeBuffs
     }
 
     /// <summary>
+    /// Whether the buff table of the maze has the buff.
+    /// </summary>
+    public bool Knows(int buff) => _catalog.TryGet(buff, out _);
+
+    /// <summary>
     /// Gives a buff from a source (a player, a monster, a helper: anything with an actor) to a target in the maze, by the rules
     /// of a buff a hit gives: its chance, its stand-by time, the buffs it bundles. True when it was given or waits to begin.
     /// </summary>
