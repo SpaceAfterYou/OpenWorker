@@ -248,8 +248,8 @@ public sealed class PersonRegistry(World world, InventoryFactory inventories) : 
         
         world.Set(entity, new LevelComponent(persistent.Level, persistent.Experience));
 
-        // The echelon is not kept yet.
-        world.Set(entity, default(RankComponent));
+        // The echelon is the account's, the list of persons shows it on each.
+        world.Set(entity, persistent.Account is { } account ? new RankComponent(account.EchelonLevel, account.EchelonExperience) : default);
 
         world.Set(entity, new TitleComponent
         {

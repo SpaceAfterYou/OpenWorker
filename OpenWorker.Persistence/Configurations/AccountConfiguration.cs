@@ -30,7 +30,11 @@ public sealed class AccountConfiguration : IEntityTypeConfiguration<AccountPersi
             .HasMaxLength(PasswordHash.PasswordSaltSize);
 
         // A purchase takes the balance only while enough is left.
-        builder.ToTable(table => table.HasCheckConstraint("CK_Accounts_Cash", "\"Cash\" >= 0"));
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("CK_Accounts_Cash", "\"Cash\" >= 0");
+            table.HasCheckConstraint("CK_Accounts_Echelon", "\"EchelonExperience\" >= 0");
+        });
 
         builder.HasMany(x => x.Persons)
             .WithOne(x => x.Account)

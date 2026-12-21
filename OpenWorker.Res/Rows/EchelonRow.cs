@@ -14,5 +14,5 @@ public readonly partial struct EchelonRow(BinaryReader reader)
     public short Field2 { get; } = reader.ReadInt16();
     public string Field3 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public string Field4 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
-    public int Field5 { get; } = reader.ReadInt32();
+    public int Experience { get; } = reader.ReadInt32();
 }

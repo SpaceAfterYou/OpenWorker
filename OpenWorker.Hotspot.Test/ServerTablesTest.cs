@@ -80,6 +80,7 @@ public sealed class ServerTablesTest
             ("tb_DS_Point", typeof(SharePointRow)),
             ("tb_Character_Info", typeof(CharacterStartRow)),
             ("tb_Levelup_Point", typeof(LevelSkillPointRow)),
+            ("tb_Echelon", typeof(EchelonRuleRow)),
             ("tb_Status", typeof(StatusSoulGaugeRow)),
             ("tb_Soul_Guage", typeof(SoulGaugeRuleRow)),
             ("tb_Random_Option", typeof(ItemOptionRollRow)),

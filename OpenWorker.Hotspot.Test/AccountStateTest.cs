@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Channel.Community;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
+using OpenWorker.Domain.Stores;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Login;
 using OpenWorker.Gameplay.Modules.Login.Components;
@@ -93,6 +94,54 @@ public sealed class AccountStateTest
         await database.SaveChangesAsync();
 
         return (person.Id, person.Account.Id);
+    }
+
+    /// <summary>
+    /// The echelon belongs to the account: what the write of one character puts there is what the next entry of any character
+    /// of the account finds, and what an account that has none starts with is nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task TheEchelonIsKeptByTheAccountForEveryCharacterOfIt()
+    {
+        var (person, account) = await PersonAsync("echelon1st");
+
+        int sibling;
+
+        await using (var database = await Factory.CreateDbContextAsync())
+        {
+            var first = await database.Persons.AsTracking().Include(e => e.Account).Include(e => e.Gate).SingleAsync(e => e.Id == person);
+
+            var second = new PersonPersistent
+            {
+                Name = "echelon2nd",
+                Hero = Hero.Haru,
+                Level = 1,
+                DefaultHairStyle = 0, DefaultHairColor = 0, DefaultEyeColor = 0, DefaultSkinColor = 0,
+                EquippedHairStyle = 0, EquippedHairColor = 0, EquippedEyeColor = 0, EquippedSkinColor = 0,
+                Location = 10003, PositionX = 0, PositionY = 0, PositionZ = 0, RotationX = 0, FatiguePointCommon = 0,
+                Account = first.Account,
+                Gate = first.Gate
+            };
+
+            database.Add(second);
+            await database.SaveChangesAsync();
+
+            sibling = second.Id;
+        }
+
+        var entry = await Factory.LoadPersonAtEntryAsync(account, sibling, CancellationToken.None);
+
+        Assert.AreEqual((0, 0), (entry!.EchelonLevel, entry.EchelonExperience));
+
+        await Factory.SaveChangesAsync(new PersonChanges { Person = person, Echelon = new PersonEchelon(4, 1234) });
+
+        entry = await Factory.LoadPersonAtEntryAsync(account, sibling, CancellationToken.None);
+
+        Assert.AreEqual((4, 1234), (entry!.EchelonLevel, entry.EchelonExperience));
+
+        var away = await Factory.LoadOtherPersonAsync(sibling, person);
+
+        Assert.AreEqual((4, 1234), (away!.Value.EchelonLevel, away.Value.EchelonExperience), "A character who is not online is shown with it too.");
     }
 
     /// <summary>

@@ -185,10 +185,20 @@ public sealed class CharacterWireFormatTest
     }
 
     [TestMethod]
-    public void EchelonResponsesHaveTheClientSize()
+    public void EchelonResponsesHaveTheClientLayout()
     {
-        Assert.HasCount(1 + 4 + 1, Written(new PersonUpdateEchelonInfoResponse { Level = 1, Experience = 2, LevelUp = true }));
-        Assert.HasCount(4 + 1, Written(new PersonUpdateEchelonBroadcastResponse { Actor = Actor, Level = 1 }));
+        CollectionAssert.AreEqual(Expected(w =>
+        {
+            w.Write((byte)3);
+            w.Write(1500);
+            w.Write((byte)1);
+        }), Written(new PersonUpdateEchelonInfoResponse { Level = 3, Experience = 1500, LevelUp = true }));
+
+        CollectionAssert.AreEqual(Expected(w =>
+        {
+            w.Write(Actor);
+            w.Write((byte)3);
+        }), Written(new PersonUpdateEchelonBroadcastResponse { Actor = Actor, Level = 3 }));
     }
 
     [TestMethod]

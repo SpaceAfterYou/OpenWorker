@@ -3,6 +3,7 @@ using OpenWorker.Channel.Community;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Quests;
 using OpenWorker.Hotspot.Cache;
 using OpenWorker.Server.Common.Services;
@@ -22,6 +23,7 @@ public static class ServiceCollectionExtensions
     {
         services.Replace(ServiceDescriptor.Singleton<IQuestTitles, QuestTitles>());
         services.Replace(ServiceDescriptor.Singleton<IItemTitles, ItemTitles>());
+        services.Replace(ServiceDescriptor.Singleton<IEchelonAudience, EchelonAudience>());
 
         return services
             .AddSingleton<PersonRegistry>()

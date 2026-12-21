@@ -201,6 +201,15 @@ public static class ItemStore
                 End();
             }
 
+            if (changes.Echelon is { } echelon)
+            {
+                sql.Append("UPDATE \"Accounts\" SET ")
+                    .Append("\"EchelonLevel\" = ").Append(Add((short)echelon.Level)).Append(", ")
+                    .Append("\"EchelonExperience\" = ").Append(Add(echelon.Experience))
+                    .Append(" WHERE \"Id\" = (SELECT \"AccountId\" FROM \"Persons\" WHERE \"Id\" = ").Append(Add(changes.Person)).Append(')');
+                End();
+            }
+
             foreach (var document in changes.Documents)
             {
                 AppendDocument(sql, Add(changes.Person), Add((short)document.Kind), Add(document.Payload, NpgsqlDbType.Jsonb), Add(now));

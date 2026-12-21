@@ -131,6 +131,9 @@ public sealed class PersonRegistry(World world, TimeProvider time)
 
         world.Set(entity, accountOptions.ToPersonOptionComponent());
 
+        // The echelon belongs to the account: every character of it comes in with the same.
+        world.Set(entity, new RankComponent(entry.EchelonLevel, entry.EchelonExperience));
+
         // The six gestures kept ready, in a district and in a maze.
         world.Set(entity, new GestureComponent
         {

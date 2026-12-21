@@ -17,7 +17,9 @@ public readonly record struct OtherPersonProfile(
     bool IsFriend,
     byte Level = 1,
     int Experience = 0,
-    IReadOnlyList<ItemPersistent>? Gear = null);
+    IReadOnlyList<ItemPersistent>? Gear = null,
+    byte EchelonLevel = 0,
+    int EchelonExperience = 0);
 
 /// <summary>
 /// What a person says about themselves. These are saved at once: the others can ask for them at any time.
@@ -118,7 +120,9 @@ public static class PersonProfileStore
                 e.CommunityMemo,
                 e.Account.OptionList,
                 e.Level,
-                e.Experience
+                e.Experience,
+                e.Account.EchelonLevel,
+                e.Account.EchelonExperience
             })
             .FirstOrDefaultAsync();
 
@@ -151,6 +155,8 @@ public static class PersonProfileStore
             isFriend,
             profile.Level,
             profile.Experience,
-            gear);
+            gear,
+            profile.EchelonLevel,
+            profile.EchelonExperience);
     }
 }
