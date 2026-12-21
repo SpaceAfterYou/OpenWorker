@@ -31,6 +31,11 @@ public sealed class ActiveBuff
     public float Remaining { get; internal set; }
 
     /// <summary>
+    /// The seconds a client is told it has left: none for a buff that lasts.
+    /// </summary>
+    public float ShownTime => Definition.Lasts ? 0f : Math.Max(0f, Remaining);
+
+    /// <summary>
     /// How many of the group are stacked in it.
     /// </summary>
     public byte Count { get; internal set; }

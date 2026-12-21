@@ -365,7 +365,7 @@ public sealed partial class MazeBuffs
         {
             if (buff.Definition.Lasts || buff.Remaining > 0f)
             {
-                carried.Add(new SavedBuff { Buff = buff.Buff, Time = Time(buff), Count = buff.Count, Owner = buff.Owner });
+                carried.Add(new SavedBuff { Buff = buff.Buff, Time = buff.ShownTime, Count = buff.Count, Owner = buff.Owner });
             }
         }
 
@@ -649,7 +649,7 @@ public sealed partial class MazeBuffs
 
         foreach (var buff in book.Buffs)
         {
-            session.Send(new SkillUpdateBuffResponse { Target = actor, Buff = (short)buff.Buff, Time = Time(buff), Count = buff.Count, Owner = buff.Owner });
+            session.Send(new SkillUpdateBuffResponse { Target = actor, Buff = (short)buff.Buff, Time = buff.ShownTime, Count = buff.Count, Owner = buff.Owner });
         }
     }
 
@@ -718,8 +718,6 @@ public sealed partial class MazeBuffs
         return new BuffCarrier(actor, _ecs.Get<CreatureComponent>(carrier).Health, (int)combat.Stats.MaxHealth, combat.Defense == DefenseType.Invincible,
             Resist: monsterResist, Boss: combat.IsBoss);
     }
-
-    private static float Time(ActiveBuff buff) => buff.Definition.Lasts ? 0f : Math.Max(0f, buff.Remaining);
 
     /// <summary>
     /// Tells the clients what the rules changed and changes life, gauges and stats with it.

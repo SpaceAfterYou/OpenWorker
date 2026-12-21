@@ -19,7 +19,7 @@ public readonly partial struct StatusEffectValueEntry : IWireReadable<StatusEffe
         Owner = componentEntry.Owner;
     }
 
-    private StatusEffectValueEntry(int id, float time, byte count, int owner)
+    public StatusEffectValueEntry(int id, float time, byte count, int owner)
     {
         Id = id;
         Time = time;

@@ -20,7 +20,10 @@ using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Maze;
+using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Cache;
+using OpenWorker.Hotspot.Messages.Response.Person.Values;
+using OpenWorker.Hotspot.Messages.Response.Person.Values.Entries;
 using OpenWorker.Hotspot.Modules.Movement.Responses;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Lua;
@@ -29,6 +32,7 @@ using OpenWorker.Lua.Managers;
 using OpenWorker.MazeServer.Services;
 using OpenWorker.Navigation;
 using OpenWorker.UpdateContent.Res.Rows;
+using OpenWorker.Wire;
 using StackExchange.Redis;
 
 namespace OpenWorker.Hotspot.Test;
@@ -595,6 +599,17 @@ public sealed class WorldMazeTest
     private static PlayerFrame[] Told(RecordingConnection connection, WorldOpcode opcode) =>
         connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.World, (byte)opcode)).ToArray();
 
+    /// <summary>
+    /// The buffs the arrival of a player holds, as the client reads them.
+    /// </summary>
+    private static StatusEffectValueEntry[] ShownWith(RecordingConnection connection, int actor)
+    {
+        var arrival = Told(connection, WorldOpcode.InInfoPc).Single(e => e.Actor == actor);
+        var reader = new PacketReader(arrival.Body);
+
+        return PersonValue.Read(ref reader).StatusEffects;
+    }
+
     private static int Buffs(RecordingConnection connection, int actor) =>
         connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffUpdateBt) && e.Actor == actor);
 
@@ -723,6 +738,44 @@ public sealed class WorldMazeTest
 
         await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoMonster).Length == 1 && Buffs(arena.FarConnection, arena.Actor) == 2,
             "the monster that comes to the player is shown with its buff");
+    });
+
+    /// <summary>
+    /// Two players who come into each other's sight are shown with the buffs each carries: the arrival of a player holds the
+    /// buffs it has, as the client puts them on the player when it makes it, and a player out of sight is told nothing of them.
+    /// </summary>
+    [TestMethod]
+    public Task APlayerThatComesIntoSightIsShownWithItsBuffs() => WithSightAsync(async arena =>
+    {
+        const int near = 1;
+        const int far = 2;
+
+        arena.Start();
+
+        // Only a player who is alive takes a buff.
+        foreach (var player in new[] { arena.Near, arena.Far })
+        {
+            arena.World.Set(player, arena.World.Get<AbilityComponent>(player) with { Health = new AbilityComponentEntry { Current = 100, Max = 100 } });
+
+            Assert.IsTrue(arena.Maze.Buffs.Give(player, Shield, 0, roll: false));
+        }
+
+        Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.InInfoPc), "the far player is not shown the near one");
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoPc).Length == 1 && Told(arena.NearConnection, WorldOpcode.InInfoPc).Length == 1,
+            "the two come into sight of each other");
+
+        foreach (var (connection, actor) in new[] { (arena.FarConnection, near), (arena.NearConnection, far) })
+        {
+            var buffs = ShownWith(connection, actor);
+
+            Assert.HasCount(1, buffs, "the arrival holds the buff of the player");
+            Assert.AreEqual(Shield, buffs[0].Id);
+            Assert.AreEqual((byte)1, buffs[0].Count);
+            Assert.IsGreaterThan(0f, buffs[0].Time);
+        }
     });
 
     private static Entity Placed(World world, OpenWorker.DependencyInjection.ArchComponentProvider provider, RecordingConnection connection, int person, Vector3 position)

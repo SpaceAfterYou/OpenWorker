@@ -3,6 +3,7 @@ using Arch.Core;
 using Arch.Core.Extensions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Types;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Hotspot.Modules.Persons.Types;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
@@ -118,7 +119,21 @@ public static class PersonSnapshotMapper
             new RankValue(world.Get<RankComponent>(personEntity).Level, world.Get<RankComponent>(personEntity).Experience),
             false,
             0,
-            []);
+            CreateStatusEffects(world, personEntity));
+    }
+
+    /// <summary>
+    /// The buffs the person carries, which the client puts on the person when it makes it: a client that comes to see the
+    /// person is told them with the person.
+    /// </summary>
+    private static StatusEffectValueEntry[] CreateStatusEffects(World world, Entity personEntity)
+    {
+        if (BuffBook.Of(world, personEntity) is not { Buffs.Count: > 0 } book)
+        {
+            return [];
+        }
+
+        return [.. book.Buffs.Select(e => new StatusEffectValueEntry(e.Buff, e.ShownTime, e.Count, e.Owner))];
     }
 
     public static HotspotWorld.WorldValue CreateWorldValue(World world, Entity personEntity)
