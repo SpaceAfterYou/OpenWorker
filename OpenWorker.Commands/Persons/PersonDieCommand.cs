@@ -1,16 +1,14 @@
 ﻿using Arch.Core;
 using OpenWorker.Commands.Abstractions;
 using OpenWorker.Commands.Attributes;
-using OpenWorker.Domain.Components;
-using OpenWorker.Hotspot;
-using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Lua;
 
 namespace OpenWorker.Commands.Persons;
 
 /// <summary>
-/// Kills the player: <c>/die</c>. In a maze the player falls as a blow that took the last of its life would bring it down, and
-/// may get up; elsewhere the client is only told that it fell.
+/// Kills the player: <c>/die</c>. The player falls as a blow that took the last of its life would bring it down, and may get
+/// up. It works in a maze (District 6 is one) and is refused elsewhere: a district keeps no life, and nothing there could get
+/// the player up again.
 /// </summary>
 [CommandTrigger("die")]
 [CommandDescription("Kill player")]
@@ -21,25 +19,13 @@ internal sealed partial class PersonDieCommand : ICommand
 
     ValueTask<bool> ICommand.TryExecute(Entity player, string[] tokens)
     {
-        _ = int.TryParse(tokens.ElementAtOrDefault(0), out var pvpKillCount);
-
-        if (World.Has<LuaMaze>(player))
+        if (tokens.Length != 0 || !World.Has<LuaMaze>(player))
         {
-            World.Get<LuaMaze>(player).Creatures.Fell(player);
-
-            return ValueTask.FromResult(true);
+            return ValueTask.FromResult(false);
         }
 
-        PrivateExecute(player, pvpKillCount);
+        World.Get<LuaMaze>(player).Creatures.Fell(player);
 
         return ValueTask.FromResult(true);
-    }
-
-    private void PrivateExecute(Entity player, int pvpKillCount)
-    {
-        var session = World.Get<ServerSessionComponent>(player);
-        var actor = World.Get<ActorComponent>(player);
-
-        session.Send(new PersonDieResponse { Victim = actor, Attacker = actor, PvpKillCount = pvpKillCount });
     }
 }
