@@ -90,7 +90,8 @@ public sealed class PartyMazeRoutes(
 /// all have said yes, one instance is opened on one maze server for the party and every member is sent into it. A member
 /// who says no, the master who calls it off, or a member who leaves the district ends the question for all (11/49). A
 /// member who takes the portal of the maze the party already plays is sent into it where it stands, from any district and
-/// channel, without a question. A player who is not in a party, or alone in one, enters as before.
+/// channel, without a question. A member who was told to change servers is not sent a second time. A player who is not in a
+/// party, or alone in one, enters as before.
 /// </summary>
 public sealed partial class PartyMazeEntry(
     World world,
@@ -99,7 +100,8 @@ public sealed partial class PartyMazeEntry(
     IPartyMazeRoutes routes,
     ILogger<PartyMazeEntry> logger,
     MazeAdmission? admission = null,
-    TimeProvider? time = null
+    TimeProvider? time = null,
+    ServerChanges? changes = null
 ) : ISessionCloseHandler, IPartyMatchListener, ICommunityModule
 {
     /// <summary>
@@ -205,6 +207,11 @@ public sealed partial class PartyMazeEntry(
 
         if (running is not null && running.Location == location)
         {
+            if (IsLeaving(player))
+            {
+                return true;
+            }
+
             if (!await routes.SendAsync(player, location, jump, running) && world.IsAlive(player))
             {
                 Refuse(player, request, CannotEnter);
@@ -339,7 +346,13 @@ public sealed partial class PartyMazeEntry(
 
         foreach (var (_, member) in question.Members)
         {
-            if (world.IsAlive(member) && !await routes.SendAsync(member, question.Location, question.Jump, maze) && world.IsAlive(member))
+            // A member who is on the way to another server has its reservation already.
+            if (!world.IsAlive(member) || IsLeaving(member))
+            {
+                continue;
+            }
+
+            if (!await routes.SendAsync(member, question.Location, question.Jump, maze) && world.IsAlive(member))
             {
                 Refuse(member, question.Request, CannotEnter);
             }
@@ -381,7 +394,12 @@ public sealed partial class PartyMazeEntry(
 
         foreach (var person in matched.Persons)
         {
-            if (community.TryGet(person, out var player) && !await routes.SendAsync(player, record.Location, 0, record) && world.IsAlive(player))
+            if (!community.TryGet(person, out var player) || IsLeaving(player))
+            {
+                continue;
+            }
+
+            if (!await routes.SendAsync(player, record.Location, 0, record) && world.IsAlive(player))
             {
                 LogMatchedNotSent(person, record.Location);
             }
@@ -444,6 +462,11 @@ public sealed partial class PartyMazeEntry(
             }
         }
     }
+
+    /// <summary>
+    /// Whether the player was told to change servers and its reservation still holds.
+    /// </summary>
+    private bool IsLeaving(Entity player) => changes?.IsLeaving(player) == true;
 
     private bool SameChannel(Entity player, Entity other)
     {

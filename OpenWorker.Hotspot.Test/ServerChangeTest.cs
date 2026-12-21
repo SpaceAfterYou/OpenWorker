@@ -83,8 +83,8 @@ public sealed class ServerChangeTest
     }
 
     /// <summary>
-    /// In a district, a move to another map and a maze entry of a player that was told where to go get no answer (the service
-    /// has nothing to check or send with: reaching that would throw).
+    /// In a district, a move to another map, a maze entry and an answer to the question of the party of a player that was
+    /// told where to go get no answer (the service has nothing to check or send with: reaching that would throw).
     /// </summary>
     [TestMethod]
     public async Task APlayerToldToChangeServersIsAnsweredNothingInADistrict()
@@ -103,6 +103,7 @@ public sealed class ServerChangeTest
 
             await service.OnHandleAsync(context, Enter());
             await service.OnHandleAsync(context, MazeRequestGuardTest.Read(new byte[4 + 4 + 4 + 2 + 2 + 4 + 4 + 2 + 8 + 1], (ref PacketReader r) => MazeCreateRequest.Read(ref r)));
+            await service.OnHandleAsync(context, MazeRequestGuardTest.Read(new byte[4 + 1], (ref PacketReader r) => MazeEnterPartyAnswerRequest.Read(ref r)));
 
             Assert.IsEmpty(connection.Frames);
         }
