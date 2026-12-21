@@ -124,9 +124,10 @@ public sealed class DamageCalculatorTest
     {
         var monster = new Opponent(0, 6, 0);
 
-        // 98 after defense, 147 in the air; on the ground, and a monster's blow on a player in the air, stay plain.
+        // 98 after defense, 147 in the air; on the ground, a helper's blow in the air, and a monster's blow on a player in the air, stay plain.
         Assert.AreEqual(147, DamageCalculator.Calculate(Attacker, Target, Skill, DefenseType.Normal, 1f, Plain, context: DamageContext.PlayerHits(monster, flying: true, down: false)).Damage);
         Assert.AreEqual(98, DamageCalculator.Calculate(Attacker, Target, Skill, DefenseType.Normal, 1f, Plain, context: DamageContext.PlayerHits(monster, flying: false, down: false)).Damage);
+        Assert.AreEqual(98, DamageCalculator.Calculate(Attacker, Target, Skill, DefenseType.Normal, 1f, Plain, context: DamageContext.PlayerHits(monster, flying: true, down: false) with { PlayerAttacks = false }).Damage);
         Assert.AreEqual(98, DamageCalculator.Calculate(Attacker, Target, Skill, DefenseType.Normal, 1f, Plain, context: DamageContext.MonsterHits(monster, flying: true)).Damage);
     }
 

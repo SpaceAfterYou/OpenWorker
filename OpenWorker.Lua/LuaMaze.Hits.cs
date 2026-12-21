@@ -201,7 +201,7 @@ public partial class LuaMaze
         var defense = _buffs.DefenseOf(target, creatureManager.FrameDefenseOf(target, body.Defense));
         // A super armor that was broken before this hit lets half as much again through.
         var broken = body.MaxSuperArmor > 0f && body.SuperArmor <= 0f;
-        var context = creatureManager.ContextOf(target);
+        var context = creatureManager.ContextOf(target) with { PlayerAttacks = !Ecs.Has<MonsterCombatComponent>(attacker) };
         var result = DamageCalculator.Calculate(attackerStats, _buffs.StatsOf(target, body.Stats), skill, defense, attackRate, Random.Shared, broken, context);
 
         // The damage bonus of the deck place the skill was linked from.

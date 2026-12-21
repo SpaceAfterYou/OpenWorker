@@ -116,7 +116,7 @@ public static class DamageCalculator
         var afterDefense = ApplyDefense((int)result, other.Defense, target.Level, defense);
 
         // A player's blow on a monster in the air deals half as much again.
-        if (context.Flying && context.MonsterIsTarget)
+        if (context.Flying && context.PlayerAttacks)
         {
             afterDefense = (int)(afterDefense * FlyingTargetDamage);
         }
