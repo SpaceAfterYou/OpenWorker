@@ -289,7 +289,7 @@ public sealed partial class PersistenceWriter(
 
                 foreach (var person in writes.GroupBy(x => x.Write!.Changes.Person))
                 {
-                    await FailAsync(person.Key, [.. person], e, retry);
+                    await FailAsync(person.Key, [.. person], e, retry, true);
                 }
             }
 
@@ -336,16 +336,17 @@ public sealed partial class PersistenceWriter(
 
             catch (Exception e)
             {
-                await FailAsync(person.Key, mine, e, retry);
+                await FailAsync(person.Key, mine, e, retry, false);
             }
         }
     }
 
     /// <summary>
     /// The writes of one person failed: they are tried again, or after the last attempt given back to the player, or kept
-    /// when the player is leaving.
+    /// when the player is leaving. <paramref name="covered"/>: the failure is the one the whole batch was logged for (the
+    /// database did not answer), so a line for each person would only repeat it.
     /// </summary>
-    private async Task FailAsync(int person, List<Pending> mine, Exception failure, List<Pending> retry)
+    private async Task FailAsync(int person, List<Pending> mine, Exception failure, List<Pending> retry, bool covered)
     {
         if (IsPersonMissing(failure))
         {
@@ -360,7 +361,10 @@ public sealed partial class PersistenceWriter(
 
         if (attempt < MaxAttempts)
         {
-            LogPersonFailed(logger, failure, person, attempt);
+            if (!covered)
+            {
+                LogPersonFailed(logger, failure, person, attempt);
+            }
 
             retry.AddRange(mine.Select(x => x with { Attempt = attempt }));
 
