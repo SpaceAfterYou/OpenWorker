@@ -188,19 +188,18 @@ public sealed class TradeGoods(World world, InventoryService inventory)
         }
 
         var bags = inventory.InventoryOf(player)!;
-        var created = new StorageItemValue[items.Count];
+        var created = new List<ItemInstance>(items.Count);
 
-        for (var index = 0; index < items.Count; index++)
+        foreach (var item in items)
         {
-            var copy = CopyOf(items[index]);
+            var copy = CopyOf(item);
             var storage = bags.Find(inventory.Catalog.HomeOf(copy.Item))!;
 
             bags.Place(storage.Group, storage.FirstFree(), copy);
-
-            created[index] = InventoryService.ToStorageValue(copy);
+            created.Add(copy);
         }
 
-        Send(player, new ItemCreateResponse { List = created });
+        inventory.TellCreated(player, created);
     }
 
     /// <summary>

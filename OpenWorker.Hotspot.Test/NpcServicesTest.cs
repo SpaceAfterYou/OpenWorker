@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Domain.Types;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Npcs;
 using OpenWorker.Gameplay.Modules.Npcs.Components;
@@ -151,6 +152,37 @@ public sealed class NpcServicesTest
 
         Assert.AreEqual(0, s.F.Gold, "bought back for what it was sold for");
         Assert.AreEqual(3, s.F.Inventory.CountOf(s.F.Player, sold.Id));
+    }
+
+    /// <summary>
+    /// An item bought back comes under a new serial with the gems it had, and the client, which keeps gems by serial, is told them.
+    /// </summary>
+    [TestMethod]
+    public async Task AnItemBoughtBackIsToldWithItsGems()
+    {
+        using var s = new Shops();
+        var connection = new RecordingConnection();
+        var npc = s.F.NpcOffering(NpcFunction.Shop);
+
+        s.F.World.Add(s.F.Player, new ServerSessionComponent(connection));
+
+        var item = s.F.Give(800004001, 1);
+
+        item.SetSocket(2, new ItemSocket(800004001, new ItemOption[ItemModuleDefines.OptionCount]));
+        s.Shop.Sell(s.F.Player, Actor(npc), [new ShopSellEntry(item.Storage, item.Slot)]);
+        s.Shop.Repurchase(s.F.Player, Actor(npc), item.ToValue());
+
+        var back = s.F.Bag.Items.Single(e => e.Item == 800004001);
+
+        Assert.AreNotEqual(item.Serial, back.Serial, "it comes back under a new serial");
+
+        await MetricAssertions.UntilAsync(
+            () => connection.Frames.Select(PlayerFrame.Open).Any(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate)), "The player is told the gem.");
+
+        var told = connection.Frames.Select(PlayerFrame.Open).Single(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate));
+
+        Assert.AreEqual(back.Serial, BitConverter.ToInt64(told.Body, 1));
+        Assert.AreEqual((byte)2, told.Body[13], "in the socket it was in");
     }
 
     [TestMethod]

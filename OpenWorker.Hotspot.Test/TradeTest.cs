@@ -306,6 +306,53 @@ public sealed class TradeTest
     }
 
     /// <summary>
+    /// An item that changes hands keeps its gems and broaches under the serial it gets with its new owner, whose client keeps
+    /// them by serial: it is told them after the item, and an item that carries none is followed by nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task AnItemThatChangesHandsIsToldToItsNewOwnerWithItsGemsAndBroaches()
+    {
+        using var market = new Market();
+
+        var seller = market.Join(gold: 0);
+        var buyer = market.Join(gold: 0);
+        var cloth = market.Put(seller, 3, Cloth, 1);
+        var plain = market.Put(buyer, 0, Gem, 1);
+
+        cloth.SetSocket(1, new ItemSocket(Gem, Enumerable.Range(0, ItemModuleDefines.OptionCount).Select(_ => new ItemOption(4, 9)).ToArray()));
+        cloth.Broaches = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray();
+
+        await market.Send(seller, Invite(buyer));
+        await market.Send(buyer, Accept(seller));
+        await market.Send(seller, Offer(cloth));
+        await market.Send(buyer, Offer(plain));
+        await market.Send(seller, Lock());
+        await market.Send(buyer, Lock());
+        await market.Send(seller, new TradeConfirmRequest());
+        await market.Send(buyer, new TradeConfirmRequest());
+
+        Assert.AreEqual((byte)TradeResult.Done, (await WaitForAsync(buyer, TradeOpcode.Result)).Body[0]);
+        Assert.AreEqual((byte)TradeResult.Done, (await WaitForAsync(seller, TradeOpcode.Result)).Body[0]);
+
+        var got = market.BagsOf(buyer).Items.Single();
+        var frames = buyer.Received();
+        var created = Array.FindIndex(frames, e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.Create));
+        var sockets = Array.FindIndex(frames, e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate));
+        var broaches = Array.FindIndex(frames, e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.BroachUpdate));
+
+        Assert.IsTrue(created >= 0 && created < sockets && sockets < broaches, "The gems and the broaches follow the item.");
+        Assert.AreEqual(1, frames[sockets].Body[0]);
+        Assert.AreEqual(got.Serial, BitConverter.ToInt64(frames[sockets].Body, 1), "A gem is told under the serial of the new owner.");
+        Assert.AreEqual((Gem, (byte)1), (BitConverter.ToInt32(frames[sockets].Body, 9), frames[sockets].Body[13]));
+        Assert.AreEqual(1, frames[broaches].Body[0]);
+        Assert.AreEqual(got.Serial, BitConverter.ToInt64(frames[broaches].Body, 1));
+
+        Assert.IsFalse(
+            seller.Received().Any(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate) || e.Is(GroupOpcode.Item, (byte)ItemOpcode.BroachUpdate)),
+            "An item that carries nothing is followed by nothing.");
+    }
+
+    /// <summary>
     /// An item offered and locked leaves the bags before the second confirmation: the exchange finds it gone, moves
     /// nothing, and both sides are told the trade is off.
     /// </summary>

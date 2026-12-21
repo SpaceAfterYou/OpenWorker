@@ -287,6 +287,7 @@ public sealed class NpcShopService(
         inventory.TryAddGold(player, -price);
 
         Send(player, new ShopRepurchaserResponse { Items = [InventoryService.ToStorageValue(copy)] });
+        inventory.TellGems(player, [copy]);
         Send(player, new ShopRepurchaserDeleteResponse { Serial = item.Serial });
     }
 

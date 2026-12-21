@@ -17,6 +17,7 @@ using OpenWorker.Gameplay.Modules.Post;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Modules.Items.Enums;
+using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Post;
 using OpenWorker.Hotspot.Modules.Post.Requests;
 using OpenWorker.Hotspot.Modules.Post.Types;
@@ -240,7 +241,12 @@ public sealed class PostTest
 
         var bag = server.World.Get<InventoryComponent>(sender.Entity).Value!;
 
-        bag.Place(StorageGroup.Common, 3, new ItemInstance { Serial = 77, Item = Sword, Count = 1, Upgrade = 7 });
+        var sword = new ItemInstance { Serial = 77, Item = Sword, Count = 1, Upgrade = 7 };
+
+        sword.SetSocket(1, new ItemSocket(Sword, Enumerable.Range(0, ItemModuleDefines.OptionCount).Select(_ => new ItemOption(4, 9)).ToArray()));
+        sword.Broaches = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray();
+
+        bag.Place(StorageGroup.Common, 3, sword);
 
         void Handle(TestPlayer player, Func<ServiceHandleContext, ValueTask> handle) =>
             server.Run(async () => await handle(new ServiceHandleContext(player.Entity, CancellationToken.None)));
@@ -307,11 +313,19 @@ public sealed class PostTest
         Assert.AreNotEqual(77, swords.Single().Serial, "the receiver holds it under a serial of its own");
         Assert.AreEqual(1_300, server.World.Get<CurrencyComponent>(receiver.Entity).Gold);
 
-        var answers = receiver.Read().Where(e => e.Group == (byte)GroupOpcode.Post).ToList();
+        var received = receiver.Read();
+        var answers = received.Where(e => e.Group == (byte)GroupOpcode.Post).ToList();
 
         Assert.AreEqual((byte)PostOpcode.Receipt, answers[0].Command);
         Assert.AreEqual((byte)PostOpcode.Receipt | 0x80, answers[1].Command, "the second time is refused");
         Assert.AreEqual(PostMessages.Deleted, BitConverter.ToUInt16(answers[1].Content));
+
+        // The client keeps gems and broaches by serial: it is told them under the serial the sword got with the receiver.
+        var gems = received.Single(e => e.Group == (byte)GroupOpcode.Item && e.Command == (byte)ItemOpcode.SocketUpdate);
+        var broaches = received.Single(e => e.Group == (byte)GroupOpcode.Item && e.Command == (byte)ItemOpcode.BroachUpdate);
+
+        Assert.AreEqual(swords.Single().Serial, BitConverter.ToInt64(gems.Content, 1));
+        Assert.AreEqual(swords.Single().Serial, BitConverter.ToInt64(broaches.Content, 1));
     }
 
     /// <summary>
