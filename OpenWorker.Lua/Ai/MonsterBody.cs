@@ -398,6 +398,8 @@ internal partial class MonsterBody : IAiHost
     private void Place(Vector3 position, float yaw)
     {
         _ecs.Set(Entity, _ecs.Get<WorldComponent>(Entity) with { Position = position, Rotation = yaw });
+
+        _manager.Moved(Entity);
     }
 
     public void StopMoving(bool send)
@@ -1209,7 +1211,7 @@ internal partial class MonsterBody : IAiHost
     {
         if (IsRevealed && !IsSilencedByReaction(in message))
         {
-            _manager.Broadcast(in message);
+            _manager.BroadcastAround(Entity, in message);
         }
     }
 }

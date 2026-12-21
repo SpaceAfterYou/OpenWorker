@@ -226,6 +226,7 @@ public sealed partial class LuaCreatureManager
     public void Detach(Entity player)
     {
         Players.Remove(player);
+        Sight?.RemovePlayer(player);
         Grabbed.Remove(player);
         Vitals.Forget(player);
     }
@@ -334,19 +335,20 @@ public sealed partial class LuaCreatureManager
         var npcs = created.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.Npc).ToArray();
         var monsters = created.Except(npcs).ToArray();
 
-        if (monsters.Length > 0)
+        // Each monster is told to those who see the cell it appears in, or to everyone in a maze with no sight.
+        foreach (var (cell, group) in ByCell(monsters))
         {
-            Broadcast(DescribeMonsters(monsters));
+            Tell(cell, DescribeMonsters(group));
 
             // The monsters that come with an animation of their own play it where they appear.
-            var idles = monsters
+            var idles = group
                 .Select(e => Bodies.TryGetValue(e, out var body) ? body.StartSpawnAction() : null)
                 .OfType<MovementIdleEntry>()
                 .ToArray();
 
             if (idles.Length > 0)
             {
-                Broadcast(new MovementIdlesBtResponse { Entries = idles });
+                Tell(cell, new MovementIdlesBtResponse { Entries = idles });
             }
         }
 
@@ -367,10 +369,12 @@ public sealed partial class LuaCreatureManager
 
     private WorldOtherInfosMonsterResponse DescribeMonsters(Entity[] monsters)
     {
-        return new WorldOtherInfosMonsterResponse
-        {
-            Monsters = monsters.Select(e => MonsterSnapshotMapper.ToStMonsterInfo(ecs, e, Bodies.TryGetValue(e, out var body) ? body.IsBattlePose : true)).ToArray()
-        };
+        return new WorldOtherInfosMonsterResponse { Monsters = monsters.Select(DescribeMonster).ToArray() };
+    }
+
+    private STMonsterInfo DescribeMonster(Entity monster)
+    {
+        return MonsterSnapshotMapper.ToStMonsterInfo(ecs, monster, Bodies.TryGetValue(monster, out var body) ? body.IsBattlePose : true);
     }
 
     /// <summary>
@@ -382,38 +386,11 @@ public sealed partial class LuaCreatureManager
         var session = ecs.Get<ServerSessionComponent>(player);
         var seen = Creatures.Where(e => !Unseen.Contains(e) && ecs.IsAlive(e)).ToArray();
         var npcs = seen.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.Npc).ToArray();
-        var monsters = seen.Except(npcs).ToArray();
 
-        if (monsters.Length > 0)
-        {
-            session.Send(DescribeMonsters(monsters));
+        // In an open maze of the world only the monsters in its sight are shown.
+        var monsters = seen.Except(npcs).Where(e => IsInSightOf(player, e)).ToArray();
 
-            var idles = monsters
-                .Select(e => Bodies.TryGetValue(e, out var body) ? body.CurrentAction() : null)
-                .OfType<MovementIdleEntry>()
-                .ToArray();
-
-            if (idles.Length > 0)
-            {
-                session.Send(new MovementIdlesBtResponse { Entries = idles });
-            }
-
-            // A monster on its way is told walking from where it is, or the client sees it stand until its next turn.
-            foreach (var monster in monsters)
-            {
-                if (Bodies.TryGetValue(monster, out var body) && body.CurrentWalk() is { } walk)
-                {
-                    using var frame = Frame.Encode(in walk);
-
-                    if (frame is not null)
-                    {
-                        session.Send(frame);
-                    }
-
-                    Broadcast(frame, player);
-                }
-            }
-        }
+        TellMonsters(player, session, monsters);
 
         if (npcs.Length > 0)
         {
@@ -422,6 +399,46 @@ public sealed partial class LuaCreatureManager
 
         ShowHidingsTo(session, monsters);
         Buffs?.ShowTo(session);
+    }
+
+    /// <summary>
+    /// Tells a player the monsters it comes to see, each with what it does now. The walk of a monster on its way is told to those
+    /// who see it again, as the original does when a client comes in.
+    /// </summary>
+    private void TellMonsters(Entity player, ServerSessionComponent session, Entity[] monsters)
+    {
+        if (monsters.Length == 0)
+        {
+            return;
+        }
+
+        session.Send(DescribeMonsters(monsters));
+
+        var idles = monsters
+            .Select(e => Bodies.TryGetValue(e, out var body) ? body.CurrentAction() : null)
+            .OfType<MovementIdleEntry>()
+            .ToArray();
+
+        if (idles.Length > 0)
+        {
+            session.Send(new MovementIdlesBtResponse { Entries = idles });
+        }
+
+        // A monster on its way is told walking from where it is, or the client sees it stand until its next turn.
+        foreach (var monster in monsters)
+        {
+            if (Bodies.TryGetValue(monster, out var body) && body.CurrentWalk() is { } walk)
+            {
+                using var frame = Frame.Encode(in walk);
+
+                if (frame is not null)
+                {
+                    session.Send(frame);
+                }
+
+                BroadcastAround(monster, frame, player);
+            }
+        }
     }
 
     private WorldNpcListEntry ToNpcEntry(Entity npc)
@@ -636,11 +653,11 @@ public sealed partial class LuaCreatureManager
             .ToArray();
         var actor = ecs.Get<ActorComponent>(creature);
 
-        Broadcast(new MonsterUpdateStatListResponse { Actor = actor, Stats = changes });
+        BroadcastAround(creature, new MonsterUpdateStatListResponse { Actor = actor, Stats = changes });
 
         if (after.MaxSuperArmor > 0f)
         {
-            Broadcast(new MonsterSuperArmorGageResponse { Actor = actor, Current = after.SuperArmor, Max = after.MaxSuperArmor });
+            BroadcastAround(creature, new MonsterSuperArmorGageResponse { Actor = actor, Current = after.SuperArmor, Max = after.MaxSuperArmor });
         }
     }
 
@@ -894,6 +911,8 @@ public sealed partial class LuaCreatureManager
         Defenses.Remove(creature);
         ForgetParts(creature);
         Creatures.Remove(creature);
+        Sight?.Remove(creature);
+        Crossed.Remove(creature);
         Scenery.Remove(creature);
         Unseen.Remove(creature);
         Still.Remove(creature);
@@ -922,6 +941,8 @@ public sealed partial class LuaCreatureManager
         SpareBodies.Clear();
         Defenses.Clear();
         Players.Clear();
+        Sight?.Clear();
+        Crossed.Clear();
         Unseen.Clear();
         Still.Clear();
         Puppets.Clear();
@@ -1141,6 +1162,7 @@ public sealed partial class LuaCreatureManager
             Minds.EndStep();
         }
 
+        TellCrossings();
         StepParts(now);
         Helpers.Step(now, seconds);
     }
@@ -1300,9 +1322,10 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// A weak blow that slows its targets by chance tells everyone it did, before it tells how hard the blow was.
+    /// A weak blow that slows its targets by chance tells those who see the creatures it is about that it did, before it tells how
+    /// hard the blow was.
     /// </summary>
-    internal void TellHitSlow(SkillDmgValue[] hits, in AttackTrigger trigger)
+    internal void TellHitSlow(SkillDmgValue[] hits, in AttackTrigger trigger, IReadOnlyList<Entity> around)
     {
         if (trigger.Reaction.SlowTime <= 0f)
         {
@@ -1315,7 +1338,7 @@ public sealed partial class LuaCreatureManager
 
             if (time > 0f)
             {
-                Broadcast(new MovementStiffenBtResponse { Actor = hit.UxActorId, Rate = trigger.Reaction.SlowRate, Time = time });
+                BroadcastAround(around, new MovementStiffenBtResponse { Actor = hit.UxActorId, Rate = trigger.Reaction.SlowRate, Time = time });
             }
         }
     }
@@ -1367,7 +1390,7 @@ public sealed partial class LuaCreatureManager
         }
 
         ecs.Set(monster, combat with { SuperArmor = combat.MaxSuperArmor, SuperArmorBrokenUntil = null });
-        Broadcast(new MonsterSuperArmorGageResponse { Actor = ecs.Get<ActorComponent>(monster), Current = combat.MaxSuperArmor, Max = combat.MaxSuperArmor });
+        BroadcastAround(monster, new MonsterSuperArmorGageResponse { Actor = ecs.Get<ActorComponent>(monster), Current = combat.MaxSuperArmor, Max = combat.MaxSuperArmor });
 
         // The mind may have a skill it casts when its armor is whole again.
         if (Bodies.TryGetValue(monster, out var body))
@@ -2044,10 +2067,10 @@ public sealed partial class LuaCreatureManager
         var place = ecs.Get<WorldComponent>(attacker);
         var told = hits.ToArray();
 
-        TellHitSlow(told, trigger);
+        TellHitSlow(told, trigger, [attacker]);
 
         // A hit of a trap or a shot is told from the trap or from where the shot burst, facing the way its maker faces.
-        Broadcast(new SkillActionBroadcastResponse
+        BroadcastAround(attacker, new SkillActionBroadcastResponse
         {
             SkillDmgValueList = told,
             SkillAction = default(SkillActionValue) with

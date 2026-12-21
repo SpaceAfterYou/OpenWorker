@@ -324,7 +324,7 @@ public sealed partial class MazeBuffs
 
             var left = _creatures.Vitals.Hurt(carrier, amount);
 
-            _creatures.Broadcast(new PersonUpdateStatListResponse { Actor = actor, Stats = [new ST_STAT { wStatID = (short)STAT_TYPE.STAT_HP_CUR, fValue = left }] });
+            _creatures.BroadcastAround(carrier, new PersonUpdateStatListResponse { Actor = actor, Stats = [new ST_STAT { wStatID = (short)STAT_TYPE.STAT_HP_CUR, fValue = left }] });
 
             return;
         }
@@ -337,7 +337,7 @@ public sealed partial class MazeBuffs
         }
 
         _ecs.Set(carrier, creature with { Health = creature.Health - amount });
-        _creatures.Broadcast(new MonsterUpdateStatListResponse { Actor = actor, Stats = [new StatKeyValuePair { byIndex = STAT_TYPE.STAT_HP_CUR, statValue = creature.Health - amount }] });
+        _creatures.BroadcastAround(carrier, new MonsterUpdateStatListResponse { Actor = actor, Stats = [new StatKeyValuePair { byIndex = STAT_TYPE.STAT_HP_CUR, statValue = creature.Health - amount }] });
     }
 
     private void Gain(Entity carrier, int amount)
@@ -714,15 +714,15 @@ public sealed partial class MazeBuffs
             switch (change.Kind)
             {
                 case BuffChangeKind.Updated:
-                    _creatures.Broadcast(new SkillUpdateBuffResponse { Target = actor, Buff = (short)change.Buff, Time = Math.Max(0f, change.Time), Count = change.Count, Owner = change.Owner });
+                    _creatures.BroadcastAround(carrier, new SkillUpdateBuffResponse { Target = actor, Buff = (short)change.Buff, Time = Math.Max(0f, change.Time), Count = change.Count, Owner = change.Owner });
                     break;
 
                 case BuffChangeKind.Changed:
-                    _creatures.Broadcast(new SkillBuffChangeBroadcastResponse { Target = actor, Buff = (short)change.Buff, NewBuff = (short)change.Other, Time = Math.Max(0f, change.Time), Count = change.Count, Owner = change.Owner });
+                    _creatures.BroadcastAround(carrier, new SkillBuffChangeBroadcastResponse { Target = actor, Buff = (short)change.Buff, NewBuff = (short)change.Other, Time = Math.Max(0f, change.Time), Count = change.Count, Owner = change.Owner });
                     break;
 
                 case BuffChangeKind.Deleted:
-                    _creatures.Broadcast(new SkillBuffDeleteBroadcastResponse { Actor = actor, Buff = (short)change.Buff, ExecuteOutSkill = change.CallOut });
+                    _creatures.BroadcastAround(carrier, new SkillBuffDeleteBroadcastResponse { Actor = actor, Buff = (short)change.Buff, ExecuteOutSkill = change.CallOut });
                     break;
 
                 case BuffChangeKind.Hurt:
@@ -782,7 +782,7 @@ public sealed partial class MazeBuffs
             _creatures.BodyOf(carrier)?.Machine.OnHurtOverTime(change.Owner, change.Amount);
         }
 
-        _creatures.Broadcast(new SkillBuffDamageBroadcastResponse { Target = actor, Buff = (short)change.Buff, Damage = change.Amount, Health = left, Owner = change.Owner });
+        _creatures.BroadcastAround(carrier, new SkillBuffDamageBroadcastResponse { Target = actor, Buff = (short)change.Buff, Damage = change.Amount, Health = left, Owner = change.Owner });
 
         if (left > 0)
         {
@@ -791,7 +791,7 @@ public sealed partial class MazeBuffs
 
         if (player)
         {
-            _creatures.Broadcast(new PersonDieResponse { Victim = actor, Attacker = default, PvpKillCount = 0 });
+            _creatures.BroadcastAround(carrier, new PersonDieResponse { Victim = actor, Attacker = default, PvpKillCount = 0 });
 
             BuffRules.ClearOnDeath(book, _catalog, Carrier(carrier), _changes);
             _creatures.Services?.Wear?.Died(carrier);
@@ -819,7 +819,7 @@ public sealed partial class MazeBuffs
 
                 if (health != before)
                 {
-                    _creatures.Broadcast(new PersonUpdateStatListResponse { Actor = actor, Stats = [new ST_STAT { wStatID = (short)STAT_TYPE.STAT_HP_CUR, fValue = health }] });
+                    _creatures.BroadcastAround(carrier, new PersonUpdateStatListResponse { Actor = actor, Stats = [new ST_STAT { wStatID = (short)STAT_TYPE.STAT_HP_CUR, fValue = health }] });
                 }
 
                 break;
@@ -833,7 +833,7 @@ public sealed partial class MazeBuffs
                 if (creature.Health > 0 && healed != creature.Health)
                 {
                     _ecs.Set(carrier, creature with { Health = healed });
-                    _creatures.Broadcast(new MonsterUpdateStatListResponse { Actor = actor, Stats = [new StatKeyValuePair { byIndex = STAT_TYPE.STAT_HP_CUR, statValue = healed }] });
+                    _creatures.BroadcastAround(carrier, new MonsterUpdateStatListResponse { Actor = actor, Stats = [new StatKeyValuePair { byIndex = STAT_TYPE.STAT_HP_CUR, statValue = healed }] });
                 }
 
                 break;
@@ -896,7 +896,7 @@ public sealed partial class MazeBuffs
             }
             else
             {
-                _creatures.Broadcast(new MonsterUpdateStatListResponse
+                _creatures.BroadcastAround(carrier, new MonsterUpdateStatListResponse
                 {
                     Actor = actor,
                     Stats = changed.Select(e => new StatKeyValuePair { byIndex = e.Type, statValue = e.Value }).ToArray()
