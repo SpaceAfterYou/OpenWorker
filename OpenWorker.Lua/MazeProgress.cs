@@ -126,6 +126,11 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
         }
     }
 
+    /// <summary>
+    /// The script turns the object of the maze on or off. Turning it on brings it back into sight, even one that left it
+    /// after its last use; turning it off leaves it where it is. An object already as asked stays as it is. Null when the maze
+    /// has no such object.
+    /// </summary>
     public MazeInteractionValue? SetInteraction(int box, bool enable)
     {
         if (!Interactions.TryGetValue(box, out var value))
@@ -133,7 +138,12 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
             return null;
         }
 
-        return Interactions[box] = value with { Enable = enable };
+        if (value.Enable == enable)
+        {
+            return value;
+        }
+
+        return Interactions[box] = value with { Enable = enable, Show = enable || value.Show };
     }
 
     /// <summary>

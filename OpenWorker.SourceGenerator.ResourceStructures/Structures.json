@@ -2305,7 +2305,7 @@
     "String",
     "Byte EnableState",
     "Byte ShowSight",
-    "Byte",
+    "Byte ChangeShowSights // The object stays in sight after its last use; without it, a used-up object is hidden.",
     "Int32 ShowQuest",
     "Int32 ShowCondition",
     "Int32 ShowClass",

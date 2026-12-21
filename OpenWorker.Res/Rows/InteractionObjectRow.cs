@@ -20,7 +20,10 @@ public readonly partial struct InteractionObjectRow(BinaryReader reader)
     public string Field8 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public byte EnableState { get; } = reader.ReadByte();
     public byte ShowSight { get; } = reader.ReadByte();
-    public byte Field11 { get; } = reader.ReadByte();
+    /// <summary>
+    /// The object stays in sight after its last use; without it, a used-up object is hidden.
+    /// </summary>
+    public byte ChangeShowSights { get; } = reader.ReadByte();
     public int ShowQuest { get; } = reader.ReadInt32();
     public int ShowCondition { get; } = reader.ReadInt32();
     public int ShowClass { get; } = reader.ReadInt32();

@@ -29,20 +29,37 @@ public sealed class MazeObjectRulesTest
     {
         var hidden = Ready with { Enable = false, Show = false };
 
-        Assert.AreEqual(Ready, MazeObjectRules.OnCondition(hidden, true, 1), "taking the quest turns it on");
-        Assert.AreEqual(Ready with { Enable = false }, MazeObjectRules.OnCondition(Ready, false, 1), "the condition done turns it off");
-        Assert.IsNull(MazeObjectRules.OnCondition(Ready, true, 1), "nothing to tell when it is on already");
-        Assert.IsNull(MazeObjectRules.OnCondition(hidden with { CallCount = 0 }, true, 1), "used up, it stays off");
-        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.OnCondition(hidden with { CallCount = 0 }, true, 0), "one without a limit turns on");
+        Assert.AreEqual(Ready, MazeObjectRules.OnCondition(hidden, true, 1, true), "taking the quest turns it on");
+        Assert.AreEqual(Ready with { Enable = false }, MazeObjectRules.OnCondition(Ready, false, 1, true), "the condition done turns it off");
+        Assert.IsNull(MazeObjectRules.OnCondition(Ready, true, 1, true), "nothing to tell when it is on already");
+        Assert.IsNull(MazeObjectRules.OnCondition(hidden with { CallCount = 0 }, true, 1, true), "used up, it stays off");
+        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.OnCondition(hidden with { CallCount = 0 }, true, 0, true), "one without a limit turns on");
     }
 
     /// <summary>
-    /// The last use of an object with a limited number of uses turns it off.
+    /// An object of the maze belongs to everyone: the condition of one player turns it on and never off, and a player who
+    /// takes the condition is told it is on even when it is on already.
     /// </summary>
     [TestMethod]
-    public void TheLastUseTurnsAnObjectOff()
+    public void TheQuestOfOnePlayerNeverTurnsOffAnObjectOfTheMaze()
     {
-        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready));
-        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.AfterUse(Ready with { CallCount = 0 }), "no limit, no change");
+        var hidden = Ready with { Enable = false, Show = false };
+
+        Assert.AreEqual(Ready, MazeObjectRules.OnCondition(hidden, true, 1, false), "taking the quest turns it on for the maze");
+        Assert.AreEqual(Ready, MazeObjectRules.OnCondition(Ready, true, 1, false), "the player is told, though it is on already");
+        Assert.IsNull(MazeObjectRules.OnCondition(Ready, false, 1, false), "the condition done changes nothing");
+    }
+
+    /// <summary>
+    /// The last use of an object with a limited number of uses turns it off and takes it out of sight, unless the table
+    /// keeps it in sight; one without a limit stays as it is.
+    /// </summary>
+    [TestMethod]
+    public void TheLastUseTurnsAnObjectOffAndHidesItUnlessItStaysInSight()
+    {
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false, Show = false }, MazeObjectRules.AfterUse(Ready, false));
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready, true), "kept in sight");
+        Assert.AreEqual(Ready with { CallCount = 1 }, MazeObjectRules.AfterUse(Ready with { CallCount = 2 }, false), "one more use left");
+        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.AfterUse(Ready with { CallCount = 0 }, false), "no limit, no change");
     }
 }
