@@ -35,8 +35,8 @@ internal sealed class DistrictHarness : IDisposable
 
     private int _next;
 
-    // Building the table looks at every handler of the loaded assemblies: once for all the tests.
-    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), NullLogger<HandlerTable>.Instance));
+    // Building the table looks at every handler of the test assemblies: once for all the tests.
+    private static readonly HandlerTable Table = new(new HandlerTableBuilder(new HandlerBuilder(), TestAssemblies.All, NullLogger<HandlerTable>.Instance));
 
     /// <param name="speeds">The run speed of the heroes; with none, no move is too fast.</param>
     /// <param name="maxErrors">The error budget of a session in a minute.</param>

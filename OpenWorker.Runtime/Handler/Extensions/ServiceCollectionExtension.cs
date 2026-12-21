@@ -6,9 +6,14 @@ namespace OpenWorker.Hotspot.Handler.Extensions;
 
 public static class ServiceCollectionExtension
 {
-    public static IServiceCollection AddHotspotHandlers(this IServiceCollection @this)
+    /// <summary>
+    /// Registers the handlers found in the assemblies of a server, and the set itself for the table that is made from it.
+    /// </summary>
+    public static IServiceCollection AddHotspotHandlers(this IServiceCollection @this, ServerAssemblies assemblies)
     {
-        foreach (var handler in HandlerTableBuilder.InDomain)
+        @this.TryAddSingleton(assemblies);
+
+        foreach (var handler in HandlerTableBuilder.HandlersIn(assemblies))
         {
             @this.AddSingleton(handler);
         }

@@ -173,7 +173,7 @@ public static class MazeServerHost
         // services.AddSingleton<NpcManager>();
 
         // A player in a maze is the person of the district, with the same components.
-        services.AddHotspot(context, EntityComponentService.District);
+        services.AddHotspot(context, EntityComponentService.District, typeof(MazeServerHost).Assembly);
         services.AddRegistrationService<MazeRegistrationService>();
 
         // services.AddHostedService<ServerBootstrapService>();

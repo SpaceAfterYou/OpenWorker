@@ -81,7 +81,7 @@ public sealed class TestServerContentLoad
             {
                 services.AddPersistence();
                 services.AddSingleton<SimulationClock>();
-                services.AddHotspot(context, EntityComponentService.Auth);
+                services.AddHotspot(context, EntityComponentService.Auth, typeof(TestServerContentLoad).Assembly);
                 services.Replace(ServiceDescriptor.Singleton<IDbContextFactory<PersistenceContext>>(factory));
             })
             .Build();

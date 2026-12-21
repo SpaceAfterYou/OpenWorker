@@ -18,9 +18,9 @@ public static class DependencyInjection
                 $"The folder {Path.GetFullPath(DataFolders.ClientTables.Path)} holds no {DataFolders.ClientTables.Holds}: the server reads every client table at start.");
         }
 
-        var types = AppDomain.CurrentDomain
-            .GetAssemblies()
-            .SelectMany(e => e.GetTypes())
+        // The tables are the rows of this assembly, whichever assemblies the server has loaded.
+        var types = typeof(BinaryResourceTableAttribute).Assembly
+            .GetTypes()
             .Where(e => e.GetCustomAttribute<BinaryResourceTableAttribute>() is not null);
 
         var stopWatch = new Stopwatch();

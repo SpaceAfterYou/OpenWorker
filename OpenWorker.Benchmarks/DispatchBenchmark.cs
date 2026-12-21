@@ -2,6 +2,7 @@ using Arch.Core;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OpenWorker.Extensions;
 using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Handler.Abstractions;
 using OpenWorker.Hotspot.Handler.DataTypes;
@@ -66,7 +67,7 @@ public class DispatchBenchmark
                 })
                 .Build())
             .AddSingleton(_world)
-            .AddHotspotHandlers()
+            .AddHotspotHandlers(ServerAssemblies.Only(typeof(MovementProbe).Assembly))
             .BuildServiceProvider();
 
         _executor = RateLimited

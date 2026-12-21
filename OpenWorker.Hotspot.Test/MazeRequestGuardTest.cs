@@ -338,7 +338,7 @@ public sealed class MazeRequestGuardTest
         {
             var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
             var budget = new Hotspot.Handler.HandlerErrorBudget(time, Options.Create(new HandlerErrorBudgetOptions { MaxErrors = 10, Window = TimeSpan.FromMinutes(1) }));
-            var errors = new Hotspot.Handler.HandlerExecutor(new Hotspot.Handler.HandlerTable(new Hotspot.Handler.HandlerTableBuilder(new Hotspot.Handler.HandlerBuilder(), NullLogger<Hotspot.Handler.HandlerTable>.Instance)), new ServiceCollection().BuildServiceProvider(), world, budget, NullLogger<Hotspot.Handler.HandlerExecutor>.Instance);
+            var errors = new Hotspot.Handler.HandlerExecutor(new Hotspot.Handler.HandlerTable(new Hotspot.Handler.HandlerTableBuilder(new Hotspot.Handler.HandlerBuilder(), TestAssemblies.All, NullLogger<Hotspot.Handler.HandlerTable>.Instance)), new ServiceCollection().BuildServiceProvider(), world, budget, NullLogger<Hotspot.Handler.HandlerExecutor>.Instance);
             var service = Service(world, errors);
             var player = world.Create();
 
@@ -397,7 +397,7 @@ public sealed class MazeRequestGuardTest
         {
             var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
             var budget = new Hotspot.Handler.HandlerErrorBudget(time, Options.Create(new HandlerErrorBudgetOptions { MaxErrors = 10, Window = TimeSpan.FromMinutes(1) }));
-            var errors = new Hotspot.Handler.HandlerExecutor(new Hotspot.Handler.HandlerTable(new Hotspot.Handler.HandlerTableBuilder(new Hotspot.Handler.HandlerBuilder(), NullLogger<Hotspot.Handler.HandlerTable>.Instance)), new ServiceCollection().BuildServiceProvider(), world, budget, NullLogger<Hotspot.Handler.HandlerExecutor>.Instance);
+            var errors = new Hotspot.Handler.HandlerExecutor(new Hotspot.Handler.HandlerTable(new Hotspot.Handler.HandlerTableBuilder(new Hotspot.Handler.HandlerBuilder(), TestAssemblies.All, NullLogger<Hotspot.Handler.HandlerTable>.Instance)), new ServiceCollection().BuildServiceProvider(), world, budget, NullLogger<Hotspot.Handler.HandlerExecutor>.Instance);
             var service = Service(world, errors);
             var player = world.Create();
             var map = MapWithAFunctionBox.Replace("value=\"Party\"", "value=\"NPC\"").Replace("m_iCheckID type=\"0\" value=\"0\"", "m_iCheckID type=\"0\" value=\"101001\"");

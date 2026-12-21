@@ -1,3 +1,4 @@
+using System.Reflection;
 using Arch.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,11 +14,18 @@ namespace OpenWorker.DependencyInjection;
 
 public static class HotspotHostingExtensions
 {
-    public static IServiceCollection AddHotspot(this IServiceCollection services, HostBuilderContext context, EntityComponentService service)
+    /// <summary>
+    /// The services every server of the game runs on. Its handlers and components are looked for in the assembly of the
+    /// server and in the ones it reaches, and nowhere else.
+    /// </summary>
+    public static IServiceCollection AddHotspot(this IServiceCollection services, HostBuilderContext context, EntityComponentService service, Assembly server)
     {
         context.Configuration[ConfigurationUtils.InstanceTargetKey] = service.ToString();
 
+        var assemblies = ServerAssemblies.Of(server);
+
         return services
+            .AddSingleton(assemblies)
             .AddServerOptions()
             // Filled when the server starts, after the migration: nothing reads the database while the container is built.
             .AddSingleton<ServerContent>()
@@ -27,7 +35,7 @@ public static class HotspotHostingExtensions
             .AddSingleton(World.Create())
             .AddSingleton<WorldLoop>()
             .AddSingleton<ArchComponentProvider>()
-            .AddHotspotHandlers()
+            .AddHotspotHandlers(assemblies)
             .AddServerHealthChecks()
             .AddTelemetry()
             .AddHostedInternalServices();

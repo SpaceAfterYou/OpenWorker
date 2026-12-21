@@ -1,9 +1,12 @@
 using System.Reflection;
+using System.Xml.Linq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenWorker.AuthServer;
 using OpenWorker.DistrictServer;
+using OpenWorker.Domain.Attributes;
+using OpenWorker.Extensions;
 using OpenWorker.GateServer;
 using OpenWorker.Hotspot.Handler.Extensions;
 using OpenWorker.MazeServer;
@@ -48,6 +51,28 @@ public sealed class ServerStartTest
     public void RelayServerBuildsItsServices() =>
         Build("RelayServer", RelayServerHost.CreateBuilder, [Res], ("Credentials:DiscordToken", "test"));
 
+    /// <summary>
+    /// A server finds its handlers and components in the assemblies its code reaches. A project its project file
+    /// references that holds some, and that its code does not reach, would give it none of them, and nothing else would
+    /// show it: this process has every assembly loaded, so a scan of the loaded assemblies would find them all.
+    /// </summary>
+    [TestMethod]
+    public void EveryServerReachesTheProjectsItReferencesThatHoldHandlersOrComponents()
+    {
+        foreach (var server in new[] { typeof(AuthServerHost), typeof(GateServerHost), typeof(DistrictServerHost), typeof(MazeServerHost) }.Select(e => e.Assembly))
+        {
+            var name = server.GetName().Name!;
+            var reached = ServerAssemblies.Of(server).Assemblies.Select(e => e.GetName().Name!).ToHashSet();
+
+            var missed = ReferencedProjects(name)
+                .Where(project => !reached.Contains(project) && HoldsHandlersOrComponents(project))
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.IsEmpty(missed, $"{name} references {string.Join(", ", missed)} with handlers or components its code does not reach.");
+        }
+    }
+
     /// <param name="data">The variables of the data the server reads while it is built.</param>
     /// <param name="settings">What the stand sets for the server besides its own settings.</param>
     private static void Build(string server, Func<string[], IHostBuilder> create, string[] data, params (string Key, string Value)[] settings)
@@ -70,7 +95,7 @@ public sealed class ServerStartTest
             // The servers read their tables, scripts and settings from the folder they run in.
             Directory.SetCurrentDirectory(folder.FullName);
 
-            BuildIn(create, settings, ServerAssemblies(create.Method.DeclaringType!.Assembly));
+            BuildIn(create, settings);
         }
 
         finally
@@ -80,7 +105,7 @@ public sealed class ServerStartTest
         }
     }
 
-    private static void BuildIn(Func<string[], IHostBuilder> create, (string Key, string Value)[] settings, HashSet<string> assemblies)
+    private static void BuildIn(Func<string[], IHostBuilder> create, (string Key, string Value)[] settings)
     {
         IServiceCollection? registered = null;
 
@@ -98,16 +123,7 @@ public sealed class ServerStartTest
 
         var builder = create([])
             .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(values))
-            .ConfigureServices(services =>
-            {
-                // This process has the handlers of every server loaded; a server has only those of its own assemblies.
-                foreach (var foreign in services.Where(e => e.ImplementationType is { } type && type.IsHotspotHandler() && !assemblies.Contains(type.Assembly.GetName().Name!)).ToArray())
-                {
-                    services.Remove(foreign);
-                }
-
-                registered = services;
-            })
+            .ConfigureServices(services => registered = services)
             .UseDefaultServiceProvider(options =>
             {
                 options.ValidateOnBuild = true;
@@ -127,26 +143,27 @@ public sealed class ServerStartTest
         }
     }
 
-    /// <summary>
-    /// The server's assembly and those it references, by name: the only ones the server can load.
-    /// </summary>
-    private static HashSet<string> ServerAssemblies(Assembly server)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal) { server.GetName().Name! };
-        var pending = new Stack<Assembly>([server]);
+    private static bool HoldsHandlersOrComponents(string project) =>
+        Assembly.Load(project).GetTypes().Any(type => type.IsHotspotHandler() || type.GetCustomAttributes<EntityComponentAttribute>().Any());
 
-        while (pending.TryPop(out var assembly))
+    /// <summary>
+    /// The projects the project file of a project references.
+    /// </summary>
+    private static string[] ReferencedProjects(string project)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (root is not null && !File.Exists(Path.Join(root.FullName, "OpenWorker.slnx")))
         {
-            foreach (var reference in assembly.GetReferencedAssemblies())
-            {
-                if (reference.Name is { } name && name.StartsWith("OpenWorker", StringComparison.Ordinal) && names.Add(name))
-                {
-                    pending.Push(Assembly.Load(reference));
-                }
-            }
+            root = root.Parent;
         }
 
-        return names;
+        Assert.IsNotNull(root, "The solution folder was not found.");
+
+        return XDocument.Load(Path.Join(root.FullName, project, project + ".csproj"))
+            .Descendants("ProjectReference")
+            .Select(e => Path.GetFileNameWithoutExtension(((string)e.Attribute("Include")!).Replace('\\', '/')))
+            .ToArray();
     }
 
     /// <summary>

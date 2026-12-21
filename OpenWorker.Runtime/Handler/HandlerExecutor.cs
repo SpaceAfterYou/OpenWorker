@@ -20,7 +20,7 @@ public sealed partial class HandlerExecutor(
 
     /// <summary>
     /// The handlers are singletons: each class is resolved the first time a packet needs it and kept, in the place the
-    /// table gives it. Resolving them all when the table is built would make every handler of the loaded assemblies,
+    /// table gives it. Resolving them all when the table is built would make every handler of the server's assemblies,
     /// those whose services this server does not register among them.
     /// </summary>
     private readonly IHotspotHandler?[] _instances = new IHotspotHandler?[collection.Classes];
