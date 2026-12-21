@@ -22,6 +22,11 @@ public readonly record struct StorageExtension(byte NeedLevel, SlotExtendPayment
 /// </summary>
 public sealed class ItemCatalog
 {
+    /// <summary>
+    /// The group of the classify table that holds the items of an appearance: one subgroup for each slot of the look.
+    /// </summary>
+    public const int AppearanceGroup = 19;
+
     // The slot type of the item table, as it is called in the client.
     private const int SoulWeapon = 1;
     private const int SubWeapon = 2;
@@ -68,6 +73,23 @@ public sealed class ItemCatalog
         return _items.TryGet(item, out var row) && _classify.TryGet(row.Classify, out var classify)
             ? classify
             : null;
+    }
+
+    /// <summary>
+    /// The appearance an item of an appearance gives and the units of the period it lasts for (none for good); false for any
+    /// other item.
+    /// </summary>
+    public bool TryGetAppearance(int item, out int appearance, out int units)
+    {
+        if (_items.TryGet(item, out var row) && _classify.TryGet(row.Classify, out var classify) && classify.Group == AppearanceGroup)
+        {
+            appearance = row.Model;
+            units = row.UsePeriodValue;
+            return true;
+        }
+
+        appearance = units = 0;
+        return false;
     }
 
     /// <summary>

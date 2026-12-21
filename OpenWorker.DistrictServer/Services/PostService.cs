@@ -10,6 +10,7 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Post;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Handler.Abstractions;
@@ -35,7 +36,8 @@ namespace OpenWorker.DistrictServer.Services;
 /// <see cref="InventoryService"/>, which marks the inventory and the wallet for the flush. Sending takes the gold and the
 /// items and writes the sender (<see cref="IPersonFlush"/>) before the letter is written, and gives them back if that write
 /// or the letter fails; taking what a letter carries claims it in the database first, puts the claim back if it cannot be
-/// given, and flushes the person after. A crash in between loses what moved, it never doubles it.
+/// given, and flushes the person after. A crash in between loses what moved, it never doubles it. An item of an appearance
+/// is not kept in a bag: taking its letter gives the appearance.
 /// </remarks>
 public sealed partial class PostService(
     World world,
@@ -43,7 +45,8 @@ public sealed partial class PostService(
     InventoryService inventory,
     CommunityNetwork network,
     IPersonFlush persons,
-    ILogger<PostService> logger
+    ILogger<PostService> logger,
+    AppearanceManager? appearances = null
 ) :
     IHotspotHandler<PostSendListRequest>,
     IHotspotHandler<PostRecvListRequest>,
@@ -450,15 +453,30 @@ public sealed partial class PostService(
             return null;
         }
 
-        await inventory.EnsureSerialsAsync(letter.Items.Select(e => (e.Item, (int)e.Count)));
+        var kept = new List<PostItemPersistent>();
+        var gains = new List<(int Appearance, int Units)>();
+
+        foreach (var item in letter.Items)
+        {
+            if (inventory.Catalog.TryGetAppearance(item.Item, out var appearance, out var units))
+            {
+                gains.Add((appearance, units));
+            }
+            else
+            {
+                kept.Add(item);
+            }
+        }
+
+        await inventory.EnsureSerialsAsync(kept.Select(e => (e.Item, (int)e.Count)));
 
         var player = context.Player;
 
         // Read after the claim: the inventory and the wallet may have changed while it was made.
         var refusal = !world.IsAlive(player) ? 0
             : !inventory.CanReceive(player, ShopCurrency.Gold, letter.Money) ? PostMessages.TooMuchGold
-            : !PostLetters.Fits(inventory, player, letter.Items) ? PostMessages.NoRoom
-            : (int?)null;
+            : !PostLetters.Fits(inventory, player, kept) ? PostMessages.NoRoom
+            : AppearanceRefusal(player, gains);
 
         if (refusal is { } code)
         {
@@ -473,9 +491,40 @@ public sealed partial class PostService(
             inventory.TryAddGold(player, letter.Money);
         }
 
-        inventory.TellCreated(player, PostLetters.Give(inventory, player, letter.Items));
+        inventory.TellCreated(player, PostLetters.Give(inventory, player, kept));
+
+        foreach (var (appearance, units) in gains)
+        {
+            appearances?.Grant(player, appearance, units);
+        }
 
         return letter;
+    }
+
+    /// <summary>
+    /// The code a letter is refused with when it carries an appearance that cannot be given: the person owns it already (or
+    /// it comes twice), or this server cannot give it. Null when all can be given.
+    /// </summary>
+    private int? AppearanceRefusal(Entity player, List<(int Appearance, int Units)> gains)
+    {
+        var seen = new HashSet<int>();
+
+        foreach (var (appearance, _) in gains)
+        {
+            var state = appearances?.CanGrant(player, appearance) ?? AppearanceGrant.Unknown;
+
+            if (state == AppearanceGrant.Unknown)
+            {
+                return PostMessages.Deleted;
+            }
+
+            if (state == AppearanceGrant.AlreadyOwned || !seen.Add(appearance))
+            {
+                return PostMessages.AppearanceOwned;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

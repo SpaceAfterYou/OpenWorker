@@ -10,6 +10,7 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.CashShop;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Post;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Handler.Abstractions;
@@ -31,8 +32,9 @@ namespace OpenWorker.DistrictServer.Services;
 /// <remarks>
 /// A purchase or a present is checked against the tables here (<see cref="CashShopOrders"/>), then decided by the store in
 /// one transaction (<see cref="ICashShopStore"/>): the balance is taken only while it holds the price, the limited products
-/// are counted only within their limits, and what was bought goes by letter, written with them. A player makes one at a
-/// time. A failure of the database is answered with the client's code and is no fault of the client.
+/// are counted only within their limits, and what was bought goes by letter, written with them. An appearance goes in its
+/// letter as the item of the product and is given when the letter is taken. A player makes one at a time. A failure of the
+/// database is answered with the client's code and is no fault of the client.
 /// </remarks>
 public sealed partial class CashShopService(
     World world,
@@ -42,7 +44,8 @@ public sealed partial class CashShopService(
     IPostStore post,
     CommunityNetwork network,
     ILogger<CashShopService> logger,
-    TimeProvider? time = null
+    TimeProvider? time = null,
+    AppearanceManager? appearances = null
 ) :
     IHotspotHandler<ShopCashLoadRequest>,
     IHotspotHandler<ShopCashBuyRequest>,
@@ -94,7 +97,7 @@ public sealed partial class CashShopService(
         var info = world.Get<PersonInfoComponent>(player);
         var buyer = new CashBuyer(me, Account(context), info.Name, (byte)info.Hero);
 
-        var (order, code) = orders.Check(request.ItemList, buyer, false, Time.GetLocalNow());
+        var (order, code) = orders.Check(request.ItemList, buyer, false, Time.GetLocalNow(), AppearanceFor(player, false));
 
         if (order is null)
         {
@@ -173,7 +176,7 @@ public sealed partial class CashShopService(
         }
 
         var to = new CashBuyer(receiver.Person, receiver.Account, receiver.Name, receiver.Hero);
-        var (order, code) = orders.Check(request.ItemList, to, true, Time.GetLocalNow());
+        var (order, code) = orders.Check(request.ItemList, to, true, Time.GetLocalNow(), AppearanceFor(player, true));
 
         if (order is null)
         {
@@ -196,6 +199,22 @@ public sealed partial class CashShopService(
         Send(context, new ShopCashGiftResponse { Failed = [] });
 
         await TellLettersAsync(receiver.Person, receiver.Account, letters);
+    }
+
+    /// <summary>
+    /// What the grant of an appearance would come to for the one an order is for: the appearances of the buyer are known, a
+    /// receiver's only when it takes its letter. None when this server gives no appearances.
+    /// </summary>
+    private Func<int, AppearanceGrant>? AppearanceFor(Entity buyer, bool gift)
+    {
+        if (appearances is null)
+        {
+            return null;
+        }
+
+        return gift
+            ? id => appearances.Exists(id) ? AppearanceGrant.Granted : AppearanceGrant.Unknown
+            : id => appearances.CanGrant(buyer, id);
     }
 
     /// <summary>

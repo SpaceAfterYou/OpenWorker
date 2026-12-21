@@ -129,18 +129,15 @@ public sealed class AppearanceManager(
     /// </summary>
     public AppearanceGrant Grant(Entity player, int appearance, int units)
     {
-        if (BookOf(player) is not { } book || !Exists(appearance) || appearance is <= 0 or > ushort.MaxValue)
+        var (state, book) = Assess(player, appearance);
+
+        if (state != AppearanceGrant.Granted || book is null)
         {
-            return AppearanceGrant.Unknown;
+            return state;
         }
 
         var now = Now;
         var id = (ushort)appearance;
-
-        if (CreatedWith(player, appearance) || book.Owned.Exists(e => e.Id == id && !Ended(e, now)))
-        {
-            return AppearanceGrant.AlreadyOwned;
-        }
 
         book.Owned.RemoveAll(e => e.Id == id);
         book.Owned.Add(new OwnedAppearance { Id = id, EndsAt = units > 0 ? now + (long)units * SecondsPerPeriodUnit : 0 });
@@ -149,6 +146,26 @@ public sealed class AppearanceManager(
         SendList(player, book, now);
 
         return AppearanceGrant.Granted;
+    }
+
+    /// <summary>
+    /// What a grant of the appearance would come to, without giving it: <see cref="AppearanceGrant.Granted"/> when it would be.
+    /// </summary>
+    public AppearanceGrant CanGrant(Entity player, int appearance) => Assess(player, appearance).State;
+
+    private (AppearanceGrant State, AppearanceBook? Book) Assess(Entity player, int appearance)
+    {
+        if (BookOf(player) is not { } book || !Exists(appearance) || appearance is <= 0 or > ushort.MaxValue)
+        {
+            return (AppearanceGrant.Unknown, null);
+        }
+
+        var now = Now;
+        var id = (ushort)appearance;
+
+        return CreatedWith(player, appearance) || book.Owned.Exists(e => e.Id == id && !Ended(e, now))
+            ? (AppearanceGrant.AlreadyOwned, book)
+            : (AppearanceGrant.Granted, book);
     }
 
     /// <summary>

@@ -32,6 +32,9 @@ public static class CashShopCodes
     /// <summary>The item is for another class than the receiver's.</summary>
     public const int ReceiverClass = 52320;
 
+    /// <summary>The appearance of the item is owned already, or comes twice in the order.</summary>
+    public const int AppearanceOwned = 52321;
+
     /// <summary>The sale of the product has not begun or is over.</summary>
     public const int OutOfPeriod = 52322;
 

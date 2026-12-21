@@ -13,8 +13,11 @@ using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Gameplay.Modules.Persons;
+using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Post;
 using OpenWorker.Gameplay.Modules.Shop.Components;
+using OpenWorker.Gameplay.Modules.State;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.Items.Types;
@@ -326,6 +329,91 @@ public sealed class PostTest
 
         Assert.AreEqual(swords.Single().Serial, BitConverter.ToInt64(gems.Content, 1));
         Assert.AreEqual(swords.Single().Serial, BitConverter.ToInt64(broaches.Content, 1));
+    }
+
+    /// <summary>
+    /// An item of an appearance is not kept in a bag: taking its letter gives the appearance and tells the client what it owns.
+    /// A person who owns the appearance already is refused with the text for it, and the letter keeps what it carries.
+    /// </summary>
+    [TestMethod]
+    public async Task TakingALetterWithAnItemOfAnAppearanceGivesTheAppearanceUnlessThePersonOwnsIt()
+    {
+        const int Hair = 839_110_001;
+        const int HairKind = 190_101;
+        const int Look = 1101;
+
+        var (account, person) = await CreatePersonAsync("lookto");
+        var store = new PostStore(Factory);
+
+        var catalog = new ItemCatalog(
+            new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Hair), ("Classify", HairKind), ("Model", Look), ("Stack", (short)1), ("UsePeriodValue", 120))]),
+            new ReadOnlyCollection<ItemClassifyRow>([TestRows.Build<ItemClassifyRow>(("Id", HairKind), ("Group", (byte)19), ("StorageKind", (byte)12))]),
+            new([]),
+            new([]));
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "lookto");
+
+        var inventory = new InventoryService(server.World, catalog, new LocalItemSerials());
+        var factory = new InventoryFactory(catalog, new([]), new LocalItemSerials());
+
+        var appearances = new AppearanceManager(
+            server.World,
+            new PersonStateStore(null!),
+            new ReadOnlyCollection<AppearanceRow>([TestRows.Build<AppearanceRow>(("Id", Look))]),
+            TimeProvider.System,
+            null!);
+
+        var service = new PostService(server.World, store, inventory, server.Network, TestPersonFlush.Written,
+            NullLogger<PostService>.Instance, appearances);
+
+        var row = new PersonPersistent
+        {
+            Id = person, Name = "lookto", Hero = Hero.Lily,
+            DefaultHairStyle = 0, DefaultHairColor = 0, DefaultEyeColor = 0, DefaultSkinColor = 0,
+            EquippedHairStyle = 0, EquippedHairColor = 0, EquippedEyeColor = 0, EquippedSkinColor = 0,
+            Location = 0, PositionX = 0, PositionY = 0, PositionZ = 0, RotationX = 0, FatiguePointCommon = 0,
+            Account = null!, Gate = null!
+        };
+
+        server.World.Add(player.Entity, new InventoryComponent(factory.CreateNew(row)), new CurrencyComponent(), new ClaimsComponent(account, 0),
+            new AppearanceComponent
+            {
+                HairStyle = new AppearanceComponentEntry { Shape = 1, Look = 0 },
+                HairColor = new AppearanceComponentEntry { Shape = 2, Look = 0 },
+                EyeColor = new AppearanceComponentEntry { Shape = 3, Look = 0 },
+                SkinColor = new AppearanceComponentEntry { Shape = 4, Look = 0 }
+            },
+            new OwnedAppearanceComponent { Person = person, Book = new AppearanceBook() },
+            new DirtyComponent(new PersonDirty(person)));
+
+        PostItemPersistent[] items = [new() { Item = Hair, Count = 1, Endurance = 100 }];
+
+        var first = await store.SendToPersonAsync(new PostPersonDraft(person, "game", "Title", "Body", 0, items, 1, 8));
+        var second = await store.SendToPersonAsync(new PostPersonDraft(person, "game", "Title", "Body", 0, items, 1, 8));
+
+        List<ReceivedFrame> Take(long serial)
+        {
+            server.Run(async () => await service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None), new PostReceiptRequest(Serial(serial))));
+
+            return player.Read();
+        }
+
+        var taken = Take(first.Id);
+
+        CollectionAssert.AreEqual(
+            new[] { ((byte)GroupOpcode.Item, (byte)ItemOpcode.AppearanceLoad), ((byte)GroupOpcode.Post, (byte)PostOpcode.Receipt) },
+            taken.Select(e => (e.Group, e.Command)).ToArray(),
+            "the client is told what it owns and then that the letter was taken; no item is created");
+        Assert.AreEqual(Look, BitConverter.ToUInt16(taken[0].Content, 1));
+        Assert.AreEqual(Look, server.World.Get<OwnedAppearanceComponent>(player.Entity).Book!.Owned.Single().Id);
+        Assert.IsFalse(server.World.Get<InventoryComponent>(player.Entity).Value!.Items.Any(e => e.Item == Hair), "no bag holds the item");
+
+        var refused = Take(second.Id).Single();
+
+        Assert.AreEqual((byte)PostOpcode.Receipt | 0x80, refused.Command);
+        Assert.AreEqual(PostMessages.AppearanceOwned, BitConverter.ToUInt16(refused.Content));
+        Assert.IsNotNull(await store.ClaimAsync(second.Id, person), "the letter still carries it");
     }
 
     /// <summary>

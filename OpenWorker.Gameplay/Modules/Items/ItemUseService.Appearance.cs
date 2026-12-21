@@ -8,9 +8,6 @@ namespace OpenWorker.Gameplay.Modules.Items;
 
 public sealed partial class ItemUseService
 {
-    // The group of the classify table that holds the items of an appearance: one subgroup for each slot of the look.
-    private const int AppearanceGroup = 19;
-
     /// <summary>
     /// An item of an appearance gives the person that appearance, for the time the item names (for good when it names none).
     /// A person who owns it already keeps the item.

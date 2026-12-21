@@ -1,6 +1,7 @@
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Post;
 using OpenWorker.Hotspot.Modules.Shop.Types;
 
@@ -40,16 +41,20 @@ public sealed class CashShopOrders(CashShopCatalog catalog, ItemCatalog items)
     /// </summary>
     public const string Sender = "Item Shop";
 
-    // The kind of item that opens an appearance.
-    private const byte Appearance = 19;
-
     public CashShopCatalog Catalog => catalog;
 
     /// <summary>
     /// Checks an order and says what it costs and gives, or the code it is refused with. A present is checked against its
-    /// receiver's class and may hold only the products that may be given.
+    /// receiver's class and may hold only the products that may be given. An appearance is given when the letter of the order
+    /// is taken: <paramref name="appearance"/> says what the grant of one would come to for the one who gets it (none when
+    /// the server cannot give appearances, which refuses their products), and an appearance is sold once to an order.
     /// </summary>
-    public (CashOrder? Order, int Code) Check(IReadOnlyList<CashItemEntry> entries, CashBuyer buyer, bool gift, DateTimeOffset now)
+    public (CashOrder? Order, int Code) Check(
+        IReadOnlyList<CashItemEntry> entries,
+        CashBuyer buyer,
+        bool gift,
+        DateTimeOffset now,
+        Func<int, AppearanceGrant>? appearance = null)
     {
         var refused = gift ? CashShopCodes.NotSold : CashShopCodes.WrongProduct;
 
@@ -61,6 +66,7 @@ public sealed class CashShopOrders(CashShopCatalog catalog, ItemCatalog items)
         long price = 0;
         var counts = new Dictionary<int, (CashProduct Product, int Count)>();
         var given = new List<PostItemPersistent>();
+        var appearances = new HashSet<int>();
 
         foreach (var entry in entries)
         {
@@ -91,9 +97,28 @@ public sealed class CashShopOrders(CashShopCatalog catalog, ItemCatalog items)
                 return (null, gift ? CashShopCodes.ReceiverClass : CashShopCodes.OtherClass);
             }
 
-            // An appearance is not given by a purchase yet; anything else goes to the cash bag or the cube.
-            if (classify.Group == Appearance || classify.StorageKind is not (CashBag or Cube))
+            if (classify.Group == ItemCatalog.AppearanceGroup)
             {
+                if (appearance is null || !items.TryGetAppearance(choice.Item, out var id, out _))
+                {
+                    return (null, refused);
+                }
+
+                var state = appearance(id);
+
+                if (state == AppearanceGrant.Unknown)
+                {
+                    return (null, refused);
+                }
+
+                if (state == AppearanceGrant.AlreadyOwned || !appearances.Add(id))
+                {
+                    return (null, CashShopCodes.AppearanceOwned);
+                }
+            }
+            else if (classify.StorageKind is not (CashBag or Cube))
+            {
+                // Anything else goes to the cash bag or the cube.
                 return (null, refused);
             }
 
