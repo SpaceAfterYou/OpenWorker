@@ -224,4 +224,50 @@ public sealed class MazeObjectsTest
             World.Destroy(world);
         }
     }
+
+    /// <summary>
+    /// The script turning on an object of the maze brings it into sight, also one that left the sight after its last use;
+    /// turning it off leaves it where it is, and an object that is on already, out of sight by its table, is not shown.
+    /// </summary>
+    [TestMethod]
+    public void AScriptTurningOnAnObjectOfTheMazeBringsItBackIntoSight()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var user = Player(world, 1);
+            var other = Player(world, 2);
+            var maze = Maze(world, user, other, new([Row(PrivateRow, true, true), Row(PublicRow, false, true)]));
+
+            maze.ObjectsFor(user);
+            maze.ObjectsFor(other);
+
+            Assert.AreEqual(new MazeInteractionValue(false, false, PublicBox, 0), maze.UseObject(user, Of(maze, user, PublicBox)), "used up, it leaves the sight for everyone");
+            Assert.AreEqual(new MazeInteractionValue(false, false, PublicBox, 0), Of(maze, other, PublicBox), "the other player does not see it either");
+
+            maze.EnableInteractionBox(PublicBox, false);
+
+            Assert.AreEqual(new MazeInteractionValue(false, false, PublicBox, 0), Of(maze, other, PublicBox), "turned off, it stays out of sight");
+
+            maze.EnableInteractionBox(PublicBox, true);
+
+            Assert.AreEqual(new MazeInteractionValue(true, true, PublicBox, 0), Of(maze, other, PublicBox), "turned on, it is in sight again");
+
+            maze.EnableInteractionBox(PublicBox, false);
+
+            Assert.AreEqual(new MazeInteractionValue(true, false, PublicBox, 0), Of(maze, other, PublicBox), "turned off, it stays in sight");
+
+            Assert.IsTrue(maze.Progress.PutInteraction(new MazeInteractionValue(false, true, PublicBox, 1)));
+
+            maze.EnableInteractionBox(PublicBox, true);
+
+            Assert.AreEqual(new MazeInteractionValue(false, true, PublicBox, 1), Of(maze, other, PublicBox), "on already, it stays out of sight");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
 }
