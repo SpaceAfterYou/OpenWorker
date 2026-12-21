@@ -601,7 +601,7 @@
   ],
   "tb_NameFilter": [
     "Int32",
-    "String"
+    "String Word"
   ],
   "tb_Social_Item": [
     "Int16",
