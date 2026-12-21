@@ -95,14 +95,18 @@ public readonly record struct ExchangeBuyResult(
 public readonly record struct ExchangeRecallResult(ExchangeOutcome Outcome, ExchangeListingPersistent? Listing, PostPersistent? Letter);
 
 /// <summary>
-/// The letters a sale writes: to the buyer with what was bought, to the seller with the gold.
+/// The letters a sale writes: to the buyer with what was bought, to the seller with the gold. The letter to the buyer is
+/// written under <paramref name="serial"/>, taken before the write, so that a sale whose answer is lost can be found.
 /// </summary>
-public delegate (PostPersistent ToBuyer, PostPersistent ToSeller) ExchangeSaleLetters(ExchangeListingPersistent listing, short count);
+public delegate (PostPersistent ToBuyer, PostPersistent ToSeller) ExchangeSaleLetters(ExchangeListingPersistent listing, short count, long serial);
 
 /// <summary>
 /// The exchange, shared by every server: a listing is written by this store when it changes, at once, and every change
 /// that two servers could make at the same moment is one statement or one transaction that holds the rows it counts.
-/// What moves to a person moves by letter, written in the same transaction as the change of the listing.
+/// What moves to a person moves by letter, written in the same transaction as the change of the listing. A change that
+/// gives something up (an item, a fee, a price) whose answer is lost is looked up by what it wrote: the store answers as it
+/// would have when it landed, and throws only when nothing landed (or when it could not find out), so a caller that gives
+/// back on a throw never gives back what was spent.
 /// </summary>
 public interface IExchangeStore
 {

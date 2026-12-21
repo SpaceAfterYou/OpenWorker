@@ -499,7 +499,7 @@ public sealed partial class ExchangeService(
                 request.Count,
                 priceOne,
                 now,
-                (sold, count) => ExchangeListings.SaleLetters(sold, count, me, info.Name, (byte)info.Hero, now),
+                (sold, count, serial) => ExchangeListings.SaleLetters(sold, count, serial, me, info.Name, (byte)info.Hero, now),
                 context.CancellationToken));
         }
         finally
@@ -662,8 +662,9 @@ public sealed partial class ExchangeService(
     /// <summary>
     /// Writes what was just taken from the player, then asks the store for what it pays for. Null when the write was not
     /// taken or the store failed: nothing was bought or listed, what was taken goes back and the request is refused with its
-    /// code. A failure of the database is no fault of the client, so it is answered and not charged to the session; a server
-    /// that stops is not answered.
+    /// code. A store whose commit was lost has looked up whether it landed, and fails only when it did not (or when it could
+    /// not tell). A failure of the database is no fault of the client, so it is answered and not charged to the session; a
+    /// server that stops is not answered.
     /// </summary>
     private async ValueTask<T?> PaidAsync<T>(ServiceHandleContext context, ExchangeOpcode request, Func<Task<T>> call) where T : struct
     {

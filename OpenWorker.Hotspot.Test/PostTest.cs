@@ -1,10 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text;
 using Arch.Core;
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -662,47 +659,10 @@ public sealed class PostTest
         Assert.AreEqual(clock.GetUtcNow().UtcDateTime + PostLimits.Lifetime, letter.ExpiresAt, "it lives from its delivery");
         Assert.IsFalse((await store.ListPendingAsync(DateTime.MaxValue, 100)).Any(e => e.ReceiverAccountId == account));
     }
-    /// <summary>
-    /// A commit whose answer is lost after the database took it, or before it did, as the test says.
-    /// </summary>
-    private sealed class LostCommit(bool landed) : DbTransactionInterceptor
+
+    private static PostStore StoreWith(LostCommit lost)
     {
-        public int Left { get; set; } = 1;
-
-        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
-            InterceptionResult result, CancellationToken cancellationToken = default)
-        {
-            if (!landed && Left > 0)
-            {
-                Left--;
-
-                throw new TimeoutException("The commit did not reach the database.");
-            }
-
-            return ValueTask.FromResult(result);
-        }
-
-        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
-        {
-            if (landed && Left > 0)
-            {
-                Left--;
-
-                throw new TimeoutException("The answer of the commit was lost.");
-            }
-
-            return Task.CompletedTask;
-        }
-    }
-
-    private static PostStore StoreWith(IInterceptor interceptor)
-    {
-        var options = new DbContextOptionsBuilder<PersistenceContext>()
-            .UseNpgsql(Connection)
-            .UsePersistenceDefaults()
-            .AddInterceptors(interceptor);
-
-        return new PostStore(new PooledDbContextFactory<PersistenceContext>((DbContextOptions<PersistenceContext>)options.Options));
+        return new PostStore(lost.FactoryOver(Connection));
     }
 
     /// <summary>

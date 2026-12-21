@@ -42,6 +42,8 @@ public sealed class ExchangeTest
 
     private static IDbContextFactory<PersistenceContext> Factory { get; set; } = null!;
 
+    private static string Connection { get; set; } = null!;
+
     private static ServiceProvider? Services { get; set; }
 
     [ClassInitialize]
@@ -56,9 +58,11 @@ public sealed class ExchangeTest
 
         var database = "openworker_test_" + Guid.NewGuid().ToString("N");
 
+        Connection = connection + ";Database=" + database;
+
         Services = new ServiceCollection()
             .AddPooledDbContextFactory<PersistenceContext>(builder => builder
-                .UseNpgsql(connection + ";Database=" + database)
+                .UseNpgsql(Connection)
                 .UsePersistenceDefaults())
             .BuildServiceProvider();
 
@@ -116,9 +120,9 @@ public sealed class ExchangeTest
         return new ExchangeListingDraft(seller, "seller", 1, new PostItemPersistent { Item = Sword, Count = count, Upgrade = upgrade }, 11, 1, 0, 1, 3);
     }
 
-    private static (PostPersistent, PostPersistent) Letters(ExchangeListingPersistent listing, short count, int buyer)
+    private static (PostPersistent, PostPersistent) Letters(ExchangeListingPersistent listing, short count, long serial, int buyer)
     {
-        return ExchangeListings.SaleLetters(listing, count, buyer, "buyer", 1, DateTime.UtcNow);
+        return ExchangeListings.SaleLetters(listing, count, serial, buyer, "buyer", 1, DateTime.UtcNow);
     }
 
     #region Tables of the test
@@ -365,8 +369,8 @@ public sealed class ExchangeTest
         var listing = (await store.PutOnSaleAsync(waiting.Listing!.Serial, seller, 500, 9, DateTime.UtcNow.AddHours(1), 10)).Listing!;
 
         var buys = await Task.WhenAll(
-            Task.Run(() => store.BuyAsync(listing.Id, first, Sword, 1, 500, DateTime.UtcNow, (l, c) => Letters(l, c, first))),
-            Task.Run(() => store.BuyAsync(listing.Id, second, Sword, 1, 500, DateTime.UtcNow, (l, c) => Letters(l, c, second))));
+            Task.Run(() => store.BuyAsync(listing.Id, first, Sword, 1, 500, DateTime.UtcNow, (l, c, serial) => Letters(l, c, serial, first))),
+            Task.Run(() => store.BuyAsync(listing.Id, second, Sword, 1, 500, DateTime.UtcNow, (l, c, serial) => Letters(l, c, serial, second))));
 
         Assert.AreEqual(1, buys.Count(e => e.Outcome == ExchangeOutcome.Done));
         Assert.IsTrue(buys.Any(e => e.Outcome is ExchangeOutcome.Missing or ExchangeOutcome.NotEnough), "the second buyer is refused");
@@ -687,7 +691,7 @@ public sealed class ExchangeTest
 
         Assert.AreEqual(0, total);
 
-        var buy = await store.BuyAsync(listing.Id, buyer, Sword, 1, 700, DateTime.UtcNow, (l, c) => Letters(l, c, buyer));
+        var buy = await store.BuyAsync(listing.Id, buyer, Sword, 1, 700, DateTime.UtcNow, (l, c, serial) => Letters(l, c, serial, buyer));
 
         Assert.AreEqual(ExchangeOutcome.Expired, buy.Outcome);
 
@@ -696,5 +700,136 @@ public sealed class ExchangeTest
         Assert.AreEqual(ExchangeOutcome.Done, recall.Outcome);
         Assert.AreEqual(GameLetters.ExchangeEnded, recall.Letter!.SubType);
         Assert.AreEqual(1, recall.Letter.Items.Single().Count);
+    }
+
+    private static ExchangeStore StoreWith(LostCommit lost)
+    {
+        return new ExchangeStore(lost.FactoryOver(Connection));
+    }
+
+    /// <summary>
+    /// An item given to the exchange whose answer is lost after the database took it is listed and not given back; one the
+    /// database never took is given back, and no listing is left.
+    /// </summary>
+    [TestMethod]
+    public async Task AnItemGivenWhoseAnswerIsLostIsListedOrGivenBack()
+    {
+        var (account, person) = await CreatePersonAsync("lostgiver");
+
+        var catalog = Catalog();
+        var store = new ExchangeStore(Factory);
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "lostgiver");
+
+        Equip(server, player, account, catalog, 0);
+
+        var bag = server.World.Get<InventoryComponent>(player.Entity).Value!;
+        var give = new ExchangeWaitRegisterRequest { Item = Sword, Count = 1, Storage = (byte)StorageGroup.Common, Slot = 3 };
+
+        bag.Place(StorageGroup.Common, 3, new ItemInstance { Serial = 77, Item = Sword, Count = 1 });
+
+        var landed = Service(server, catalog, StoreWith(new LostCommit(landed: true)));
+
+        Handle(server, player, c => landed.OnHandleAsync(c, give));
+
+        Assert.AreEqual(0, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange && e.Command == (byte)ExchangeOpcode.WaitRegister)));
+        Assert.AreEqual(0, bag.Items.Count(e => e.Item == Sword), "the item stays given");
+        Assert.HasCount(1, await store.ListMineAsync(person));
+
+        bag.Place(StorageGroup.Common, 3, new ItemInstance { Serial = 78, Item = Sword, Count = 1 });
+
+        var lost = Service(server, catalog, StoreWith(new LostCommit(landed: false)));
+
+        Handle(server, player, c => lost.OnHandleAsync(c, give));
+
+        Assert.AreEqual(ExchangeCodes.ItemError, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange && e.Command == (byte)ExchangeOpcode.WaitRegister)));
+        Assert.AreEqual(1, bag.Items.Count(e => e.Item == Sword), "the item is given back");
+        Assert.HasCount(1, await store.ListMineAsync(person), "no second listing");
+
+        await store.RecallAsync((await store.ListMineAsync(person)).Single().Serial, person, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// A sale whose answer is lost after the database took it is on sale and its fee is not given back; one the database never
+    /// took is not on sale and its fee is given back.
+    /// </summary>
+    [TestMethod]
+    public async Task AFeeWhoseSaleIsLostIsKeptOrGivenBack()
+    {
+        var (account, person) = await CreatePersonAsync("lostlister");
+
+        var catalog = Catalog();
+        var store = new ExchangeStore(Factory);
+        var first = (await store.AddWaitingAsync(Draft(person), 10)).Listing!;
+        var second = (await store.AddWaitingAsync(Draft(person), 10)).Listing!;
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "lostlister");
+
+        Equip(server, player, account, catalog, 10_000);
+
+        var landed = Service(server, catalog, StoreWith(new LostCommit(landed: true)));
+
+        Handle(server, player, c => landed.OnHandleAsync(c, new ExchangeSellRegisterRequest { Serial = first.Serial, Price = 1_000 }));
+
+        Assert.AreEqual(0, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange && e.Command == (byte)ExchangeOpcode.SellRegister)));
+        Assert.AreEqual(10_000 - Fee, server.World.Get<CurrencyComponent>(player.Entity).Gold, "the fee stays paid");
+        Assert.AreEqual(ExchangeListingState.OnSale, (await store.FindAsync(first.Id))!.State);
+
+        var lost = Service(server, catalog, StoreWith(new LostCommit(landed: false)));
+
+        Handle(server, player, c => lost.OnHandleAsync(c, new ExchangeSellRegisterRequest { Serial = second.Serial, Price = 1_000 }));
+
+        Assert.AreEqual(ExchangeCodes.ItemError, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange && e.Command == (byte)ExchangeOpcode.SellRegister)));
+        Assert.AreEqual(10_000 - Fee, server.World.Get<CurrencyComponent>(player.Entity).Gold, "the fee is given back");
+        Assert.AreEqual(ExchangeListingState.Waiting, (await store.FindAsync(second.Id))!.State);
+
+        await store.RecallAsync(first.Serial, person, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
+        await store.RecallAsync(second.Serial, person, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// A purchase whose answer is lost after the database took it is made, once, and its price is not given back; one the
+    /// database never took is not made and its price is given back.
+    /// </summary>
+    [TestMethod]
+    public async Task APriceWhosePurchaseIsLostIsKeptOrGivenBack()
+    {
+        var (_, seller) = await CreatePersonAsync("lostvendor");
+        var (buyerAccount, buyer) = await CreatePersonAsync("lostpayer");
+
+        var catalog = Catalog();
+        var store = new ExchangeStore(Factory);
+        var posts = new PostStore(Factory);
+
+        var bought = (await store.PutOnSaleAsync((await store.AddWaitingAsync(Draft(seller), 10)).Listing!.Serial, seller, 2_000, 9, DateTime.UtcNow.AddHours(1), 10)).Listing!;
+        var missed = (await store.PutOnSaleAsync((await store.AddWaitingAsync(Draft(seller), 10)).Listing!.Serial, seller, 2_000, 9, DateTime.UtcNow.AddHours(1), 10)).Listing!;
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(buyer, "lostpayer");
+
+        Equip(server, player, buyerAccount, catalog, 5_000);
+
+        var landed = Service(server, catalog, StoreWith(new LostCommit(landed: true)));
+
+        Handle(server, player, c => landed.OnHandleAsync(c, new ExchangeItemBuyRequest { Exchange = bought.Id, Item = Sword, Count = 1 }));
+
+        Assert.AreEqual(0, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange)));
+        Assert.AreEqual(3_000, server.World.Get<CurrencyComponent>(player.Entity).Gold, "the price stays paid");
+        Assert.IsNull(await store.FindAsync(bought.Id), "the listing is sold out");
+        Assert.HasCount(1, await posts.ListReceivedAsync(buyer, saved: false), "one letter with the item");
+        Assert.AreEqual(1_820, (await posts.ListReceivedAsync(seller, saved: false)).Single().Money, "one letter with the gold");
+
+        var lost = Service(server, catalog, StoreWith(new LostCommit(landed: false)));
+
+        Handle(server, player, c => lost.OnHandleAsync(c, new ExchangeItemBuyRequest { Exchange = missed.Id, Item = Sword, Count = 1 }));
+
+        Assert.AreEqual(ExchangeCodes.Mismatch, Result(player.Read().Single(e => e.Group == (byte)GroupOpcode.Exchange)));
+        Assert.AreEqual(3_000, server.World.Get<CurrencyComponent>(player.Entity).Gold, "the price is given back");
+        Assert.AreEqual((short)1, (await store.FindAsync(missed.Id))!.Count, "the listing is whole");
+        Assert.HasCount(1, await posts.ListReceivedAsync(buyer, saved: false), "no second letter");
+
+        await store.RecallAsync(missed.Serial, seller, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
     }
 }
