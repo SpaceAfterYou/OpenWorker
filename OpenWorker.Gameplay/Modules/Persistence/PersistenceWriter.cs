@@ -18,8 +18,8 @@ namespace OpenWorker.Gameplay.Modules.Persistence;
 /// What a player who leaves the server changed, and the database does not take, is kept here and tried again after the
 /// player is gone (<see cref="LeaveAsync"/>), within <see cref="PersistenceOptions.KeepTimeout"/> and
 /// <see cref="PersistenceOptions.KeepLimit"/>; the session of the player stays held meanwhile.<br/>
-/// A person whose row is gone from the database can never be written: its writes are dropped, now and from then on, and
-/// nothing of it is kept.
+/// A person whose row is gone from the database can never be written: its writes are dropped, now and from then on, nothing
+/// of it is kept, and a player still playing it is disconnected.
 /// </summary>
 public sealed partial class PersistenceWriter(
     IPersonStore store,
@@ -289,7 +289,7 @@ public sealed partial class PersistenceWriter(
 
                 foreach (var person in writes.GroupBy(x => x.Write!.Changes.Person))
                 {
-                    await FailAsync(person.Key, [.. person], e, retry);
+                    await FailAsync(person.Key, [.. person], e, retry, true);
                 }
             }
 
@@ -336,20 +336,25 @@ public sealed partial class PersistenceWriter(
 
             catch (Exception e)
             {
-                await FailAsync(person.Key, mine, e, retry);
+                await FailAsync(person.Key, mine, e, retry, false);
             }
         }
     }
 
     /// <summary>
     /// The writes of one person failed: they are tried again, or after the last attempt given back to the player, or kept
-    /// when the player is leaving.
+    /// when the player is leaving. <paramref name="covered"/>: the failure is the one the whole batch was logged for (the
+    /// database did not answer), so a line for each person would only repeat it.
     /// </summary>
-    private async Task FailAsync(int person, List<Pending> mine, Exception failure, List<Pending> retry)
+    private async Task FailAsync(int person, List<Pending> mine, Exception failure, List<Pending> retry, bool covered)
     {
         if (IsPersonMissing(failure))
         {
             Drop(person, mine.Aggregate(PersonSections.None, (sections, e) => sections | e.Write!.Sections));
+
+            // Posted before the writes are settled: the loop runs it before what continues once they are, so a person who is
+            // leaving is still among the leaving when it runs.
+            Disconnect(person, mine);
 
             Complete(mine, false);
 
@@ -360,7 +365,10 @@ public sealed partial class PersistenceWriter(
 
         if (attempt < MaxAttempts)
         {
-            LogPersonFailed(logger, failure, person, attempt);
+            if (!covered)
+            {
+                LogPersonFailed(logger, failure, person, attempt);
+            }
 
             retry.AddRange(mine.Select(x => x with { Attempt = attempt }));
 
@@ -400,7 +408,8 @@ public sealed partial class PersistenceWriter(
 
     /// <summary>
     /// Whether the database refused a write of one person because a row refers to a person that is not there: the person
-    /// was deleted, and no retry can write it.
+    /// was deleted, and no retry can write it. A player of that person is disconnected, so a table the writer fills must
+    /// not refer to anything else: a refusal for another row would send an honest player away.
     /// </summary>
     private static bool IsPersonMissing(Exception failure)
     {
@@ -426,6 +435,30 @@ public sealed partial class PersistenceWriter(
         {
             LogPersonMissing(logger, person, sections);
         }
+    }
+
+    /// <summary>
+    /// A player whose row is gone cannot save anything any more: its connection is closed, on the loop, where the session
+    /// is. A person who is leaving is closing already, and is skipped: call this before the writes are settled, or the end of
+    /// <see cref="LeaveAsync"/> takes the person out of the leaving first. Never waits for the loop: when it is stopped,
+    /// nothing is left to close.
+    /// </summary>
+    private void Disconnect(int person, List<Pending> gone)
+    {
+        var writes = gone.Select(e => e.Write!).DistinctBy(e => e.Dirty).ToList();
+
+        loop.Post(_ =>
+        {
+            if (_leaving.Contains(person))
+            {
+                return;
+            }
+
+            foreach (var write in writes)
+            {
+                snapshots.Disconnect(write);
+            }
+        }, null);
     }
 
     /// <summary>
@@ -852,7 +885,7 @@ public sealed partial class PersistenceWriter(
     [LoggerMessage(Level = LogLevel.Error, Message = "Writing the changes of person {Person} failed {Attempt} times and is given up; what is still on the server is written by the next flush")]
     private static partial void LogPersonGivenUp(ILogger logger, Exception exception, int person, int attempt);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Person {Person} is no longer in the database; what it changed ({Sections}) and every later change of it are dropped, and its session is let go")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Person {Person} is no longer in the database; what it changed ({Sections}) and every later change of it are dropped, a player still playing it is disconnected, and a session held for it is let go")]
     private static partial void LogPersonMissing(ILogger logger, int person, PersonSections sections);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Person {Person} has left the server, and the changes that could not be written are lost")]
