@@ -4,8 +4,8 @@ using OpenWorker.UpdateContent.Res.Rows;
 namespace OpenWorker.Gameplay.Modules.Names;
 
 /// <summary>
-/// The words a character name may not hold, the rows of the name filter table: a word is found in any case and anywhere
-/// in the name.
+/// The words a name entered by a player (a character, a league, a league position) may not hold, the rows of the name
+/// filter table: a word is found in any case and anywhere in the name.
 /// </summary>
 public sealed class NameFilter(ReadOnlyCollection<NameFilterRow> rows)
 {
