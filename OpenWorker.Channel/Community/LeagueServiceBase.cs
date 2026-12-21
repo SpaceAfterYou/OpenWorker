@@ -5,6 +5,7 @@ using OpenWorker.Domain.Persistent;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
+using OpenWorker.Gameplay.Modules.Names;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Handler.Abstractions;
@@ -35,7 +36,8 @@ public abstract class LeagueServiceBase(
     LeagueNotifier notifier,
     LeagueSnapshots snapshots,
     IPersonRelations relations,
-    LeagueLevels levels
+    LeagueLevels levels,
+    NameFilter nameFilter
 ) :
     IHotspotHandler<LeagueCreateRequest>,
     IHotspotHandler<LeagueDeleteRequest>,
@@ -773,6 +775,20 @@ public abstract class LeagueServiceBase(
 
     public async ValueTask OnHandleAsync(ServiceHandleContext context, LeaguePositionNameChangeRequest request)
     {
+        var name = request.Name.Trim();
+
+        if (name.Length is 0 or > LeagueRules.MaxPositionNameLength)
+        {
+            Fail(context, LeagueOpcode.PositionNameChange, Text.BadPositionName);
+            return;
+        }
+
+        if (!nameFilter.IsUsable(name))
+        {
+            Fail(context, LeagueOpcode.PositionNameChange, Text.ForbiddenText);
+            return;
+        }
+
         var mine = await MineAsync(context, LeagueOpcode.PositionNameChange);
 
         if (mine is not var (member, league))
@@ -786,9 +802,7 @@ public abstract class LeagueServiceBase(
             return;
         }
 
-        var name = request.Name.Trim();
-
-        if (request.Position is < 1 or > LeaguePersistent.PositionNameCount || name.Length is 0 or > LeagueRules.MaxPositionNameLength)
+        if (request.Position is < 1 or > LeaguePersistent.PositionNameCount)
         {
             Fail(context, LeagueOpcode.PositionNameChange, Text.BadPositionName);
             return;
@@ -1002,14 +1016,14 @@ public abstract class LeagueServiceBase(
 
     private int MaxMembers(LeagueRecord league) => levels.MemberLimit(league.Rating);
 
-    private static int? CheckName(string name)
+    private int? CheckName(string name)
     {
         if (name.Length is < LeagueRules.MinNameLength or > LeagueRules.MaxNameLength)
         {
             return Text.BadName;
         }
 
-        return name.All(char.IsLetterOrDigit) ? null : Text.ForbiddenText;
+        return nameFilter.IsUsable(name) && name.All(char.IsLetterOrDigit) ? null : Text.ForbiddenText;
     }
 
     /// <summary>
