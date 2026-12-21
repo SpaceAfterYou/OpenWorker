@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using OpenWorker.UpdateContent.Res.Rows;
 
-namespace OpenWorker.GateServer.Gameplay;
+namespace OpenWorker.Gameplay.Modules.Names;
 
 /// <summary>
 /// The words a character name may not hold, the rows of the name filter table: a word is found in any case and anywhere
