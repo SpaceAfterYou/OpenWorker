@@ -1,0 +1,150 @@
+using System.Collections.ObjectModel;
+using Arch.Core;
+using OpenWorker.Res;
+using OpenWorker.UpdateContent.Res.Rows;
+
+namespace OpenWorker.Gameplay.Modules.Items;
+
+/// <summary>
+/// What became of a request to set the quick slots.
+/// </summary>
+public enum QuickSlotUpdate
+{
+    /// <summary>Every slot holds what the client asked for.</summary>
+    Stored,
+
+    /// <summary>A slot asked for something the person has not got: it is empty, and the other slots hold what was asked.</summary>
+    Emptied,
+
+    /// <summary>The request names something no client sends, or the same effect twice: nothing changed.</summary>
+    Refused
+}
+
+/// <summary>
+/// The quick slots of a person: five for the cards of its akashic record book and two for items of its bags. The client sends
+/// the whole set at every change. A card must be one the tables know, and no two of the cards may give the same effect; an
+/// item must be one the tables know. What the person has not got (a card out of the book, an item it has used up) is emptied,
+/// as the original does when it loads the slots, and the client is shown the slots as they are kept.
+/// </summary>
+public sealed class QuickSlots
+{
+    /// <summary>The client's own message for a quick slot change that did not go through as asked.</summary>
+    public const ushort UpdateFailed = 52109;
+
+    public const int CardSlots = 5;
+
+    public const int ItemSlots = 2;
+
+    private readonly InventoryService _inventory;
+    private readonly RowIndex<int, AkashicRecordsRow> _cards;
+    private readonly RowIndex<int, AkashicEffectRow> _effects;
+
+    public QuickSlots(InventoryService inventory, ReadOnlyCollection<AkashicRecordsRow> cards, ReadOnlyCollection<AkashicEffectRow> effects)
+    {
+        _inventory = inventory;
+        _cards = cards.IndexBy(e => e.Id);
+        _effects = effects.IndexBy(e => e.Id);
+    }
+
+    /// <summary>
+    /// Puts the cards the client asked for into the quick slots of the book. A card that is not in the book leaves its slot
+    /// empty; a card the tables do not know, or two cards of one effect, refuse the whole request.
+    /// </summary>
+    public QuickSlotUpdate SetCards(Entity player, ReadOnlySpan<int> asked)
+    {
+        if (_inventory.InventoryOf(player) is not { } bag)
+        {
+            return QuickSlotUpdate.Refused;
+        }
+
+        var kept = new int[CardSlots];
+        var effects = new HashSet<int>(CardSlots);
+        var emptied = false;
+
+        for (var slot = 0; slot < kept.Length && slot < asked.Length; slot++)
+        {
+            var card = asked[slot];
+
+            if (card == 0)
+            {
+                continue;
+            }
+
+            if (!_cards.TryGet(card, out var row))
+            {
+                return QuickSlotUpdate.Refused;
+            }
+
+            if (bag.AkashicRecords.At(row.Position)?.Card != card)
+            {
+                emptied = true;
+
+                continue;
+            }
+
+            if (!effects.Add(EffectOf(card)))
+            {
+                return QuickSlotUpdate.Refused;
+            }
+
+            kept[slot] = card;
+        }
+
+        bag.QuickSlotCards = kept;
+        bag.MarkChanged();
+
+        return emptied ? QuickSlotUpdate.Emptied : QuickSlotUpdate.Stored;
+    }
+
+    /// <summary>
+    /// Puts the items the client asked for into the two quick slots of the bags. An item the person has none of leaves its slot
+    /// empty; one the tables do not know refuses the whole request. The same item may be in both slots.
+    /// </summary>
+    public QuickSlotUpdate SetItems(Entity player, ReadOnlySpan<int> asked)
+    {
+        if (_inventory.InventoryOf(player) is not { } bag)
+        {
+            return QuickSlotUpdate.Refused;
+        }
+
+        var kept = new int[ItemSlots];
+        var emptied = false;
+
+        for (var slot = 0; slot < kept.Length && slot < asked.Length; slot++)
+        {
+            var item = asked[slot];
+
+            if (item == 0)
+            {
+                continue;
+            }
+
+            if (!_inventory.Catalog.Exists(item))
+            {
+                return QuickSlotUpdate.Refused;
+            }
+
+            if (_inventory.CountOf(player, item) < 1)
+            {
+                emptied = true;
+
+                continue;
+            }
+
+            kept[slot] = item;
+        }
+
+        bag.QuickSlotItems = kept;
+        bag.MarkChanged();
+
+        return emptied ? QuickSlotUpdate.Emptied : QuickSlotUpdate.Stored;
+    }
+
+    /// <summary>
+    /// The effect a card gives: its group, or the card itself when the server has no group for it.
+    /// </summary>
+    private int EffectOf(int card)
+    {
+        return _effects.TryGet(card, out var effect) && effect.EffectGroup != 0 ? effect.EffectGroup : card;
+    }
+}

@@ -4,6 +4,7 @@ using OpenWorker.Gameplay.Modules.HiddenEvents;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.SocialItems;
+using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Handler.Attributes;
 using OpenWorker.Hotspot.Modules.Items.Responses;
@@ -23,8 +24,10 @@ public sealed class ItemService(
     HiddenEventCounter? hiddenEvents = null,
     SocialItems? socialItems = null,
     OpenTitleManager? openTitles = null,
-    AppearanceManager? appearances = null)
-    : ItemServiceBase(world, inventory, use, appearances)
+    AppearanceManager? appearances = null,
+    QuickSlots? quickSlots = null,
+    HandlerExecutor? errors = null)
+    : ItemServiceBase(world, inventory, use, appearances, quickSlots, errors)
 {
     protected override ushort MoveHeldBack(Entity player, MoveItemValue src, MoveItemValue dest)
     {

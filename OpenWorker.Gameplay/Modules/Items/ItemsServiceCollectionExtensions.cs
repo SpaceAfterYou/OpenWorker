@@ -31,6 +31,7 @@ public static class ItemsServiceCollectionExtensions
         services.AddSingleton<PlayerStatsService>();
         services.AddSingleton<EnduranceWear>();
         services.AddSingleton<InventoryService>();
+        services.AddSingleton<QuickSlots>();
         services.AddSingleton<ItemUseLimits>();
         services.AddSingleton<IMiscTick>(provider => provider.GetRequiredService<ItemUseLimits>());
         services.AddSingleton(ItemUseDocument.Source);
