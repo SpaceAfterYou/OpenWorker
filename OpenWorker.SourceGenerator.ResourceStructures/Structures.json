@@ -2662,7 +2662,7 @@
     "Int16",
     "String",
     "String",
-    "Int32"
+    "Int32 Experience"
   ],
   "tb_item_model": [
     "Int32",

@@ -61,6 +61,11 @@ public static class ItemsServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IQuestItems, InventoryQuestItems>());
         services.AddSingleton<ExperienceService>();
 
+        // The echelon fills with the experience; its booster follows the rank of the account on the tick.
+        services.TryAddSingleton<IEchelonAudience, NoEchelonAudience>();
+        services.AddSingleton<EchelonService>();
+        services.AddSingleton<IMiscTick>(provider => provider.GetRequiredService<EchelonService>());
+
         // Items, the wallet and the rest of the person are written by the flush of the person.
         services.AddPersonPersistence();
         services.AddSingleton(AkashicRecordBook.Document);

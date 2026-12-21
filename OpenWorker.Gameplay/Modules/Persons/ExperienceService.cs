@@ -38,6 +38,7 @@ public sealed class ExperienceService
     private readonly HelperManager? _helpers;
     private readonly SkillLearning? _skills;
     private readonly BoosterManager? _boosters;
+    private readonly EchelonService? _echelon;
     private readonly Dictionary<int, int> _need;
     private readonly Dictionary<int, MonsterExpRow> _monsterExp;
     private readonly Dictionary<int, MonsterRow> _monsters;
@@ -60,9 +61,11 @@ public sealed class ExperienceService
         ReadOnlyCollection<PartyExpLevelRow>? levelGaps = null,
         HelperManager? helpers = null,
         SkillLearning? skills = null,
-        BoosterManager? boosters = null)
+        BoosterManager? boosters = null,
+        EchelonService? echelon = null)
     {
         _boosters = boosters;
+        _echelon = echelon;
         _rate = options?.Value.ExpRate ?? 1f;
         _world = world;
         _inventory = inventory;
@@ -221,6 +224,9 @@ public sealed class ExperienceService
             return;
         }
 
+        // What a character at the start of the echelon or above it gains fills the echelon too, also when it can rise no more.
+        _echelon?.Add(player, experience);
+
         var rank = _world.Get<LevelComponent>(player);
 
         if (rank.Level >= MaxLevel)
@@ -304,6 +310,9 @@ public sealed class ExperienceService
 
         // Every level passed gives its skill points.
         _skills?.OnLevelReached(player, from, level);
+
+        // The character that has come to the start of the echelon starts it for its account.
+        _echelon?.Begin(player);
 
         LevelReached?.Invoke(player);
     }

@@ -41,6 +41,7 @@ using OpenWorker.Hotspot.Modules.Skill.Types;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Gameplay.Modules.Attendance;
 using OpenWorker.Gameplay.Modules.Boosters;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.CashShop;
 using OpenWorker.Hotspot.Modules.Boosters.Enums;
 using OpenWorker.Gameplay.Modules.DailyMissions;
@@ -65,6 +66,7 @@ public sealed partial class PersonService(
     DailyMissionManager dailyMissions,
     AttendanceManager attendance,
     BoosterManager boosters,
+    EchelonService echelon,
     HelperManager helpers,
     IRedisCollection<SessionCache> sessions,
     IRedisCollection<DistrictReserveCache> districtReserves,
@@ -224,6 +226,9 @@ public sealed partial class PersonService(
         stats.SendAll(context.Player);
         await helpers.EnterAsync(context.Player, person.Id, context.CancellationToken);
         await boosters.EnterAsync(context.Player, person.Id, BoosterConsumeArea.District, context.CancellationToken);
+
+        // The echelon of the account starts with a character at its level, and a character below it gets the booster of the rank.
+        await echelon.EnterAsync(context.Player, context.CancellationToken);
 
         await soulMetry.EnterAsync(context.Player, person.Id, context.CancellationToken);
         await dailyMissions.EnterAsync(context.Player, person.Id, context.CancellationToken);
