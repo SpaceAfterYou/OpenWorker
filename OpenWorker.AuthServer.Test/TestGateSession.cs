@@ -526,6 +526,32 @@ public sealed class TestGateSession
         Assert.IsFalse(await database.Persons.AnyAsync(e => e.Id == active));
     }
 
+    /// <summary>
+    /// A player who leaves while a refused deletion waits for the database gets no refusal and costs the handler no
+    /// failure, and the character stays.
+    /// </summary>
+    [TestMethod]
+    public async Task RefusedDeleteEndsQuietlyWhenThePlayerLeavesMeanwhile()
+    {
+        await using var harness = new Harness();
+
+        var (active, _) = await harness.SeedAsync();
+        await ReserveSessionAsync(harness);
+
+        await harness.Login.TryJoinAsync(harness.Context, harness.CreateEnterRequest(harness.Account));
+
+        // The clock stays at the creation: the wait refuses the deletion.
+        harness.WhileAtDatabase = () => harness.World.Destroy(harness.Player);
+
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
+
+        harness.WhileAtDatabase = null;
+
+        await using var database = await harness.Factory.CreateDbContextAsync();
+
+        Assert.IsTrue(await database.Persons.AnyAsync(e => e.Id == active));
+    }
+
     [TestMethod]
     public async Task CharacterListShowsNoSoulVapor()
     {
