@@ -6,6 +6,7 @@ using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Batch;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
@@ -18,8 +19,10 @@ using OpenWorker.Gameplay.Ai;
 using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Maze;
+using OpenWorker.Gameplay.Modules.Maze.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Cache;
 using OpenWorker.Hotspot.Messages.Response.Person.Values;
@@ -299,6 +302,46 @@ public sealed class WorldMazeTest
             Assert.AreEqual(3, routed?.Channel, "the member goes where the other member plays");
 
             await directory.ReleaseAsync(gate, District6, 3, routed!.Value.Route.Instance);
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// What the others read as the channel of a player: in the open maze of the world the channel of its instance, whatever channels
+    /// the maze server holds (it has one, numbered 0, for every player); in a district the channel the player is on.
+    /// </summary>
+    [TestMethod]
+    public void ThePresenceOfAPlayerNamesTheChannelOfTheOpenMazeItPlays()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var batches = new BatchManager(new MazeResourceProvider(TestMazes.None<MazeInfoRow>()), new DistrictResourceProvider(TestMazes.None<DistrictRow>()));
+            var maze = new PersonPresenceSource(world, new ServiceChannels(Options.Create(new ChannelOptions { From = 0, To = 0 }), world), batches,
+                NullLogger<PersonPresenceSource>.Instance);
+            var district = new PersonPresenceSource(world, new ServiceChannels(Options.Create(new ChannelOptions { From = 1, To = 3 }), world), batches,
+                NullLogger<PersonPresenceSource>.Instance);
+
+            var player = world.Create(
+                new ActorComponent(1, ActorType.User),
+                new PersonInfoComponent { Name = "Haru", Hero = Hero.Haru },
+                new WorldComponent { Location = District6, Position = Vector3.Zero, Rotation = 0f, Jump = 0 },
+                new ChannelMemberComponent(0),
+                new WorldMazeChannelComponent(3));
+            var walker = world.Create(
+                new ActorComponent(2, ActorType.User),
+                new PersonInfoComponent { Name = "Lily", Hero = Hero.Lily },
+                new WorldComponent { Location = District6, Position = Vector3.Zero, Rotation = 0f, Jump = 0 },
+                new ChannelMemberComponent(1),
+                new WorldMazeChannelComponent(0));
+
+            Assert.AreEqual(3, maze.Describe(player, Guid.NewGuid()).Channel, "the player of the open maze is on the channel of its instance");
+            Assert.AreEqual(2, district.Describe(walker, Guid.NewGuid()).Channel, "a player of a district is on the channel it stands on");
         }
 
         finally
