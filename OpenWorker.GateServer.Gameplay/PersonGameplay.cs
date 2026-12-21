@@ -274,6 +274,12 @@ public sealed partial class PersonGameplay(
             return;
         }
 
+        // The player may have left while the character was deleted.
+        if (!world.IsAlive(context.Player))
+        {
+            return;
+        }
+
         registry.RemovePerson(context.Player, person);
 
         world.Get<ServerSessionComponent>(context.Player)
@@ -347,6 +353,12 @@ public sealed partial class PersonGameplay(
 
     private void SendListError(Entity player, PersonErrorCode code)
     {
+        // The player may have left while the request waited for the database.
+        if (!world.IsAlive(player))
+        {
+            return;
+        }
+
         world.Get<ServerSessionComponent>(player).Send(new ErrorMessageResponse(
             MessageOpcode.From(GroupOpcode.Character, CharacterOpcode.ListRes),
             code));

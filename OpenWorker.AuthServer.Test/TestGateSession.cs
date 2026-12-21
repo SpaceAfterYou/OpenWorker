@@ -98,6 +98,11 @@ public sealed class TestGateSession
 
         public FakeTimeProvider Time { get; } = new(new DateTimeOffset(Created));
 
+        /// <summary>
+        /// Runs each time a request asks the database for a connection: what happens to the player while a handler waits.
+        /// </summary>
+        public Action? WhileAtDatabase { get; set; }
+
         public Harness()
         {
             Session = new SessionValue(Account);
@@ -119,10 +124,12 @@ public sealed class TestGateSession
 
             var name = Guid.NewGuid().ToString();
 
-            Factory = new ServiceCollection()
-                .AddDbContextFactory<PersistenceContext>(o => o.UseInMemoryDatabase(name))
-                .BuildServiceProvider()
-                .GetRequiredService<IDbContextFactory<PersistenceContext>>();
+            Factory = new WatchedFactory(
+                new ServiceCollection()
+                    .AddDbContextFactory<PersistenceContext>(o => o.UseInMemoryDatabase(name))
+                    .BuildServiceProvider()
+                    .GetRequiredService<IDbContextFactory<PersistenceContext>>(),
+                this);
 
             var gate = Options.Create(new GateOptions { Id = GateId });
 
@@ -299,6 +306,21 @@ public sealed class TestGateSession
             World.Dispose();
 
             await ValueTask.CompletedTask;
+        }
+
+        private sealed class WatchedFactory(IDbContextFactory<PersistenceContext> inner, Harness harness) : IDbContextFactory<PersistenceContext>
+        {
+            public PersistenceContext CreateDbContext()
+            {
+                return inner.CreateDbContext();
+            }
+
+            public Task<PersistenceContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            {
+                harness.WhileAtDatabase?.Invoke();
+
+                return inner.CreateDbContextAsync(cancellationToken);
+            }
         }
     }
 
@@ -477,6 +499,31 @@ public sealed class TestGateSession
         await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
 
         Assert.IsEmpty(harness.VisiblePersons());
+    }
+
+    /// <summary>
+    /// A player who leaves while the character is deleted gets no answer and costs the handler no failure.
+    /// </summary>
+    [TestMethod]
+    public async Task DeleteEndsQuietlyWhenThePlayerLeavesMeanwhile()
+    {
+        await using var harness = new Harness();
+
+        var (active, _) = await harness.SeedAsync();
+        await ReserveSessionAsync(harness);
+
+        await harness.Login.TryJoinAsync(harness.Context, harness.CreateEnterRequest(harness.Account));
+
+        harness.Time.Advance(TimeSpan.FromDays(1));
+        harness.WhileAtDatabase = () => harness.World.Destroy(harness.Player);
+
+        await harness.Person.DeleteAsync(harness.Context, DeleteRequest(active));
+
+        harness.WhileAtDatabase = null;
+
+        await using var database = await harness.Factory.CreateDbContextAsync();
+
+        Assert.IsFalse(await database.Persons.AnyAsync(e => e.Id == active));
     }
 
     [TestMethod]
