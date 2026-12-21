@@ -67,7 +67,7 @@ public sealed class AppearanceManager(
     IAppearanceAudience audience) : IMiscTick
 {
     /// <summary>
-    /// The minutes in a unit of the period of an item.
+    /// The seconds in a unit of the period of an item.
     /// </summary>
     private const int SecondsPerPeriodUnit = 60;
 
@@ -84,7 +84,8 @@ public sealed class AppearanceManager(
         new PersonDocumentSource<OwnedAppearanceComponent>(PersonStateKind.Appearance, PersonSections.MiscState, e => e.Book);
 
     /// <summary>
-    /// Loads the appearances of the person, takes off the ones it no longer owns and tells the client what it owns.
+    /// Loads the appearances of the person, takes off the ones it no longer owns and tells the client what it owns, even
+    /// when that is nothing: the window of the client builds its list from that message.
     /// </summary>
     public async ValueTask EnterAsync(Entity player, int person, CancellationToken cancellationToken)
     {
@@ -113,7 +114,7 @@ public sealed class AppearanceManager(
             Tell(player, look);
         }
 
-        SendList(player, book, now, onlyWhenOwned: true);
+        SendList(player, book, now);
     }
 
     /// <summary>
@@ -144,7 +145,7 @@ public sealed class AppearanceManager(
         book.Owned.Add(new OwnedAppearance { Id = id, EndsAt = units > 0 ? now + (long)units * SecondsPerPeriodUnit : 0 });
 
         world.MarkDirty(player, PersonSections.MiscState);
-        SendList(player, book, now, onlyWhenOwned: false);
+        SendList(player, book, now);
 
         return AppearanceGrant.Granted;
     }
@@ -209,7 +210,7 @@ public sealed class AppearanceManager(
                 Tell(player, look);
             }
 
-            SendList(player, book, now, onlyWhenOwned: false);
+            SendList(player, book, now);
         }
 
         return ValueTask.CompletedTask;
@@ -280,12 +281,11 @@ public sealed class AppearanceManager(
         audience.ToOthers(player, in notice);
     }
 
-    private void SendList(Entity player, AppearanceBook book, long now, bool onlyWhenOwned)
+    private void SendList(Entity player, AppearanceBook book, long now)
     {
         var list = book.Owned.Where(e => !Ended(e, now)).Select(e => new CashAppearanceValue { Appearance = e.Id, EndsAt = e.EndsAt }).ToArray();
 
-        // A person who owns nothing is told nothing on entry: its client starts with an empty list.
-        if ((list.Length > 0 || !onlyWhenOwned) && world.TryGet<ServerSessionComponent>(player, out var session))
+        if (world.TryGet<ServerSessionComponent>(player, out var session))
         {
             session.Send(new ItemAppearanceLoadResponse { List = list.Length > byte.MaxValue ? list[..byte.MaxValue] : list });
         }

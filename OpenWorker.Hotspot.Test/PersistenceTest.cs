@@ -565,6 +565,43 @@ public sealed class PersistenceTest
     }
 
     [TestMethod]
+    public async Task ALookThePersonNoLongerOwnsIsTakenOffWhenItEntersAndTheFlushWritesIt()
+    {
+        var (account, person) = await CreatePersonAsync("undressed");
+
+        await using (var database = await Factory.CreateDbContextAsync())
+        {
+            await database.Persons
+                .Where(e => e.Id == person)
+                .ExecuteUpdateAsync(e => e.SetProperty(p => p.EquippedHairStyle, (short)1101).SetProperty(p => p.EquippedEyeColor, (short)2101));
+        }
+
+        await using var server = new Server();
+
+        await server.StartAsync();
+
+        var player = await server.EnterAsync(account, person);
+        var row = await RowAsync(person);
+
+        await server.Loop.InvokeAsync(async () =>
+        {
+            server.World.Add(player, row.ToAppearanceComponent(), new OwnedAppearanceComponent());
+
+            await server.Appearances.EnterAsync(player, person, CancellationToken.None);
+
+            var look = server.World.Get<AppearanceComponent>(player);
+
+            Assert.AreEqual(((short)0, (short)0), (look.HairStyle.Look, look.EyeColor.Look), "nothing is owned, so nothing is worn");
+        });
+
+        Assert.IsTrue(await server.Flush.FlushAsync());
+
+        var written = await RowAsync(person);
+
+        Assert.AreEqual(((short)0, (short)0), (written.EquippedHairStyle, written.EquippedEyeColor), "the row holds the look that was left");
+    }
+
+    [TestMethod]
     public async Task AnItemMovedToTheBankAndBackAndTheCreditWithNpcsSurviveAFlush()
     {
         var (account, person) = await CreatePersonAsync("banker");

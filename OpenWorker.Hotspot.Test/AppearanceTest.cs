@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Arch.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -9,6 +10,8 @@ using OpenWorker.Commands;
 using OpenWorker.Commands.Abstractions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
+using OpenWorker.Domain.Persistent;
+using OpenWorker.Domain.Stores;
 using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
@@ -65,6 +68,27 @@ public sealed class AppearanceTest
     }
 
     /// <summary>
+    /// A store that holds the book of owned appearances of the person, or none.
+    /// </summary>
+    private sealed class BookStore : IPersonStore
+    {
+        public AppearanceBook? Book { get; set; }
+
+        public Task<List<ItemPersistent>> LoadItemsAsync(int person, CancellationToken cancellationToken = default) => Task.FromResult(new List<ItemPersistent>());
+
+        public Task<long[]> ReserveSerialsAsync(int count, CancellationToken cancellationToken = default) => Task.FromResult(new long[count]);
+
+        public Task<string?> LoadDocumentAsync(int person, PersonStateKind kind, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(kind == PersonStateKind.Appearance && Book is not null ? JsonSerializer.Serialize(Book) : null);
+        }
+
+        public Task<Dictionary<PersonStateKind, string>> LoadDocumentsAsync(int person, CancellationToken cancellationToken = default) => Task.FromResult(new Dictionary<PersonStateKind, string>());
+
+        public Task SaveChangesAsync(IReadOnlyList<PersonChanges> batch, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    /// <summary>
     /// The request of the appearance window as a server answers it.
     /// </summary>
     private sealed class Items(World world, AppearanceManager? appearances) : ItemServiceBase(world, null!, null!, appearances)
@@ -84,6 +108,8 @@ public sealed class AppearanceTest
 
         public RecordingConnection Connection { get; } = new();
 
+        public BookStore Store { get; } = new();
+
         public PersonDirty Dirty { get; } = new(7);
 
         public AppearanceManager Appearances { get; }
@@ -94,7 +120,7 @@ public sealed class AppearanceTest
         {
             Appearances = new AppearanceManager(
                 World,
-                new PersonStateStore(null!),
+                new PersonStateStore(Store),
                 new ReadOnlyCollection<AppearanceRow>([.. (table ?? Table).Select(e => TestRows.Build<AppearanceRow>(("Id", e)))]),
                 Time,
                 new AppearanceAudience(Watchers));
@@ -239,6 +265,46 @@ public sealed class AppearanceTest
     }
 
     [TestMethod]
+    public async Task APlayerWhoOwnsNothingIsToldAnEmptyListWhenItEnters()
+    {
+        using var rig = new Rig();
+
+        await rig.Appearances.EnterAsync(rig.Player, 7, CancellationToken.None);
+
+        await MetricAssertions.UntilAsync(() => Told(rig.Connection).Length >= 1, "The player is told the list.");
+
+        var frame = Told(rig.Connection).Single();
+
+        Assert.IsTrue(frame.Is(GroupOpcode.Item, (byte)ItemOpcode.AppearanceLoad));
+        CollectionAssert.AreEqual(new byte[] { 0 }, frame.Body, "the window of the client builds its list from it");
+    }
+
+    [TestMethod]
+    public async Task ALookThePlayerNoLongerOwnsIsTakenOffWhenItEntersAndToldAndWritten()
+    {
+        using var rig = new Rig();
+
+        // The hair style has ended, the hair colour was never owned and the eyes are owned for good.
+        rig.Store.Book = new AppearanceBook { Owned = [new OwnedAppearance { Id = 1101, EndsAt = 1 }, new OwnedAppearance { Id = 3101 }] };
+        rig.Wear(1101, 2101, 3101, 0);
+
+        await rig.Appearances.EnterAsync(rig.Player, 7, CancellationToken.None);
+
+        Assert.AreEqual(((short)0, (short)0, (short)3101, (short)0), rig.Worn());
+        CollectionAssert.AreEqual(new ushort[] { 3101 }, Owned(rig.World, rig.Player, rig.Time).Select(e => e.Id).ToArray(), "what ended is dropped");
+        Assert.IsTrue(rig.Dirty.Sections.HasFlag(PersonSections.Look | PersonSections.MiscState), "the flush writes the look and the list");
+
+        await MetricAssertions.UntilAsync(() => Told(rig.Connection).Length >= 2, "The player is told the look and the list.");
+
+        var frames = Told(rig.Connection);
+
+        Assert.IsTrue(frames[0].Is(GroupOpcode.Item, (byte)ItemOpcode.AppearanceEquip));
+        CollectionAssert.AreEqual(new byte[] { 0xDE, 0xBC, 0x0A, 0, 0, 0, 0, 0, 0x1D, 0x0C, 0, 0 }, frames[0].Body);
+        Assert.IsTrue(frames[1].Is(GroupOpcode.Item, (byte)ItemOpcode.AppearanceLoad));
+        Assert.AreEqual(((ushort)0, (ushort)3101), (rig.Watchers.Looks.Single().HairStyle, rig.Watchers.Looks.Single().EyeColor), "those who see the player are told");
+    }
+
+    [TestMethod]
     public void AnAppearanceIsGivenForItsPeriodAndAnotherCopyOfOneThePlayerHasIsRefused()
     {
         using var rig = new Rig();
@@ -252,8 +318,7 @@ public sealed class AppearanceTest
 
         Assert.IsEmpty(Owned(rig.World, rig.Player, rig.Time));
         Assert.AreEqual(AppearanceGrant.Granted, rig.Appearances.Grant(rig.Player, 1101, 0), "one that ended is given again");
-        Assert.AreEqual(0, Owned(rig.World, rig.Player, rig.Time).Single().EndsAt, "no period is for good");
-    }
+        Assert.AreEqual(0, Owned(rig.World, rig.Player, rig.Time).Single().EndsAt, "no period is for good");    }
 
     [TestMethod]
     public async Task AnItemOfAnAppearanceGivesItOnceAndIsKeptWhenThePlayerOwnsItAlready()
@@ -288,8 +353,7 @@ public sealed class AppearanceTest
         result = await use.UseAsync(fixture.Player, copies[1].Storage, copies[1].Slot, copies[1].Serial, CancellationToken.None);
 
         Assert.AreEqual(ItemUseCodes.AppearanceOwned, result.Error, "the player owns it");
-        Assert.IsNotNull(fixture.Bag.At(copies[1].Storage, copies[1].Slot), "and keeps the copy");
-    }
+        Assert.IsNotNull(fixture.Bag.At(copies[1].Storage, copies[1].Slot), "and keeps the copy");    }
 
     [TestMethod]
     public async Task TheGameMasterGivesAnAppearanceByItsNumber()
