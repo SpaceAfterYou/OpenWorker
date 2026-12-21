@@ -47,7 +47,7 @@ public sealed class BuffTest
     private const ushort Rage = 910;
     private const ushort Fury = 911;
     private const ushort FreeSkills = 920;
-    private const ushort Haste = 921;
+    private const ushort NoCooldowns = 921;
     private const ushort Mend = 10000;
     private const ushort Once = 930;
     private const ushort Absent = 931;
@@ -71,9 +71,9 @@ public sealed class BuffTest
         Row(Burn, BuffKind.Debuff, BuffEffect.Burn, 3500, tick: 1000, stat: FlatHealth, value: 10),
         Row(Rage, BuffKind.Buff, BuffEffect.Stats, 5000, overlapType: 1, overlapCount: 3, grade: 2, change: Fury),
         Row(Fury, BuffKind.Buff, BuffEffect.Stats, 10000),
-        // Skills free of soul gauge and half as long to cool down; and a tenth off the cooldowns, in hundredths of a percent.
+        // Skills free of soul gauge and half as long to cool down; and skills that start no cooldown.
         Row(FreeSkills, BuffKind.Buff, BuffEffect.FreeSkills, 10000, stat: FreeSkillsStat, value: 50),
-        Row(Haste, BuffKind.Buff, BuffEffect.Cooldown, 10000, value: 1000),
+        Row(NoCooldowns, BuffKind.Buff, BuffEffect.Cooldown, 10000),
         // The tutorial's own: a share of the life back every half second, for as long as it is in the maze.
         Row(Mend, BuffKind.Buff, BuffEffect.Stats, 0, tick: 500, stat: HealthShare, value: 5),
         // One that cannot be given again while it holds.
@@ -279,26 +279,69 @@ public sealed class BuffTest
     }
 
     /// <summary>
-    /// The share of the cooldowns a buff of free skills takes off adds to what the other buffs take off, whichever came first.
+    /// A buff that lets skills start no cooldown takes no share off the cooldowns, whichever came before it, and tells that the
+    /// cooldowns running end; the flag goes with the buff.
     /// </summary>
     [TestMethod]
-    public void TheCooldownSharesOfTheBuffsAddUpInAnyOrder()
+    public void ABuffOfNoCooldownsFreesTheCarrierOfThemAndTakesNoShare()
     {
         var catalog = new BuffCatalog(Buffs);
         var carrier = new BuffCarrier(1, 100, 100, false);
         var random = new Random(1);
 
-        foreach (var order in new[] { new[] { FreeSkills, Haste }, [Haste, FreeSkills] })
+        foreach (var order in new[] { new[] { FreeSkills, NoCooldowns }, [NoCooldowns, FreeSkills] })
         {
             var book = new BuffBook();
+            var changes = new List<BuffChange>();
 
             foreach (var buff in order)
             {
-                Assert.IsTrue(BuffRules.Give(book, catalog, buff, 7, carrier, random, []));
+                Assert.IsTrue(BuffRules.Give(book, catalog, buff, 7, carrier, random, changes));
             }
 
-            Assert.AreEqual(60f, book.CooldownRate, 0.001f, "Half of it free, and a tenth more.");
+            Assert.AreEqual(50f, book.CooldownRate, 0.001f, "Only the free skills cut the cooldowns.");
+            Assert.IsTrue(book.IgnoresCooldown);
             Assert.IsTrue(book.FreeSoulGauge);
+            Assert.AreEqual(1, changes.Count(e => e.Kind == BuffChangeKind.CooldownsEnded && e.Buff == NoCooldowns));
+
+            BuffRules.Remove(book, catalog, book.IndexOf(NoCooldowns), false, carrier, changes);
+
+            Assert.IsFalse(book.IgnoresCooldown);
+        }
+    }
+
+    /// <summary>
+    /// A buff that lets a player's skills start no cooldown ends the cooldowns and the global cooldown the player has running when
+    /// it comes, as the client does on its own.
+    /// </summary>
+    [TestMethod]
+    public void ABuffOfNoCooldownsEndsTheCooldownsAPlayerHasRunning()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var player = Player(world, connection);
+
+            world.Add(player, new SkillCooldownComponent { Groups = new Dictionary<int, TimeSpan> { [1] = TimeSpan.FromSeconds(30) }, Global = TimeSpan.FromSeconds(5) });
+
+            var maze = Maze(world, player);
+
+            Assert.IsTrue(maze.Buffs.Give(player, Might, player));
+            Assert.HasCount(1, world.Get<SkillCooldownComponent>(player).Groups!, "Another buff leaves them.");
+
+            Assert.IsTrue(maze.Buffs.Give(player, NoCooldowns, player));
+
+            var left = world.Get<SkillCooldownComponent>(player);
+
+            Assert.IsTrue(left.Groups is null or { Count: 0 });
+            Assert.AreEqual(TimeSpan.Zero, left.Global);
+        }
+
+        finally
+        {
+            World.Destroy(world);
         }
     }
 

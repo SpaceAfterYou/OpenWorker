@@ -335,10 +335,11 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
 
     /// <summary>
     /// How long until the player may use the skill again: the cooldown of its group, or the global cooldown when the skill has one.
+    /// None while a buff lets its skills start no cooldown, whatever runs.
     /// </summary>
     public TimeSpan CooldownLeft(Entity player, in SkillRow row, TimeSpan now)
     {
-        if (!world.TryGet<SkillCooldownComponent>(player, out var cooldowns))
+        if (BuffBook.Of(world, player) is { IgnoresCooldown: true } || !world.TryGet<SkillCooldownComponent>(player, out var cooldowns))
         {
             return TimeSpan.Zero;
         }
@@ -351,10 +352,21 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
         return row.GlobalCooldown > 0 && cooldowns.Global > now ? cooldowns.Global - now : TimeSpan.Zero;
     }
 
+    /// <summary>
+    /// The cooldowns of the player end, the global one with them: a buff that lets its skills start none has begun.
+    /// </summary>
+    public static void EndCooldowns(World world, Entity player)
+    {
+        if (world.IsAlive(player) && world.Has<SkillCooldownComponent>(player))
+        {
+            world.Set(player, new SkillCooldownComponent());
+        }
+    }
+
     private void StartCooldown(Entity player, in SkillRow row, TimeSpan now)
     {
-        // A passive skill without a cooldown of its own starts none.
-        if ((row.Cooldown <= 0 && row.GlobalCooldown <= 0) || (row.SkillType == PassiveSkill && row.Cooldown <= 0))
+        // A passive skill without a cooldown of its own starts none, and neither does a player whose buff lets its skills start none.
+        if ((row.Cooldown <= 0 && row.GlobalCooldown <= 0) || (row.SkillType == PassiveSkill && row.Cooldown <= 0) || BuffBook.Of(world, player) is { IgnoresCooldown: true })
         {
             return;
         }

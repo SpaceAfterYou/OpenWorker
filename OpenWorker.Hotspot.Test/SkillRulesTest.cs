@@ -295,6 +295,46 @@ public sealed class SkillRulesTest
         }
     }
 
+    /// <summary>
+    /// While a buff lets a player's skills start no cooldown, a cooldown that runs counts for nothing and a skill used starts none;
+    /// when the buff is gone the skill used under it has left nothing behind.
+    /// </summary>
+    [TestMethod]
+    public void ASkillUsedUnderABuffOfNoCooldownsStartsNone()
+    {
+        var (world, player) = Create(soul: 200);
+
+        try
+        {
+            var use = new SkillUse(world, Skills, new PlayerGauges(world, EmptyTables()));
+            var book = new BuffBook();
+            var free = new BuffDefinition(1, 10, BuffKind.Buff, BuffEffect.Cooldown, 1, 10000, 1, 10f, 0f, 0f, 0, 1, 0, 0, 0, default, default, default);
+            var catalog = new BuffCatalog([free]);
+            var carrier = new BuffCarrier(1, 100, 100, false);
+            var soon = TimeSpan.FromMilliseconds(1);
+
+            use.Use(player, Strike, TimeSpan.Zero);
+            Assert.AreEqual(SkillRefusal.Cooldown, use.Check(player, Strike, soon));
+
+            Assert.IsTrue(BuffRules.Apply(book, catalog, free, 0, carrier, []));
+            world.Add(player, new BuffBookComponent { Book = book });
+
+            Assert.AreEqual(SkillRefusal.None, use.Check(player, Strike, soon), "the cooldown that runs counts for nothing");
+
+            // The cooldowns end when the buff comes; the skill used under the buff starts none.
+            SkillUse.EndCooldowns(world, player);
+            use.Use(player, Strike, soon);
+            BuffRules.Remove(book, catalog, 0, false, carrier, []);
+
+            Assert.AreEqual(SkillRefusal.None, use.Check(player, Strike, soon * 2), "none was started under the buff");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
     [TestMethod]
     public void ASkillWhoseCostCannotBePaidIsRefusedAndTakesNothing()
     {

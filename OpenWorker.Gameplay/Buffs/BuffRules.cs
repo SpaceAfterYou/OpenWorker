@@ -23,7 +23,10 @@ public enum BuffChangeKind : byte
     Restored,
 
     /// <summary>What the buffs add up to changed: stats, states, defense.</summary>
-    Recounted
+    Recounted,
+
+    /// <summary>A buff that lets the carrier use skills without cooldowns began: the cooldowns it has running end.</summary>
+    CooldownsEnded
 }
 
 /// <param name="Other">The new buff of a change.</param>
@@ -413,6 +416,10 @@ public static class BuffRules
                     changes.Add(new BuffChange(BuffChangeKind.Hurt, buff.Buff, Owner: buff.Owner, Amount: cut));
                 }
 
+                break;
+
+            case BuffEffect.Cooldown:
+                changes.Add(new BuffChange(BuffChangeKind.CooldownsEnded, buff.Buff));
                 break;
         }
 
