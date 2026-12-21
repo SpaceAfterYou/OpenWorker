@@ -95,7 +95,8 @@ public sealed class ServerTablesTest
             ("tb_CashBilling_Info", typeof(CashBillingRow)),
             ("tb_Gacha_Group", typeof(GachaGroupRow)),
             ("tb_Random_Get_Group", typeof(GachaRow)),
-            ("tb_Random_Get", typeof(GachaDrawRow))
+            ("tb_Random_Get", typeof(GachaDrawRow)),
+            ("tb_Gesture", typeof(GestureGainRow))
         ];
 
         foreach (var (table, row) in tables)

@@ -2040,7 +2040,7 @@
   ],
   "tb_Gesture": [
     "Int16",
-    "Byte",
+    "Byte Class",
     "Byte",
     "Byte",
     "Int32",
