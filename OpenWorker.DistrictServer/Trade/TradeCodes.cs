@@ -30,6 +30,9 @@ public static class TradeCodes
     /// <summary>The player is in a trade or runs a shop.</summary>
     public const ushort Busy = 52408;
 
+    /// <summary>The line of a change of world that failed, which a player in a trade is answered with.</summary>
+    public const ushort NoWorldChange = 55003;
+
     /// <summary>Nobody of that name is on this server.</summary>
     public const ushort NameUnknown = 52409;
 

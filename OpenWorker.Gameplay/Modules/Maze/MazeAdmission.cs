@@ -56,8 +56,8 @@ public readonly record struct PortalWay(JumpType Kind, short Location, int Start
 /// <item>Each member of a party (<see cref="CheckParty"/>), when the master takes the portal and before anybody is asked:
 /// the level, the weapon, the maze cleared before it, the portal in its map, the daily limit, the item and the fatigue.</item>
 /// </list>
-/// Not checked: the places the reference refuses to a player in a trade, in the matching or at a card game, a portal that asks
-/// for a quest of its own, the net cafe.
+/// Not checked: a player waiting in the matching or at a card game (no card game is placed here), a portal that asks for a
+/// quest of its own, the net cafe. A player in a trade or with a shop is refused before this is asked.
 /// </summary>
 public sealed class MazeAdmission(
     World world,

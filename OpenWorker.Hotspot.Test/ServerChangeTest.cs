@@ -29,13 +29,18 @@ public sealed class ServerChangeTest
 {
     private const short Other = 21311;
 
-    private static WorldEnterRequest Enter()
+    internal static WorldEnterRequest Enter()
     {
         var body = new byte[4 + 4 + 4 + 2 + 2 + 4 + 4 + 8 + 2 + 1];
 
         BinaryPrimitives.WriteInt16LittleEndian(body.AsSpan(12), Other);
 
         return MazeRequestGuardTest.Read(body, (ref PacketReader r) => WorldEnterRequest.Read(ref r));
+    }
+
+    internal static MazeCreateRequest Create()
+    {
+        return MazeRequestGuardTest.Read(new byte[4 + 4 + 4 + 2 + 2 + 4 + 4 + 2 + 8 + 1], (ref PacketReader r) => MazeCreateRequest.Read(ref r));
     }
 
     /// <summary>
@@ -94,7 +99,7 @@ public sealed class ServerChangeTest
         try
         {
             var changes = new ServerChanges(world, TimeProvider.System);
-            var service = new WorldService(world, null!, null!, null!, null!, null!, changes);
+            var service = new WorldService(world, null!, null!, null!, null!, null!, changes, null!);
             var connection = new RecordingConnection();
             var player = world.Create(new ServerSessionComponent(connection));
             var context = MazeRequestGuardTest.Context(player);
@@ -102,7 +107,7 @@ public sealed class ServerChangeTest
             changes.Begin(player);
 
             await service.OnHandleAsync(context, Enter());
-            await service.OnHandleAsync(context, MazeRequestGuardTest.Read(new byte[4 + 4 + 4 + 2 + 2 + 4 + 4 + 2 + 8 + 1], (ref PacketReader r) => MazeCreateRequest.Read(ref r)));
+            await service.OnHandleAsync(context, Create());
             await service.OnHandleAsync(context, MazeRequestGuardTest.Read(new byte[4 + 1], (ref PacketReader r) => MazeEnterPartyAnswerRequest.Read(ref r)));
 
             Assert.IsEmpty(connection.Frames);

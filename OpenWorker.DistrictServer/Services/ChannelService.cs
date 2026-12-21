@@ -33,17 +33,12 @@ public sealed class ChannelService(
     IHotspotHandler<ChannelInfoRequest>,
     IHotspotHandler<ChannelChangeRequest>
 {
-    /// <summary>
-    /// The client's line for a change of world that failed, which the original answers to a player in a trade.
-    /// </summary>
-    private const ushort TradingCode = 55003;
-
     public async ValueTask OnHandleAsync(ServiceHandleContext context, ChannelChangeRequest request)
     {
         // A trade runs between two players of one channel.
         if (trades.IsTrading(context.Player))
         {
-            serverChannels.Refuse(context.Player, TradingCode);
+            serverChannels.Refuse(context.Player, TradeCodes.NoWorldChange);
 
             return;
         }

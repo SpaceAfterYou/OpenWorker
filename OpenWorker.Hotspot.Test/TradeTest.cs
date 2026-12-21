@@ -3,6 +3,7 @@ using System.Numerics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using OpenWorker.DistrictServer.Server;
 using OpenWorker.DistrictServer.Services;
@@ -462,6 +463,48 @@ public sealed class TradeTest
         Assert.IsNull(market.Shops.ShopOf(locked.Entity));
         Assert.AreEqual((short)1, market.BagsOf(locked).At(StorageGroup.Common, permit.Slot)?.Count, "The permit is not used up.");
         Assert.AreEqual(PrivateShops.Closed, market.District.Ecs.Get<ShopPrivateComponent>(locked.Entity).Type);
+    }
+
+    /// <summary>
+    /// A player in a trade or with a shop open takes no portal and picks no maze: it is answered with the line of a change of
+    /// world that failed, before anything of the portal is looked at, and its trade and its shop stand.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerInATradeOrWithAShopIsNotSentThroughAPortal()
+    {
+        using var market = new Market();
+
+        // The service has nothing but the trades to ask: reaching anything else would throw.
+        var service = new WorldService(market.District.Ecs, null!, null!, null!, null!, null!, new ServerChanges(market.District.Ecs, TimeProvider.System), market.Trades);
+
+        var trader = market.Join(gold: 0);
+        var partner = market.Join(gold: 0);
+        var owner = market.Join(gold: 0);
+        var cloth = market.Put(owner, 5, Cloth, 3);
+        var permit = market.PutPermit(owner);
+
+        await market.Send(trader, Invite(partner));
+        await market.Send(owner, OpenShop(permit, cloth));
+        await WaitForAsync(partner, TradeOpcode.Request);
+
+        foreach (var player in new[] { trader, owner })
+        {
+            var context = new ServiceHandleContext(player.Entity, CancellationToken.None);
+
+            await service.OnHandleAsync(context, ServerChangeTest.Enter());
+            await service.OnHandleAsync(context, ServerChangeTest.Create());
+
+            await MetricAssertions.UntilAsync(() => player.Received().Count(e => e.Is(GroupOpcode.World, (byte)WorldOpcode.EnterReq | 0x80)) == 1 &&
+                                                    player.Received().Count(e => e.Is(GroupOpcode.World, (byte)WorldOpcode.MazeCreateReq | 0x80)) == 1,
+                "The player is refused at the portal and at the maze board, once each.");
+
+            Assert.IsTrue(player.Received().Where(e => e.Is(GroupOpcode.World, (byte)WorldOpcode.EnterReq | 0x80) || e.Is(GroupOpcode.World, (byte)WorldOpcode.MazeCreateReq | 0x80))
+                .All(e => BitConverter.ToUInt16(e.Body, 0) == TradeCodes.NoWorldChange));
+        }
+
+        Assert.IsTrue(market.Trades.IsTrading(trader.Entity) && market.Trades.IsTrading(partner.Entity), "The trade stands.");
+        Assert.IsNotNull(market.Shops.ShopOf(owner.Entity), "The shop stands.");
+        Assert.IsFalse(partner.Received().Any(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.Cancel)), "The partner is not told that the trader has gone.");
     }
 
     /// <summary>
