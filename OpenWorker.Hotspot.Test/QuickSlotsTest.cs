@@ -29,7 +29,7 @@ public sealed class QuickSlotsTest
     private const int Missing = 300000002;
 
     private sealed class Items(World world, InventoryService inventory, QuickSlots slots, HandlerExecutor errors)
-        : ItemServiceBase(world, inventory, null!, null, slots, errors)
+        : ItemServiceBase(world, inventory, null!, null!, slots, errors)
     {
         protected override void WornChanged(Entity player, ItemMoveBtResponse notice)
         {
