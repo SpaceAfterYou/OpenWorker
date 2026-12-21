@@ -161,6 +161,9 @@ internal static partial class LuaLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "Script applied the buff {Buff} to actor {Actor}, which the buff table does not have")]
     public static partial void UnknownBuff(this ILogger logger, int actor, int buff);
 
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Script buff {Buff} for actor {Actor} not given: the actor is not in the maze, is not up, or the buff was refused")]
+    public static partial void ScriptBuffNotGiven(this ILogger logger, int actor, int buff);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Script moves npc {Npc} to waypoint {Waypoint}, but the maze has no such creature")]
     public static partial void UnknownNpcToMove(this ILogger logger, int npc, int waypoint);
 
