@@ -374,10 +374,12 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// Tells a player who comes into a maze that runs what lives in it now: the monsters and the townsfolk the others see.
+    /// Tells a player who comes into a maze that runs what lives in it now: the monsters and the townsfolk the others see. The
+    /// walk of a monster on its way is told to everyone in the maze again, as the original does when a client comes in.
     /// </summary>
-    public void ShowAllTo(ServerSessionComponent session)
+    public void ShowAllTo(Entity player)
     {
+        var session = ecs.Get<ServerSessionComponent>(player);
         var seen = Creatures.Where(e => !Unseen.Contains(e) && ecs.IsAlive(e)).ToArray();
         var npcs = seen.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.Npc).ToArray();
         var monsters = seen.Except(npcs).ToArray();
@@ -401,7 +403,14 @@ public sealed partial class LuaCreatureManager
             {
                 if (Bodies.TryGetValue(monster, out var body) && body.CurrentWalk() is { } walk)
                 {
-                    session.Send(walk);
+                    using var frame = Frame.Encode(in walk);
+
+                    if (frame is not null)
+                    {
+                        session.Send(frame);
+                    }
+
+                    Broadcast(frame, player);
                 }
             }
         }
@@ -1835,6 +1844,7 @@ public sealed partial class LuaCreatureManager
     /// <summary>
     /// A monster has hit the players in the area of an attack: tells everyone how hard, and who has fallen.
     /// </summary>
+    /// <param name="from">Where the blow comes from when it is not the monster: the place its shot burst at.</param>
     /// <returns>The actor of the first player the clients are told was hit, zero when none was.</returns>
     internal int HitPlayers(MonsterBody attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims, Vector3? from = null)
     {
@@ -1844,7 +1854,6 @@ public sealed partial class LuaCreatureManager
             Buffs?.GiveFromAttack(attacker.Entity, trigger, victims);
 
             return 0;
-    /// <param name="from">Where the blow comes from when it is not the monster: the place its shot burst at.</param>
         }
 
         return HitPlayers(attacker.Entity, skillId, trigger, victims, from);

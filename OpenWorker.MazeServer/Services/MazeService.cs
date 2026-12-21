@@ -180,7 +180,7 @@ public sealed partial class MazeService(
 
         if (!first)
         {
-            maze.Creatures.ShowAllTo(ecs.Get<ServerSessionComponent>(context.Player));
+            maze.Creatures.ShowAllTo(context.Player);
             maze.Helpers.ShowTo(ecs.Get<ServerSessionComponent>(context.Player));
         }
 
