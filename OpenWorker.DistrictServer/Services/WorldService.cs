@@ -1,6 +1,7 @@
 using Arch.Core;
 using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
+using OpenWorker.DistrictServer.Trade;
 using OpenWorker.Domain.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
@@ -23,6 +24,7 @@ public sealed class WorldService(
     IPartyRoster roster,
     IPartyMazeRoutes routes,
     ServerChanges changes,
+    Trades trades,
     WorldMazes? worlds = null) :
     IHotspotHandler<MazeCreateRequest>,
     IHotspotHandler<WorldEnterRequest>,
@@ -30,7 +32,8 @@ public sealed class WorldService(
 {
     /// <summary>
     /// The player picks a maze on the board of the portal it stands at, or joins the maze its party plays (the client asks
-    /// from anywhere when a member has gone in). Any other maze is refused before the party is looked at.
+    /// from anywhere when a member has gone in). A player in a trade or with a shop is refused first; any other maze is
+    /// refused before the party is looked at.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, MazeCreateRequest request)
     {
@@ -38,6 +41,11 @@ public sealed class WorldService(
 
         // A player already told where to go is not sent anywhere again.
         if (changes.IsLeaving(context.Player))
+        {
+            return;
+        }
+
+        if (RefusedBusy(context.Player, opcode))
         {
             return;
         }
@@ -63,14 +71,20 @@ public sealed class WorldService(
     }
 
     /// <summary>
-    /// The player takes a portal of the district: it leads where the map says, from the start point the map says
-    /// (<see cref="MazeAdmission.CheckWay"/>), and then asks what the location asks.
+    /// The player takes a portal of the district: a player in a trade or with a shop stays where it is; the portal leads where
+    /// the map says, from the start point the map says (<see cref="MazeAdmission.CheckWay"/>), and then asks what the location
+    /// asks.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, WorldEnterRequest request)
     {
         var opcode = MessageOpcode.From(GroupOpcode.World, WorldOpcode.EnterReq);
 
         if (!world.IsAlive(context.Player) || changes.IsLeaving(context.Player))
+        {
+            return;
+        }
+
+        if (RefusedBusy(context.Player, opcode))
         {
             return;
         }
@@ -93,6 +107,23 @@ public sealed class WorldService(
 
         await manager
             .EnterAsync(context.Player, request.Location, start);
+    }
+
+    /// <summary>
+    /// A player in a trade or with a shop open stays where it is: its exchange or its shop would end with its connection, and
+    /// the other side would be told that the player had logged out. It is answered with the line of a change of world that
+    /// failed.
+    /// </summary>
+    private bool RefusedBusy(Entity player, MessageOpcode request)
+    {
+        if (!world.IsAlive(player) || !trades.IsBusy(player))
+        {
+            return false;
+        }
+
+        Refuse(player, request, TradeCodes.NoWorldChange, 0);
+
+        return true;
     }
 
     /// <summary>

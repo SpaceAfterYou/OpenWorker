@@ -506,7 +506,7 @@ public sealed partial class Trades(
     /// <summary>
     /// A player is busy when it trades or keeps a shop.
     /// </summary>
-    private bool IsBusy(Entity player)
+    public bool IsBusy(Entity player)
     {
         return IsTrading(player) || (world.TryGet<ShopPrivateComponent>(player, out var shop) && shop.Type != 0);
     }
