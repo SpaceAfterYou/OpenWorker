@@ -51,15 +51,45 @@ public sealed class MazeObjectRulesTest
     }
 
     /// <summary>
-    /// The last use of an object with a limited number of uses turns it off and takes it out of sight, unless the table
-    /// keeps it in sight; one without a limit stays as it is.
+    /// The last use of an object with a number of uses turns it off and takes it out of sight, unless the table keeps it in
+    /// sight.
     /// </summary>
     [TestMethod]
     public void TheLastUseTurnsAnObjectOffAndHidesItUnlessItStaysInSight()
     {
-        Assert.AreEqual(Ready with { CallCount = 0, Enable = false, Show = false }, MazeObjectRules.AfterUse(Ready, false));
-        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready, true), "kept in sight");
-        Assert.AreEqual(Ready with { CallCount = 1 }, MazeObjectRules.AfterUse(Ready with { CallCount = 2 }, false), "one more use left");
-        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.AfterUse(Ready with { CallCount = 0 }, false), "no limit, no change");
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false, Show = false }, MazeObjectRules.AfterUse(Ready, false, 1, false));
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready, true, 1, false), "kept in sight");
+        Assert.AreEqual(Ready with { CallCount = 1 }, MazeObjectRules.AfterUse(Ready with { CallCount = 2 }, false, 2, false), "one more use left");
+    }
+
+    /// <summary>
+    /// In a maze an object whose row gives no number of uses has a single use, and one whose row gives a negative number is
+    /// off after every use; in the open world the object can be used again.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectWithoutANumberOfUsesIsOffAfterTheUseInAMaze()
+    {
+        var single = Ready with { CallCount = 0 };
+        var unlimited = Ready with { CallCount = -1 };
+
+        Assert.AreEqual(single with { Enable = false }, MazeObjectRules.AfterUse(single, true, 0, false), "no number: one use");
+        Assert.AreEqual(unlimited with { Enable = false }, MazeObjectRules.AfterUse(unlimited, true, -1, false), "a negative number: off after each use");
+        Assert.AreEqual(single with { Enable = false, Show = false }, MazeObjectRules.AfterUse(single, false, 0, false), "and out of sight unless the table keeps it");
+
+        Assert.AreEqual(single, MazeObjectRules.AfterUse(single, false, 0, true), "no number, in the open world");
+        Assert.AreEqual(unlimited, MazeObjectRules.AfterUse(unlimited, false, -1, true), "a negative number, in the open world");
+    }
+
+    /// <summary>
+    /// An object whose row gives a number of uses cannot be used once they are spent, though a script turned it on again;
+    /// one whose row gives none has no use to count.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectWhoseUsesAreSpentHasNoUseLeft()
+    {
+        Assert.IsTrue(MazeObjectRules.HasUseLeft(Ready, 1));
+        Assert.IsFalse(MazeObjectRules.HasUseLeft(Ready with { CallCount = 0 }, 1), "spent");
+        Assert.IsTrue(MazeObjectRules.HasUseLeft(Ready with { CallCount = 0 }, 0), "no number of uses");
+        Assert.IsTrue(MazeObjectRules.HasUseLeft(Ready with { CallCount = -1 }, -1), "a negative number");
     }
 }

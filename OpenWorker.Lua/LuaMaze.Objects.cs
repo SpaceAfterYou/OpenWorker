@@ -179,12 +179,22 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// Whether the object has a use left: one with a number of uses in its row is refused when they are spent.
+    /// </summary>
+    public bool HasUseLeft(MazeInteractionValue value)
+    {
+        return MazeObjectRules.HasUseLeft(value, RowOf(value.Box)?.CountMax ?? 0);
+    }
+
+    /// <summary>
     /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
     /// sight unless its row keeps it there.
     /// </summary>
     public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
     {
-        return Put(Find(player), MazeObjectRules.AfterUse(value, RowOf(value.Box) is { ChangeShowSights: 1 }));
+        var row = RowOf(value.Box);
+
+        return Put(Find(player), MazeObjectRules.AfterUse(value, row is { ChangeShowSights: 1 }, row?.CountMax ?? 0, IsWorld));
     }
 
     /// <summary>
