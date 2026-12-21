@@ -1,18 +1,30 @@
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
+using System.Numerics;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using OpenWorker.Commands;
 using OpenWorker.Commands.Abstractions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
+using OpenWorker.DistrictServer.Server;
+using OpenWorker.Gameplay.Messages.Response.Person;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Hotspot.Handler.DataTypes;
+using OpenWorker.Hotspot.Modules.Persons.Enums;
+using OpenWorker.Hotspot.Modules.Persons.Requests;
+using OpenWorker.Lua;
+using OpenWorker.MazeServer.Services;
 using OpenWorker.Persistence;
+using OpenWorker.Server.Common;
+using OpenWorker.Server.Common.Services;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Hotspot.Test;
@@ -116,11 +128,46 @@ public sealed class TitleRemovalTest
         return await database.Persons.AsNoTracking().SingleAsync(e => e.Id == person);
     }
 
+    private static TitleBook Book(World ecs, ISightAudience sight, params TitleInfoRow[] rows)
+    {
+        return new TitleBook(ecs, new TitleCatalog(new ReadOnlyCollection<TitleInfoRow>(rows)), Factory, sight: sight);
+    }
+
     private static TitleBook Book(DistrictHarness district)
     {
-        var catalog = new TitleCatalog(new ReadOnlyCollection<TitleInfoRow>([]));
+        return Book(district.Ecs, new PlayerSight(new ChannelAudience(district.Ecs, district.Channels)));
+    }
 
-        return new TitleBook(district.Ecs, catalog, Factory, channels: district.Channels);
+    /// <summary>
+    /// A player of a maze with the titles, and a second one in the same maze; the connections are theirs.
+    /// </summary>
+    private static (LuaMaze Maze, Entity Player) MazeOfTwo(World world, int person, TitleComponent titles, RecordingConnection own, RecordingConnection viewer)
+    {
+        Entity Create(int actor, RecordingConnection connection, TitleComponent worn)
+        {
+            return world.Create(
+                new ActorComponent(actor, ActorType.User),
+                new ServerSessionComponent(connection),
+                new WorldComponent { Location = 0, Position = new Vector3(100f, 100f, 0f), Rotation = 0f, Jump = 0 },
+                new PersonInfoComponent { Name = "Titler" + actor, Hero = Hero.Haru },
+                worn);
+        }
+
+        var player = Create(person, own, titles);
+        var other = Create(person + 1, viewer, new TitleComponent { Primary = 0, Secondary = 0 });
+        var maze = TestMazes.Create(world, player);
+
+        Assert.IsTrue(maze.Join(other));
+
+        world.Add(player, maze);
+        world.Add(other, maze);
+
+        return (maze, player);
+    }
+
+    private static PlayerFrame[] Seen(RecordingConnection connection)
+    {
+        return connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Character, (byte)CharacterOpcode.UpdateTitleBt)).ToArray();
     }
 
     private static PlayerFrame[] Titles(Player player)
@@ -214,6 +261,92 @@ public sealed class TitleRemovalTest
 
         Assert.IsEmpty(stored.TitleList);
         Assert.AreEqual(0, stored.TitlePrimary + stored.TitleSecondary + stored.TitleAbilityPrimary + stored.TitleAbilitySecondary);
+    }
+
+    /// <summary>
+    /// A maze tells the other players of the instance, as a channel does, that the title over the head of a player is gone;
+    /// the player is not told it twice.
+    /// </summary>
+    [TestMethod]
+    public async Task ClearingInAMazeTellsTheOtherPlayersOfTheMaze()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var titles = new TitleComponent { Primary = 10, Secondary = 0, Owned = [10] };
+            var person = await PersonAsync(titles);
+            var own = new RecordingConnection();
+            var viewer = new RecordingConnection();
+            var (maze, player) = MazeOfTwo(world, person, titles, own, viewer);
+
+            Assert.IsTrue(await Book(world, new PlayerSight(new MazeAudience(world))).ClearAsync(player));
+
+            await MetricAssertions.UntilAsync(() => Seen(viewer).Length == 1, "The other player of the maze is told.");
+
+            var seen = Seen(viewer).Single();
+
+            CollectionAssert.AreEqual(new byte[8], seen.Body[..8]);
+            Assert.AreEqual(person, new ActorComponent(BinaryPrimitives.ReadInt32LittleEndian(seen.Body.AsSpan(8))).Identifier);
+            Assert.IsEmpty(Seen(own), "The player is not told what it did.");
+
+            maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// A title the player puts on in a maze is told to the other players of the instance with the pair that is worn now.
+    /// </summary>
+    [TestMethod]
+    public async Task APutOnTitleInAMazeIsToldToTheOtherPlayersOfTheMaze()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var titles = new TitleComponent { Primary = 0, Secondary = 0, Owned = [10, 20] };
+            var person = await PersonAsync(titles);
+            var own = new RecordingConnection();
+            var viewer = new RecordingConnection();
+            var (maze, player) = MazeOfTwo(world, person, titles, own, viewer);
+            var audience = new MazeAudience(world);
+            var book = Book(
+                world,
+                new PlayerSight(audience),
+                TestRows.Build<TitleInfoRow>(("Id", 10), ("Type", (byte)TitleKind.Prefix)),
+                TestRows.Build<TitleInfoRow>(("Id", 20), ("Type", (byte)TitleKind.Suffix)));
+            var service = new PersonProfileService(world, book, Factory, null!, null!, audience);
+
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+
+            writer.Write(new int[] { 0, 0, 10, 20 }.SelectMany(BitConverter.GetBytes).ToArray());
+            writer.Flush();
+            stream.Position = 0;
+
+            await service.OnHandleAsync(new ServiceHandleContext(player, CancellationToken.None), new PersonUpdateTitleRequest(new BinaryReader(stream)));
+
+            await MetricAssertions.UntilAsync(() => Seen(viewer).Length == 1, "The other player of the maze is told.");
+
+            var seen = Seen(viewer).Single();
+
+            Assert.AreEqual(10, BinaryPrimitives.ReadInt32LittleEndian(seen.Body.AsSpan(0)));
+            Assert.AreEqual(20, BinaryPrimitives.ReadInt32LittleEndian(seen.Body.AsSpan(4)));
+            Assert.AreEqual(person, new ActorComponent(BinaryPrimitives.ReadInt32LittleEndian(seen.Body.AsSpan(8))).Identifier);
+            Assert.AreEqual(10, world.Get<TitleComponent>(player).Primary);
+
+            maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
     }
 
     /// <summary>

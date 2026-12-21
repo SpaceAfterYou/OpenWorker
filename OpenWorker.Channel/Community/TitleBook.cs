@@ -3,7 +3,6 @@ using OpenWorker.Gameplay.Combat;
 using Microsoft.EntityFrameworkCore;
 using OpenWorker.Domain.Components;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
-using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Hotspot;
@@ -33,7 +32,7 @@ public sealed class TitleBook(
     IDbContextFactory<PersistenceContext> factory,
     PlayerStatsService? stats = null,
     OpenTitleManager? openTitles = null,
-    ServiceChannels? channels = null)
+    ISightAudience? sight = null)
 {
     public TitleCatalog Catalog => catalog;
 
@@ -145,8 +144,8 @@ public sealed class TitleBook(
 
     /// <summary>
     /// Takes every title the person has away, the ones they wear too. The client forgets its list, gets the open titles
-    /// again and is told that none is chosen; those who see the person in the channel are told the title over its head is
-    /// gone. Returns whether the person had anything to lose.
+    /// again and is told that none is chosen; those who see the person, in a channel or a maze, are told the title over its
+    /// head is gone. Returns whether the person had anything to lose.
     /// </summary>
     public async ValueTask<bool> ClearAsync(Entity player)
     {
@@ -174,10 +173,9 @@ public sealed class TitleBook(
             AbilitiesChanged(player);
         }
 
-        // A maze has no channels, and there those who see the person are not told.
-        if (represented && channels is { Count: > 0 } && world.Has<ChannelMemberComponent>(player))
+        if (represented)
         {
-            channels.Get(player).BroadcastNearbyToOthers(player, new PersonUpdateTitleBroadcastResponse { Title = default, Actor = actor });
+            sight?.ToOthers(player, new PersonUpdateTitleBroadcastResponse { Title = default, Actor = actor });
         }
 
         await factory.ClearTitlesAsync(actor.Identifier);
