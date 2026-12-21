@@ -215,23 +215,61 @@ public sealed partial class AiMachine
     }
 
     /// <summary>
-    /// The monster takes a place before its target, within the angles from where the target looks, and walks one leg round the
-    /// target toward it. When no way is found there it tries the other angles round the target, a twelfth of a turn at a time.
+    /// The monster takes a place before its target and walks one leg round the target toward it. When no way is found it gives
+    /// the place it tried back and keeps the one it held before.
     /// </summary>
     private void GoRoundTarget(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
     {
+        var heldPlace = _place;
+        var heldTarget = _placeTarget;
+        var heldOffset = _placeOffset;
+
         LeavePlace();
 
-        if (TryGoRound(target, distanceMin, distanceMax, angleMin, angleMax))
+        if (FindWayRound(target, distanceMin, distanceMax, angleMin, angleMax))
         {
             return;
+        }
+
+        LeavePlace();
+
+        if (heldPlace != TargetPlaces.None)
+        {
+            Places.Take(heldTarget, heldPlace);
+
+            _place = heldPlace;
+            _placeTarget = heldTarget;
+            _placeOffset = heldOffset;
+        }
+
+        // A monster that cannot move has not failed to find a way.
+        if (_host.CanMove)
+        {
+            CountFailedWay();
+        }
+    }
+
+    /// <summary>
+    /// Takes a place before the target, within the angles from where the target looks, and walks one leg round the target
+    /// toward it. When no way is found there it tries the other angles round the target, a twelfth of a turn at a time.
+    /// </summary>
+    private bool FindWayRound(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
+    {
+        if (TryGoRound(target, distanceMin, distanceMax, angleMin, angleMax))
+        {
+            return true;
+        }
+
+        if (!_host.CanMove)
+        {
+            return false;
         }
 
         for (var from = angleMax; from < HalfTurn; from += PlaceWidth)
         {
             if (TryGoRound(target, distanceMin, distanceMax, from, Math.Min(from + PlaceWidth, HalfTurn)))
             {
-                return;
+                return true;
             }
         }
 
@@ -239,11 +277,11 @@ public sealed partial class AiMachine
         {
             if (TryGoRound(target, distanceMin, distanceMax, from, Math.Min(from + PlaceWidth, angleMin)))
             {
-                return;
+                return true;
             }
         }
 
-        CountFailedWay();
+        return false;
     }
 
     private bool TryGoRound(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)

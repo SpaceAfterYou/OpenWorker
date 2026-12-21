@@ -55,4 +55,69 @@ public sealed partial class AiMachineTest
         Assert.IsLessThan(0.8f, blocked);
         Assert.IsGreaterThan(2.5f, FirstBattleMoveLasted(speed: 100f, seconds: 3f));
     }
+
+    /// <summary>
+    /// A battle move that finds no way leaves the monster in the place it held round its target, and no other place held.
+    /// </summary>
+    [TestMethod]
+    public void BattleMoveThatFindsNoWayKeepsTheOldPlace()
+    {
+        var places = new TargetPlaces();
+        var host = new Host { Player = Player(new Vector3(1000, 0, 0)), Places = places };
+        var machine = Create(BattleMover(), host);
+        var target = host.Player!.Value.Id;
+
+        machine.Start();
+
+        for (var elapsed = 0f; elapsed < 2f && host.Destination is null; elapsed += Step)
+        {
+            Run(machine, host, Step);
+        }
+
+        var held = machine.Place;
+
+        Assert.AreNotEqual(TargetPlaces.None, held);
+
+        host.NoWay = true;
+        machine.Force(AiState.BattleMove);
+
+        Assert.AreEqual(held, machine.Place);
+        Assert.AreEqual(1, places.Holders(target, held));
+        Assert.AreEqual(1, Enumerable.Range(0, TargetPlaces.Count).Sum(place => places.Holders(target, place)));
+    }
+
+    /// <summary>
+    /// A monster that cannot move has found no way to nowhere: the battle moves it was told to make do not put it where its
+    /// target could go.
+    /// </summary>
+    [TestMethod]
+    public void BattleMovesOfAMonsterThatCannotMoveAreNotCountedAsWaysNotFound()
+    {
+        var host = new Host { Player = Player(Vector3.Zero), Position = new Vector3(900, 0, 0), Navigation = new HalfwayWall(true) };
+        var machine = Create(BattleMover(), host);
+
+        machine.Start();
+        Run(machine, host, 0.5f);
+
+        Assert.AreNotEqual(AiMachine.NoTarget, machine.TargetId);
+
+        host.NoWay = true;
+        host.IsAttacking = true;
+
+        for (var count = 0; count < 3; count++)
+        {
+            machine.Force(AiState.BattleMove);
+        }
+
+        Assert.DoesNotContain("teleport", host.Log);
+
+        host.IsAttacking = false;
+
+        for (var count = 0; count < 3; count++)
+        {
+            machine.Force(AiState.BattleMove);
+        }
+
+        Assert.Contains("teleport", host.Log);
+    }
 }
