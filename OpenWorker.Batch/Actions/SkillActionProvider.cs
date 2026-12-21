@@ -508,6 +508,15 @@ public sealed partial class SkillActionProvider(ReadOnlyCollection<SkillRow> ski
     }
 
     /// <summary>
+    /// The number a message that names an animation by number carries for an animation of a file (<see cref="AnimationNumbers"/>),
+    /// or null when the file does not have the animation or the clients number it by name.
+    /// </summary>
+    public int? GetAnimationNumber(string actionFile, string animation)
+    {
+        return GetFile(actionFile) is { } file ? AnimationNumbers.NumberOf(file, animation) : null;
+    }
+
+    /// <summary>
     /// How long an animation lasts, in seconds. Zero when the file does not have it.
     /// </summary>
     public float GetAnimationLength(string actionFile, string animation)

@@ -1013,6 +1013,39 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// A townsman plays an animation of its action file where it stands, and the clients see it. Nothing plays, and false comes
+    /// back, when the maze knows no action file of the townsman or the file has no such animation.
+    /// </summary>
+    public bool PlayAnimation(Entity npc, string animation)
+    {
+        if (Services is not { Npcs: { } npcs } services)
+        {
+            return false;
+        }
+
+        var file = npcs.ActionFileOf(ecs.Get<CreatureComponent>(npc).Identifier);
+
+        if (file.Length == 0 || services.Actions.GetAnimationNumber(file, animation) is not { } number)
+        {
+            return false;
+        }
+
+        var place = ecs.Get<WorldComponent>(npc);
+
+        Broadcast(new MovementIdleBtResponse
+        {
+            Actor = ecs.Get<ActorComponent>(npc),
+            Position = place.Position,
+            Yaw = place.Rotation,
+            Animation = number,
+            DefaultStep = 0,
+            Delay = 0f
+        });
+
+        return true;
+    }
+
+    /// <summary>
     /// A townsman has arrived: it stands at the place, and the client sees it stop there.
     /// </summary>
     public void Arrive(Entity npc, Vector3 target)

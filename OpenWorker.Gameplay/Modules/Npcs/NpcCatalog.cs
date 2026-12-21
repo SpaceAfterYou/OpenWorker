@@ -14,6 +14,11 @@ public sealed class NpcCatalog(ReadOnlyCollection<NPCRow> rows)
     public bool Exists(int npc) => _rows.TryGet(npc, out _);
 
     /// <summary>
+    /// The name of the action file of the NPC, without its extension; empty for an NPC the table does not have.
+    /// </summary>
+    public string ActionFileOf(int npc) => _rows.TryGet(npc, out var row) ? row.CodeName : string.Empty;
+
+    /// <summary>
     /// The group of NPCs the credit of this one belongs to, 0 for an NPC that keeps no credit.
     /// </summary>
     public int GroupOf(int npc) => _rows.TryGet(npc, out var row) ? row.Group : 0;

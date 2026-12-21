@@ -1325,7 +1325,7 @@
     "Int32",
     "Int16 Group",
     "Byte",
-    "String",
+    "String CodeName // The name of the action file of the NPC, without its extension.",
     "Int32",
     "Int32",
     "Int32",

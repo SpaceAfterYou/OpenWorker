@@ -12,7 +12,10 @@ public readonly partial struct NPCRow(BinaryReader reader)
     public int Id { get; } = reader.ReadInt32();
     public short Group { get; } = reader.ReadInt16();
     public byte Field2 { get; } = reader.ReadByte();
-    public string Field3 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
+    /// <summary>
+    /// The name of the action file of the NPC, without its extension.
+    /// </summary>
+    public string CodeName { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public int Field4 { get; } = reader.ReadInt32();
     public int Field5 { get; } = reader.ReadInt32();
     public int Field6 { get; } = reader.ReadInt32();

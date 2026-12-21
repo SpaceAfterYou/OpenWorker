@@ -3,6 +3,7 @@ using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Ai;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Maze;
+using OpenWorker.Gameplay.Modules.Npcs;
 using OpenWorker.Hotspot;
 using OpenWorker.Navigation;
 
@@ -13,7 +14,7 @@ namespace OpenWorker.Lua.Ai;
 /// </summary>
 public sealed class CreatureServices(AiScriptLoader scripts, MonsterBehaviorTables behaviors, SkillActionProvider actions, SimulationClock clock, NavMeshProvider meshes,
     PlayerGauges? gauges = null, PlayerStatsService? stats = null, EnduranceWear? wear = null, PartyRevision? revision = null, SkillAggro? aggro = null, GameModes? modes = null,
-    AkashicCalls? akashic = null, SkillChains? chains = null, MonsterPartRules? parts = null)
+    AkashicCalls? akashic = null, SkillChains? chains = null, MonsterPartRules? parts = null, NpcCatalog? npcs = null)
 {
     /// <summary>
     /// The cards the players have called from their akashic records, which their akashic skill brings into the fight. A maze
@@ -72,4 +73,9 @@ public sealed class CreatureServices(AiScriptLoader scripts, MonsterBehaviorTabl
     /// The parts of the monsters that blows break off. A maze without it gives no monster a part.
     /// </summary>
     public MonsterPartRules? Parts { get; } = parts;
+
+    /// <summary>
+    /// The rows of the townsfolk, which name the action file each plays its animations from. A maze without it plays none.
+    /// </summary>
+    public NpcCatalog? Npcs { get; } = npcs;
 }

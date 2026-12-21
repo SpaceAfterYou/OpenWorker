@@ -23,11 +23,24 @@ public partial class LuaMaze
     /// </summary>
     private Dictionary<int, int> NpcWalks { get; } = [];
 
+    /// <summary>
+    /// A townsman plays an animation of its action file where it stands.
+    /// </summary>
     [LuaMember]
     public void ChangeNpcAnimation(int npc, string animation)
     {
-        NotDone("ChangeNpcAnimation");
-        Logger.IgnoredChangeNpcAnimation(npc, animation);
+        Logger.CallChangeNpcAnimation(npc, animation);
+
+        if (!creatureManager.TryFindCreature(npc, out var creature))
+        {
+            Logger.UnknownNpcToAnimate(npc, animation);
+            return;
+        }
+
+        if (!creatureManager.PlayAnimation(creature, animation))
+        {
+            Logger.UnknownNpcAnimation(npc, animation);
+        }
     }
 
     /// <summary>
