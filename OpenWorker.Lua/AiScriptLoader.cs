@@ -376,11 +376,21 @@ public sealed class AiScriptLoader
             }
         });
 
-        // A call to a name the table does not have must not stop the script: it does nothing.
+        // Numbers that nothing in the game reads.
+        Add("SetMoveInfoToTarget", _ => { });
+
+        // A call to a name the table does not have must not stop the script: it is left out, and told once.
+        var told = new HashSet<string>(StringComparer.Ordinal);
+
         ai.Metatable = new LuaTable
         {
             ["__index"] = new LuaFunction("__index", (context, _) =>
             {
+                if (context.ArgumentCount > 1 && context.GetArgument(1).TryRead<string>(out var method) && told.Add(method))
+                {
+                    _logger.AiScriptCallIgnored(name, method);
+                }
+
                 context.Return(new LuaValue(new LuaFunction("ignored", (inner, _) => new ValueTask<int>(inner.Return()))));
 
                 return new ValueTask<int>(1);

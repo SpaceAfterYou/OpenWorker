@@ -213,6 +213,9 @@ internal static partial class LuaLog
     [LoggerMessage(Level = LogLevel.Debug, Message = "{Script}: {Method} was called with something it cannot take: {Message}")]
     public static partial void AiScriptBadArgument(this ILogger logger, string script, string method, string message);
 
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Script}: {Method} is a call the server does not do, it was left out")]
+    public static partial void AiScriptCallIgnored(this ILogger logger, string script, string method);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "The monster {Monster} failed to think")]
     public static partial void MonsterFailedToThink(this ILogger logger, Exception exception, int monster);
 

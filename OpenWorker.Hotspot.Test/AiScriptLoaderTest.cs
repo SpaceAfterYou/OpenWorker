@@ -15,13 +15,18 @@ public sealed class AiScriptLoaderTest
     {
         public List<string> Messages { get; } = [];
 
+        /// <summary>
+        /// What the loader says about the calls of a script that the server leaves out.
+        /// </summary>
+        public List<string> Ignored { get; } = [];
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            Messages.Add(formatter(state, exception) + " " + exception?.Message);
+            (eventId.Name == "AiScriptCallIgnored" ? Ignored : Messages).Add(formatter(state, exception) + " " + exception?.Message);
         }
     }
 
@@ -88,6 +93,31 @@ public sealed class AiScriptLoaderTest
 
         Assert.AreEqual(0.2f, profile.CheckTime);
         Assert.IsEmpty(profile.Transitions);
+    }
+
+    [TestMethod]
+    public void ACallTheServerLeavesOutIsToldOncePerScript()
+    {
+        var recorder = new Recorder();
+        var loader = new AiScriptLoader(recorder);
+
+        loader.Parse("first", Encoding.UTF8.GetBytes("""
+            function Initial_Normal(self, monster)
+                local ai = monster:GetAi()
+                ai:SetGaze( 2.5, 150, 170 )
+                ai:SetGaze( 3.5, 150, 170 )
+                ai:SetGazeAngle( 30, 60 )
+                ai:SetMoveInfoToTarget( 2.0, 250 )
+                ai:SetAiCheckTime( 0.2 )
+            end
+            """));
+        loader.Parse("second", Encoding.UTF8.GetBytes("function Initial_Normal(self, monster) monster:GetAi():SetGaze(1, 2, 3) end"));
+
+        Assert.HasCount(3, recorder.Ignored);
+        Assert.Contains("first: SetGaze ", recorder.Ignored[0]);
+        Assert.Contains("first: SetGazeAngle ", recorder.Ignored[1]);
+        Assert.Contains("second: SetGaze ", recorder.Ignored[2]);
+        Assert.IsEmpty(recorder.Messages);
     }
 
     [TestMethod]
