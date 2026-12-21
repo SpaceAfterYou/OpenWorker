@@ -8,13 +8,19 @@ namespace OpenWorker.UpdateContent.Res.Rows;
 [BinaryResourceTable("tb_Aura")]
 public readonly partial struct AuraRow(BinaryReader reader)
 {
-    public short Id { get; } = reader.ReadInt16();
+    /// <summary>
+    /// The id of the aura, 1 to 65535: the auras of the objects of a district are above 32767.
+    /// </summary>
+    public ushort Id { get; } = reader.ReadUInt16();
     public byte Target { get; } = reader.ReadByte();
     public int Distance { get; } = reader.ReadInt32();
     public byte CheckType { get; } = reader.ReadByte();
     public int CheckMilliseconds { get; } = reader.ReadInt32();
     public int DurationMilliseconds { get; } = reader.ReadInt32();
-    public short Buff { get; } = reader.ReadInt16();
+    /// <summary>
+    /// The buff the aura gives, 1 to 65535.
+    /// </summary>
+    public ushort Buff { get; } = reader.ReadUInt16();
     public short Field7 { get; } = reader.ReadInt16();
     public short Field8 { get; } = reader.ReadInt16();
 }

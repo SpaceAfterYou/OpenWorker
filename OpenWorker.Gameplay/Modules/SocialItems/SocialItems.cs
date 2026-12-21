@@ -75,7 +75,7 @@ public sealed class SocialItems : ISessionCloseHandler
         _grounds = grounds;
         _clock = clock;
         _locks = locks;
-        _auras = (auras ?? new ReadOnlyCollection<AuraRow>([])).IndexBy(e => unchecked((ushort)e.Id));
+        _auras = (auras ?? new ReadOnlyCollection<AuraRow>([])).IndexBy(e => e.Id);
         _field = field;
         _cellSize = sight.Value.VisibilityRadius;
     }
@@ -536,7 +536,7 @@ public sealed class SocialItems : ISessionCloseHandler
         person.Aura = row;
         person.AuraEnds = row.DurationMilliseconds > 0 ? _clock.Now + TimeSpan.FromMilliseconds(row.DurationMilliseconds) : null;
 
-        Nearby(person, position, new SkillAuraUpdateBroadcastResponse { Target = person.Actor, Aura = unchecked((short)aura) }, others: false);
+        Nearby(person, position, new SkillAuraUpdateBroadcastResponse { Target = person.Actor, Aura = aura }, others: false);
 
         if (row.CheckType == 0)
         {
@@ -599,7 +599,7 @@ public sealed class SocialItems : ISessionCloseHandler
             return;
         }
 
-        var buff = row.Buff & ushort.MaxValue;
+        var buff = row.Buff;
 
         if (row.Target == AuraSelf)
         {

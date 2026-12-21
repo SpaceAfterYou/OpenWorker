@@ -122,7 +122,7 @@ public sealed partial class MazeBuffs
             return false;
         }
 
-        _creatures.Broadcast(new SkillAuraUpdateBroadcastResponse { Target = _ecs.Get<ActorComponent>(source), Aura = (short)Math.Clamp(aura, 0, short.MaxValue) });
+        _creatures.Broadcast(new SkillAuraUpdateBroadcastResponse { Target = _ecs.Get<ActorComponent>(source), Aura = (ushort)Math.Clamp(aura, 0, ushort.MaxValue) });
 
         if (_manager is null || !_manager.TryGetAura(aura, out var row))
         {
@@ -152,7 +152,7 @@ public sealed partial class MazeBuffs
     /// </summary>
     private void ApplyAura(Entity source, in AuraRow row)
     {
-        if (!_ecs.IsAlive(source) || !_catalog.TryGet(row.Buff & ushort.MaxValue, out _))
+        if (!_ecs.IsAlive(source) || !_catalog.TryGet(row.Buff, out _))
         {
             return;
         }
@@ -161,7 +161,7 @@ public sealed partial class MazeBuffs
 
         if (row.Target == AuraSelf)
         {
-            Give(source, row.Buff & ushort.MaxValue, owner);
+            Give(source, row.Buff, owner);
 
             return;
         }
@@ -173,7 +173,7 @@ public sealed partial class MazeBuffs
         {
             if (_ecs.IsAlive(other) && IsUp(other) && AuraIsFor(source, row.Target, other) && Vector3.DistanceSquared(origin, PlaceOf(other)) < reach)
             {
-                Give(other, row.Buff & ushort.MaxValue, owner);
+                Give(other, row.Buff, owner);
             }
         }
     }
