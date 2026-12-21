@@ -20,6 +20,14 @@ public partial class LuaMaze
     // A monster that counts hits takes them no faster than this.
     private static readonly TimeSpan CountedHitGap = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// A blow of a skill of a player over the targets, as the skill lands it.
+    /// </summary>
+    internal ValueTask HitAsync(Entity player, int skill, AttackTrigger trigger, Entity[] targets, float[]? shares = null, byte[]? parts = null)
+    {
+        return Find(player) is { } member ? ApplyDamageAsync(member, skill, trigger, targets, default, shares, parts: parts) : ValueTask.CompletedTask;
+    }
+
     /// <param name="shares">The share of the damage each target takes, by their place in the list. Everyone takes all of it without.</param>
     /// <param name="origin">Where the blow comes from when it is not the player: the place a shot burst at or a trap lies.</param>
     /// <param name="card">The card of the player that strikes, when it is not the player: the hit is shown as the card's.</param>
@@ -41,6 +49,22 @@ public partial class LuaMaze
         if (targets.Length == 0 || !trigger.AffectsTargets || member.Gone || !Ecs.IsAlive(player))
         {
             return;
+        }
+
+        // A monster that a script has limited to other kinds of skill is not hit by this one; the shares and the parts follow the
+        // targets that are.
+        var kind = actions.GetPassiveType(skill);
+
+        if (creatureManager.AllowedPlaces(targets, kind) is { } allowed)
+        {
+            targets = [.. allowed.Select(i => targets[i])];
+            shares = shares is null ? null : [.. allowed.Select(i => shares[i])];
+            parts = parts is null ? null : [.. allowed.Select(i => parts[i])];
+
+            if (targets.Length == 0)
+            {
+                return;
+            }
         }
 
         var attacker = Ecs.Get<WorldComponent>(player);
@@ -162,8 +186,6 @@ public partial class LuaMaze
         {
             GiveBackOnKill(player, attackerStats, dead.Length);
         }
-
-        var kind = actions.GetPassiveType(skill);
 
         foreach (var ((identifier, place, _), hit) in dead)
         {

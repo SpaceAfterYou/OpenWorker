@@ -611,7 +611,7 @@ public sealed partial class LuaCreatureManager
         var armorShare = before.SuperArmor > 0f && before.MaxSuperArmor > 0f ? before.SuperArmor / before.MaxSuperArmor : 1f;
         var health = state.Health > 0 ? Math.Max(1, (int)(after.Stats.MaxHealth * share)) : 0;
 
-        after = after with { SuperArmor = (int)(after.MaxSuperArmor * armorShare), LastCountedHit = before.LastCountedHit };
+        after = after with { SuperArmor = (int)(after.MaxSuperArmor * armorShare), LastCountedHit = before.LastCountedHit, AllowedPassiveTypes = before.AllowedPassiveTypes };
 
         // What the fight did to the monster is not in its table: an armor that is broken stays broken until its time is up,
         // then comes back whole at the new gauge, and a defense its mind forced on it (an escape, the way home) stays until the
@@ -781,6 +781,49 @@ public sealed partial class LuaCreatureManager
     {
         return Bodies.TryGetValue(creature, out var body) && body.IsOutOfReach || Helpers.Defended.Contains(creature) ||
                ecs.Get<MonsterCombatComponent>(creature).IsDefensiveWeapon;
+    }
+
+    /// <summary>
+    /// Every monster of the kind that is in the maze now is limited to one more kind of skill: the ones that come later are not.
+    /// </summary>
+    public void AllowPassiveType(int identifier, int type)
+    {
+        foreach (var creature in Creatures)
+        {
+            if (ecs.IsAlive(creature) && ecs.Get<ActorComponent>(creature).Type == ActorType.Monster && ecs.Get<CreatureComponent>(creature).Identifier == identifier)
+            {
+                ecs.Set(creature, ecs.Get<MonsterCombatComponent>(creature).AllowingPassiveType(type));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a skill of the kind can hurt the monster, which a script may have limited to other kinds.
+    /// </summary>
+    internal bool AllowsPassiveType(Entity monster, int type)
+    {
+        return !ecs.IsAlive(monster) || ecs.Get<MonsterCombatComponent>(monster).AllowsPassiveType(type);
+    }
+
+    /// <summary>
+    /// The places in the list of the targets that a skill of the kind can hurt, or null when it can hurt all of them.
+    /// </summary>
+    internal int[]? AllowedPlaces(Entity[] targets, int type)
+    {
+        if (targets.All(e => AllowsPassiveType(e, type)))
+        {
+            return null;
+        }
+
+        return [.. Enumerable.Range(0, targets.Length).Where(i => AllowsPassiveType(targets[i], type))];
+    }
+
+    /// <summary>
+    /// The targets that a skill of the kind can hurt, in their order.
+    /// </summary>
+    internal Entity[] Allowed(Entity[] targets, int type)
+    {
+        return AllowedPlaces(targets, type) is { } places ? [.. places.Select(i => targets[i])] : targets;
     }
 
     public Entity? FindMonster(int identifier)
@@ -988,6 +1031,39 @@ public sealed partial class LuaCreatureManager
         ecs.Set(npc, ecs.Get<WorldComponent>(npc) with { Rotation = yaw });
 
         Broadcast(new MovementUpdateDirResponse { Actor = ecs.Get<ActorComponent>(npc), Yaw = yaw, Pitch = 0f, Direct = false });
+    }
+
+    /// <summary>
+    /// A townsman plays an animation of its action file where it stands, and the clients see it. Nothing plays, and false comes
+    /// back, when the maze knows no action file of the townsman or the file has no such animation.
+    /// </summary>
+    public bool PlayAnimation(Entity npc, string animation)
+    {
+        if (Services is not { Npcs: { } npcs } services)
+        {
+            return false;
+        }
+
+        var file = npcs.ActionFileOf(ecs.Get<CreatureComponent>(npc).Identifier);
+
+        if (file.Length == 0 || services.Actions.GetTownsmanAnimationNumber(file, animation) is not { } number)
+        {
+            return false;
+        }
+
+        var place = ecs.Get<WorldComponent>(npc);
+
+        Broadcast(new MovementIdleBtResponse
+        {
+            Actor = ecs.Get<ActorComponent>(npc),
+            Position = place.Position,
+            Yaw = place.Rotation,
+            Animation = number,
+            DefaultStep = 0,
+            Delay = 0f
+        });
+
+        return true;
     }
 
     /// <summary>

@@ -114,8 +114,8 @@ internal static partial class LuaLog
     [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call ChangeMonster: {Source} -> {Target}")]
     public static partial void IgnoredChangeMonster(this ILogger logger, string source, string target);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call ChangeNpcAnimation: npc {Npc}, animation {Animation}")]
-    public static partial void IgnoredChangeNpcAnimation(this ILogger logger, int npc, string animation);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Script call ChangeNpcAnimation: npc {Npc}, animation {Animation}")]
+    public static partial void CallChangeNpcAnimation(this ILogger logger, int npc, string animation);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Script call InitPartyQuest: quest {Quest}, condition {Condition}, sector {Sector}")]
     public static partial void CallInitPartyQuest(this ILogger logger, int quest, int condition, int sector);
@@ -128,9 +128,6 @@ internal static partial class LuaLog
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Escort of monster {Monster}: point {Point}, {Status}")]
     public static partial void EscortStatus(this ILogger logger, int monster, int point, OpenWorker.Hotspot.Modules.Maze.Types.EscortStatus status);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call SetMonsterAllowPassiveType: monster {Monster}, type {Type}")]
-    public static partial void IgnoredSetMonsterAllowPassiveType(this ILogger logger, int monster, int type);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call SetMonsterDefenceType: monster {Monster}, type {Type}, {Seconds} s")]
     public static partial void IgnoredSetMonsterDefenceType(this ILogger logger, int monster, int type, float seconds);
@@ -163,6 +160,12 @@ internal static partial class LuaLog
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Script buff {Buff} for actor {Actor} not given: the actor is not in the maze, is not up, or the buff was refused")]
     public static partial void ScriptBuffNotGiven(this ILogger logger, int actor, int buff);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Script plays the animation {Animation} of npc {Npc}, but the maze has no such creature")]
+    public static partial void UnknownNpcToAnimate(this ILogger logger, int npc, string animation);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Script plays the animation {Animation} of npc {Npc}, which its action file does not have or the clients number by name; nothing plays")]
+    public static partial void UnknownNpcAnimation(this ILogger logger, int npc, string animation);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Script moves npc {Npc} to waypoint {Waypoint}, but the maze has no such creature")]
     public static partial void UnknownNpcToMove(this ILogger logger, int npc, int waypoint);

@@ -508,6 +508,15 @@ public sealed partial class SkillActionProvider(ReadOnlyCollection<SkillRow> ski
     }
 
     /// <summary>
+    /// The number a message that tells a townsman to play an animation carries for an animation of its file
+    /// (<see cref="AnimationNumbers"/>), or null when the file does not have the animation or the clients number it by name.
+    /// </summary>
+    public int? GetTownsmanAnimationNumber(string actionFile, string animation)
+    {
+        return GetFile(actionFile) is { } file ? AnimationNumbers.NumberOfTownsman(file, animation) : null;
+    }
+
+    /// <summary>
     /// How long an animation lasts, in seconds. Zero when the file does not have it.
     /// </summary>
     public float GetAnimationLength(string actionFile, string animation)

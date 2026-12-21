@@ -3,10 +3,11 @@ using System.Collections.Frozen;
 namespace OpenWorker.Batch.Actions;
 
 /// <summary>
-/// The numbers the client gives the animations of a hero's file, by which it names the animation of a combo it plays (06/4A).
-/// The client numbers the moves, falls and stands it knows by name itself; every other animation of the file takes, in the
-/// order of the file, the next motion class from <see cref="FirstMotion"/> on, and its number is the class times a thousand
-/// plus the hundred of the battle pose.
+/// The numbers the client gives the animations of the file of a hero (by which a combo names the animation it plays, 06/4A) or
+/// of a townsman (by which the townsman is told to play one, 05/0C). The client numbers the moves, falls and stands it knows by
+/// name itself, and which ones those are is not the same for a hero and for a townsman; every other animation of the file
+/// takes, in the order of the file, the next motion class from <see cref="FirstMotion"/> on, and its number is the class times
+/// a thousand plus the hundred of the battle pose.
 /// </summary>
 public static class AnimationNumbers
 {
@@ -16,7 +17,7 @@ public static class AnimationNumbers
     private const int BattlePose = 100;
 
     /// <summary>
-    /// Animations the client numbers itself, so they take no class of their own here.
+    /// Animations the client numbers itself for a hero, so they take no class of their own here.
     /// </summary>
     private static readonly FrozenSet<string> NamedByClient = new[]
     {
@@ -36,21 +37,60 @@ public static class AnimationNumbers
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
+    /// Animations the client numbers itself for a townsman: the ones every mover has (the stands, the knocks, the falls, the
+    /// deaths) and the four a townsman has of its own (the stands, the second idle, the walk). A townsman has no run, jump or
+    /// mode switch of its own: the file's animations of those names are numbered as the others.
+    /// </summary>
+    private static readonly FrozenSet<string> NamedForTownsman = new[]
+    {
+        "B_DMG_L", "B_DMG_R", "B_Death_Down", "B_Death_Down_Wait", "B_Death_Stand", "B_Idle_01", "B_Jump_Air_Hit", "B_KB_End",
+        "B_KB_Start", "B_KD_Ham_B_Air_Hit", "B_KD_Ham_B_Down", "B_KD_Ham_B_Down_Hit", "B_KD_Ham_B_End", "B_KD_Ham_B_Loop",
+        "B_KD_Ham_B_Raise", "B_KD_Ham_B_Start", "B_KD_Ham_F_Air_Hit", "B_KD_Ham_F_Down", "B_KD_Ham_F_Down_Hit",
+        "B_KD_Ham_F_End", "B_KD_Ham_F_Loop", "B_KD_Ham_F_Raise", "B_KD_Ham_F_Start", "B_KD_Str_Air_Hit", "B_KD_Str_Down",
+        "B_KD_Str_Down_Hit", "B_KD_Str_End", "B_KD_Str_Loop", "B_KD_Str_Raise", "B_KD_Str_Start", "B_KD_Upp_Air_Hit",
+        "B_KD_Upp_Down", "B_KD_Upp_Down_Hit", "B_KD_Upp_End", "B_KD_Upp_Loop", "B_KD_Upp_Raise", "B_KD_Upp_Start", "B_Stand",
+        "B_Stun", "N_Idle_01", "N_Idle_02", "N_Spawn", "N_Stand", "N_Walk"
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// Entries of a file that are no animations a character plays.
     /// </summary>
     private static readonly FrozenSet<string> NotPlayed = new[] { "AnimationOfAll", "Destruction" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The animations of the file by the numbers the client gives them; the ones it numbers itself are not in it.
+    /// The animations of a hero's file by the numbers the client gives them; the ones it numbers itself are not in it.
     /// </summary>
-    public static IReadOnlyDictionary<int, ActionAnimation> Of(ActionFile file)
+    public static IReadOnlyDictionary<int, ActionAnimation> Of(ActionFile file) => Number(file, NamedByClient);
+
+    /// <summary>
+    /// The animations of a townsman's file by the numbers the client gives them; the ones it numbers itself are not in it.
+    /// </summary>
+    public static IReadOnlyDictionary<int, ActionAnimation> OfTownsman(ActionFile file) => Number(file, NamedForTownsman);
+
+    /// <summary>
+    /// The number of an animation of a townsman's file, or null when the file does not have it or the client numbers it itself.
+    /// </summary>
+    public static int? NumberOfTownsman(ActionFile file, string animation)
+    {
+        foreach (var (number, found) in OfTownsman(file))
+        {
+            if (string.Equals(found.Name, animation, StringComparison.OrdinalIgnoreCase))
+            {
+                return number;
+            }
+        }
+
+        return null;
+    }
+
+    private static Dictionary<int, ActionAnimation> Number(ActionFile file, FrozenSet<string> named)
     {
         var numbers = new Dictionary<int, ActionAnimation>();
         var motion = FirstMotion;
 
         foreach (var (name, _) in file.Indexes.OrderBy(e => e.Value))
         {
-            if (NamedByClient.Contains(name) || NotPlayed.Contains(name) || !file.Animations.TryGetValue(name, out var animation))
+            if (named.Contains(name) || NotPlayed.Contains(name) || !file.Animations.TryGetValue(name, out var animation))
             {
                 continue;
             }
