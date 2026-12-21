@@ -422,6 +422,7 @@ public sealed partial class AiMachine
         _stateTime = 0f;
         _lifeTime = -1f;
         _moveStart = _host.Position;
+        ResetMoveCheck();
         _statePreviousHealth = _host.Health;
         _settings = _profile.GetSettings(_state);
 
@@ -1286,6 +1287,9 @@ public sealed partial class AiMachine
                 break;
 
             case AiState.BattleMove:
+                UpdateBattleMove(elapsed);
+                break;
+
             case AiState.Gaze:
             case AiState.Runaway:
                 UpdateMovement(state);
@@ -1485,12 +1489,12 @@ public sealed partial class AiMachine
     /// </summary>
     private void UpdateMovement(AiState state)
     {
-        if (state is AiState.BattleMove or AiState.Runaway && IsFarFromHome())
+        if (state == AiState.Runaway && IsFarFromHome())
         {
             return;
         }
 
-        if (state is AiState.BattleMove or AiState.Gaze or AiState.Runaway && Target is null)
+        if (state is AiState.Gaze or AiState.Runaway && Target is null)
         {
             ClearTarget();
             ChangeState(AiState.Wait);
