@@ -260,7 +260,7 @@ public sealed partial class MazeService(
             Current = FindSector(maze, ecs.Get<WorldComponent>(player).Position)?.Id ?? 0
         });
         session.Send(new MazeGateInfosResponse { ReEnter = false, Open = progress.OpenGates });
-        session.Send(new MazeDieMonstersResponse { SpawnBoxes = [] });
+        session.Send(new MazeDieMonstersResponse { SpawnBoxes = progress.FallenSpawnBoxes });
         session.Send(new MazePortalInfosResponse { Open = progress.OpenPortals, Closed = progress.ClosedPortals });
         session.Send(new MazeInteractionInfosResponse { Interactions = maze.ObjectsFor(player) });
     }
