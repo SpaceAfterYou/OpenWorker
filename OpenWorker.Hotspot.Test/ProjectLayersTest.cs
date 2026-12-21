@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using OpenWorker.SourceGenerator.ResourceStructures;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -138,19 +139,12 @@ public sealed class ProjectLayersTest
 
     private static Dictionary<string, Project> Read()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        var root = RowWriter.FindRoot(AppContext.BaseDirectory);
 
-        while (root is not null && !File.Exists(Path.Join(root.FullName, "OpenWorker.slnx")))
-        {
-            root = root.Parent;
-        }
-
-        Assert.IsNotNull(root, "The solution folder was not found.");
-
-        return XDocument.Load(Path.Join(root.FullName, "OpenWorker.slnx"))
+        return XDocument.Load(Path.Join(root, "OpenWorker.slnx"))
             .Descendants("Project")
             .Select(e => (string)e.Attribute("Path")!)
-            .Select(path => Project.Read(Path.Join(root.FullName, path)))
+            .Select(path => Project.Read(Path.Join(root, path)))
             .ToDictionary(e => e.Name);
     }
 

@@ -11,6 +11,7 @@ using OpenWorker.GateServer;
 using OpenWorker.Hotspot.Handler.Extensions;
 using OpenWorker.MazeServer;
 using OpenWorker.RelayServer;
+using OpenWorker.SourceGenerator.ResourceStructures;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -151,16 +152,9 @@ public sealed class ServerStartTest
     /// </summary>
     private static string[] ReferencedProjects(string project)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        var root = RowWriter.FindRoot(AppContext.BaseDirectory);
 
-        while (root is not null && !File.Exists(Path.Join(root.FullName, "OpenWorker.slnx")))
-        {
-            root = root.Parent;
-        }
-
-        Assert.IsNotNull(root, "The solution folder was not found.");
-
-        return XDocument.Load(Path.Join(root.FullName, project, project + ".csproj"))
+        return XDocument.Load(Path.Join(root, project, project + ".csproj"))
             .Descendants("ProjectReference")
             .Select(e => Path.GetFileNameWithoutExtension(((string)e.Attribute("Include")!).Replace('\\', '/')))
             .ToArray();
