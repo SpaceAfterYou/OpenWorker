@@ -498,6 +498,7 @@ public sealed partial class LuaCreatureManager
         Creatures.Add(creature);
 
         GiveMind(creature, identifier, ecs.Get<WorldComponent>(creature).Position, spawn);
+        StartTrace(creature, spawn);
 
         return creature;
     }
@@ -911,6 +912,7 @@ public sealed partial class LuaCreatureManager
         }
 
         Defenses.Remove(creature);
+        Traces.Remove(creature);
         ForgetParts(creature);
         Summoners.Remove(creature);
         Creatures.Remove(creature);
@@ -944,6 +946,7 @@ public sealed partial class LuaCreatureManager
         SpareBodies.Clear();
         Defenses.Clear();
         Summoners.Clear();
+        Traces.Clear();
         Players.Clear();
         Sight?.Clear();
         Crossed.Clear();
