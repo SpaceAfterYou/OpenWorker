@@ -994,8 +994,9 @@ public sealed partial class MazeService(
     }
 
     /// <summary>
-    /// The motion of using an object is shown to the others. It is not shown yet, and the client asks to use the object
-    /// itself when the motion is over.
+    /// The client tells that it starts or breaks off the timed use of an object and runs the gauge by itself; the use
+    /// comes as the click when the time is over. As the original does, nothing is answered and nobody is told: the
+    /// client reads no notice of it.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, MazeInteractionMotionRequest request)
     {
