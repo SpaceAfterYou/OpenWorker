@@ -195,6 +195,7 @@ public sealed partial class AiMachine
         ResetRunaway();
         ResetDamage();
         ResetFollower();
+        ResetFuzzy();
     }
 
     /// <summary>
@@ -237,6 +238,7 @@ public sealed partial class AiMachine
         _sinceCheck += elapsed;
         _stateTime += elapsed;
         _activeTime += elapsed;
+        _fuzzyTime += elapsed;
 
         if (_host.CanAttack || _host.CanMove)
         {
@@ -552,7 +554,7 @@ public sealed partial class AiMachine
     /// </summary>
     private void SelectAction()
     {
-        var next = _profile.GetSettings(AiState.SelectAction).NextStates;
+        var next = Fuzzified(_profile.GetSettings(AiState.SelectAction).NextStates);
         var skipRunaway = _profile.RunawayHealth > 0 && HealthPercent() > _profile.RunawayHealth
             || _runawayCount >= _profile.RunawayCount;
         var count = 0;

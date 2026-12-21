@@ -121,6 +121,62 @@ public sealed class AiScriptLoaderTest
     }
 
     [TestMethod]
+    public void AScriptAddsTheScriptItNamesOnceAndTheSharesOfAKindAddUpToOne()
+    {
+        var folder = Directory.CreateTempSubdirectory("ai-script");
+
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "Added.lua"), """
+                function Initial_Normal(self, monster)
+                    local ai = monster:GetAi()
+                    ai:RegisterFuzzyConditions( Soulworker.eFUZZY_ATTACK, Soulworker.FSMVAR_TARGETDISTANCE, 5, 500, 100)
+                    ai:RegisterFuzzyConditions( Soulworker.eFUZZY_RUNAWAY, Soulworker.FSMVAR_ENEMY_COUNT, 10, 0, 5, 500)
+                    ai:SetFuzzyScript("Scripts/Added.lua")
+                end
+                """);
+
+            var profile = new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName).Parse("main", Encoding.UTF8.GetBytes("""
+                function Initial_Normal(self, monster)
+                    local ai = monster:GetAi()
+                    ai:SetFuzzyScript("Scripts/Added.lua")
+                    ai:RegisterFuzzyConditions( Soulworker.eFUZZY_ATTACK, Soulworker.FSMVAR_HEALTH, 15, 80, 35)
+                    ai:RegisterFuzzyConditions( 4, Soulworker.FSMVAR_HEALTH, 15, 80, 35)
+                end
+                """));
+
+            Assert.IsTrue(profile.HasFuzzyConditions);
+            Assert.HasCount(2, profile.FuzzyConditions[0]);
+            Assert.AreEqual(0.75f, profile.FuzzyConditions[0][0].Rate);
+            Assert.AreEqual(AiVariable.TargetDistance, profile.FuzzyConditions[0][1].Variable);
+            Assert.AreEqual(0.25f, profile.FuzzyConditions[0][1].Rate);
+            Assert.AreEqual(500, profile.FuzzyConditions[2].Single().Parameter);
+            Assert.AreEqual(1f, profile.FuzzyConditions[2].Single().Rate);
+            Assert.IsEmpty(profile.FuzzyConditions[1]);
+        }
+
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [TestMethod]
+    public void AScriptAddedAndNotFoundIsLeftOutWithAWarning()
+    {
+        var recorder = new Recorder();
+        var profile = new AiScriptLoader(recorder, Path.Combine(Path.GetTempPath(), "no-such-folder")).Parse("main", Encoding.UTF8.GetBytes("""
+            function Initial_Normal(self, monster)
+                monster:GetAi():SetFuzzyScript("Scripts/Nothing.lua")
+                monster:GetAi():SetAiCheckTime(0.4)
+            end
+            """));
+
+        Assert.AreEqual(0.4f, profile.CheckTime);
+        Assert.HasCount(1, recorder.Messages);
+    }
+
+    [TestMethod]
     public void AScriptWithoutAnEntryPointMakesAnEmptyProfile()
     {
         var profile = Parse("-- nothing here");

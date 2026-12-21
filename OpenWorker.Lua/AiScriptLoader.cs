@@ -56,11 +56,27 @@ public sealed class AiScriptLoader
     }
 
     /// <summary>
-    /// Makes a profile out of the text of a script.
+    /// Makes a profile out of the text of a script, and of the script it adds, if it names one.
     /// </summary>
     public AiProfile Parse(string name, ReadOnlySpan<byte> script)
     {
         var builder = new AiProfileBuilder().Named(name);
+
+        Run(builder, name, script);
+
+        if (builder.AddedScript.Length > 0)
+        {
+            RunAdded(builder, name, builder.AddedScript);
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// Runs the entry point of a script, which tells the builder what the monster is like.
+    /// </summary>
+    private void Run(AiProfileBuilder builder, string name, ReadOnlySpan<byte> script)
+    {
         var state = LuaState.Create();
 
         state.OpenStandardLibraries();
@@ -78,7 +94,7 @@ public sealed class AiScriptLoader
 
         if (!state.Environment[EntryPoint].TryRead<LuaFunction>(out var entry))
         {
-            return builder.Build();
+            return;
         }
 
         var monster = new LuaTable
@@ -92,8 +108,31 @@ public sealed class AiScriptLoader
         };
 
         Complete(state.CallAsync(entry, [new LuaValue(new LuaTable()), new LuaValue(monster)]));
+    }
 
-        return builder.Build();
+    /// <summary>
+    /// The script a script adds is run once, on the same monster, and adds nothing of its own.
+    /// </summary>
+    private void RunAdded(AiProfileBuilder builder, string name, string path)
+    {
+        var added = Path.GetFileNameWithoutExtension(path.Replace('\\', '/'));
+
+        if (!_files.Value.TryGetValue(added, out var file))
+        {
+            _logger.AiAddedScriptMissing(name, path);
+
+            return;
+        }
+
+        try
+        {
+            Run(builder, added, File.ReadAllBytes(file));
+        }
+
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or LuaParseException or LuaCompileException or LuaRuntimeException or InvalidOperationException)
+        {
+            _logger.AiAddedScriptUnreadable(e, name, path);
+        }
     }
 
     /// <summary>
@@ -373,6 +412,17 @@ public sealed class AiScriptLoader
             if (N(c, 1, out var a) && N(c, 3, out var b) && N(c, 4, out var d))
             {
                 builder.RegisterCancelSkillConditions((AiVariable)(int)a, Text(c, 2), b, d);
+            }
+        });
+
+        // What makes the monster lean towards attacking, moving, running away or protecting, and the script that says more of it.
+        Add("SetFuzzyScript", c => builder.SetFuzzyScript(Text(c, 1)));
+
+        Add("RegisterFuzzyConditions", c =>
+        {
+            if (N(c, 1, out var a) && N(c, 2, out var b) && N(c, 3, out var d) && N(c, 4, out var e) && N(c, 5, out var f) && N(c, 6, out var g))
+            {
+                builder.RegisterFuzzyConditions((int)a, (AiVariable)(int)b, (float)d, (float)e, (float)f, (int)g);
             }
         });
 
