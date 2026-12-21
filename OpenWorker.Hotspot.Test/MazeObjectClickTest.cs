@@ -50,13 +50,54 @@ public sealed class MazeObjectClickTest
             ("AddItemCount", giveCount));
 
     /// <summary>
+    /// Serials that are not ready until the test lets them arrive: what a gift waits for when the supply of the database has
+    /// run low. Each waiter has a task of its own, so that they go on one after the other, as the requests do on the world loop.
+    /// </summary>
+    private sealed class SlowSerials : IItemSerials
+    {
+        private readonly LocalItemSerials _inner = new();
+        private readonly List<TaskCompletionSource> _waiting = [];
+        private bool _arrived;
+
+        public void Arrive()
+        {
+            _arrived = true;
+
+            foreach (var wait in _waiting)
+            {
+                wait.SetResult();
+            }
+        }
+
+        public long NextSerial() => _inner.NextSerial();
+
+        public bool TryNextSerial(out long serial) => _inner.TryNextSerial(out serial);
+
+        public bool HasReady(int count) => _arrived;
+
+        public ValueTask EnsureAsync(int count)
+        {
+            if (_arrived)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            var wait = new TaskCompletionSource();
+
+            _waiting.Add(wait);
+
+            return new(wait.Task);
+        }
+    }
+
+    /// <summary>
     /// A maze with one object and a player standing at it, with a bag of the given number of slots.
     /// </summary>
     private sealed class Stage : IDisposable
     {
         private readonly MazeInteractionClickRequest _click = new(new BinaryReader(new MemoryStream(BitConverter.GetBytes(Box))));
 
-        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null)
+        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null, IItemSerials? serials = null)
         {
             var items = new ItemCatalog(
                 new([.. new[] { Needed, Gift, Filler }.Select(e => TestRows.Build<ItemRow>(("Id", e), ("Stack", 6)))]),
@@ -68,7 +109,7 @@ public sealed class MazeObjectClickTest
 
             bag.Add(StorageGroup.Common, slots);
 
-            Inventory = new InventoryService(World, items, new LocalItemSerials());
+            Inventory = new InventoryService(World, items, serials ?? new LocalItemSerials());
             Player = World.Create(
                 new ActorComponent(1, ActorType.User),
                 new ServerSessionComponent(Connection),
@@ -113,6 +154,16 @@ public sealed class MazeObjectClickTest
         /// How many times the maze told the player that the object ran.
         /// </summary>
         public int Runs => Answers().Count(Ran);
+
+        /// <summary>
+        /// How many answers the player has had to clicks.
+        /// </summary>
+        public int Answered => Answers().Length;
+
+        /// <summary>
+        /// Clicks the object and leaves the click running, for one that waits.
+        /// </summary>
+        public Task StartClick() => Service.OnHandleAsync(MazeRequestGuardTest.Context(Player), _click).AsTask();
 
         /// <summary>
         /// Clicks the object and waits for the answer: the code of the refusal, or null when the object ran.
@@ -200,6 +251,89 @@ public sealed class MazeObjectClickTest
 
         Assert.IsNull(await stage.ClickAsync(), "holding three");
         Assert.AreEqual(1, stage.Held(Needed), "two of them were taken");
+    }
+
+    /// <summary>
+    /// A use that takes an item and gives one asks the room for the gift before it takes: a bag with no room refuses it, takes
+    /// nothing and leaves the use, and with room it takes and gives.
+    /// </summary>
+    [TestMethod]
+    public async Task AUseThatTakesAndGivesTakesNothingWhenTheGiftDoesNotFit()
+    {
+        using var stage = new Stage(Of(1, take: Needed, takeCount: 1, give: Gift, giveCount: 1), slots: 2);
+
+        stage.Hold(Needed, 2);
+        stage.Hold(Filler, 1);
+
+        Assert.AreEqual(MazeObjectRules.NoRoom, await stage.ClickAsync(), "both slots are taken");
+        Assert.AreEqual(2, stage.Held(Needed), "the item to take stayed");
+        Assert.AreEqual(0, stage.Held(Gift));
+        Assert.AreEqual(1, stage.Current().CallCount, "the refused click spent no use");
+        Assert.IsTrue(stage.Inventory.TryTake(stage.Player, Filler, 1));
+
+        Assert.IsNull(await stage.ClickAsync(), "with room");
+        Assert.AreEqual(1, stage.Held(Needed), "one of them was taken");
+        Assert.AreEqual(1, stage.Held(Gift), "and the gift given");
+    }
+
+    /// <summary>
+    /// An object that gives an item waits for the serials of the stacks the gift starts, and reads the object after the wait:
+    /// two clicks that wait together spend the one use of the object once.
+    /// </summary>
+    [TestMethod]
+    public async Task ClicksThatWaitForTheSerialsOfAGiftSpendTheUseOnce()
+    {
+        var serials = new SlowSerials();
+
+        using var stage = new Stage(Of(1, give: Gift, giveCount: 1), serials: serials);
+
+        var first = stage.StartClick();
+        var second = stage.StartClick();
+
+        Assert.IsFalse(first.IsCompleted || second.IsCompleted, "both clicks wait for the serials");
+        Assert.AreEqual(0, stage.Answered, "nobody is answered before the serials come");
+
+        serials.Arrive();
+
+        await Task.WhenAll(first, second);
+        await MetricAssertions.UntilAsync(() => stage.Answered == 2, "Both clicks are answered.");
+
+        Assert.AreEqual(1, stage.Runs, "the object ran for one of them");
+        Assert.AreEqual(1, stage.Held(Gift), "and gave once");
+        Assert.AreEqual(0, stage.Current().CallCount, "spending its one use");
+    }
+
+    /// <summary>
+    /// A player who leaves the maze or the game while the click waits for the serials gets nothing, and the click ends
+    /// without an error.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerWhoLeavesWhileTheClickWaitsForSerialsIsLeftAlone()
+    {
+        var serials = new SlowSerials();
+
+        using var away = new Stage(Of(1, give: Gift, giveCount: 1), serials: serials);
+
+        var click = away.StartClick();
+
+        away.World.Remove<LuaMaze>(away.Player);
+        serials.Arrive();
+
+        await click;
+
+        Assert.AreEqual(0, away.Answered, "the player left the maze");
+        Assert.AreEqual(0, away.Held(Gift));
+
+        var gone = new SlowSerials();
+
+        using var dead = new Stage(Of(1, give: Gift, giveCount: 1), serials: gone);
+
+        var last = dead.StartClick();
+
+        dead.World.Destroy(dead.Player);
+        gone.Arrive();
+
+        await last;
     }
 
     /// <summary>

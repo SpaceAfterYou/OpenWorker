@@ -979,7 +979,9 @@ public sealed partial class MazeService(
 
     /// <summary>
     /// Checks the bags against what the use of an object asks, then takes and gives what it takes and gives. Null when the
-    /// use may go on; otherwise the code of the refusal, and nothing has changed.
+    /// use may go on; otherwise the code of the refusal. A refusal of the checks changes nothing: the room for the gift is
+    /// asked before the take, and the slot a take frees does not count for it. The take and the give that follow the checks
+    /// cannot fail; were one to, its refusal would come after the take, which is not undone.
     /// </summary>
     private ushort? TakeAndGive(Entity player, ObjectItems items)
     {
