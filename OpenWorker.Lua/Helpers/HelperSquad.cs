@@ -582,9 +582,10 @@ public sealed class HelperSquad
     /// </summary>
     /// <param name="trap">The blow is a trap's: one with a reaction and no damage throws the helpers it reaches, as it does the
     /// players.</param>
-    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, bool trap = false)
+    /// <param name="from">Where the blow comes from when it is not the monster: its trap, or where its shot burst.</param>
+    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, bool trap = false, Vector3? from = null)
     {
-        Defended.HitBy(attacker, skillId, trigger, area, collider, colliderOnly);
+        Defended.HitBy(attacker, skillId, trigger, area, collider, colliderOnly, from);
 
         // A blow for the side of the monster was dealt with already, and the helpers are not of its side.
         if (!trigger.AffectsTargets || !_ecs.IsAlive(attacker.Entity) || trigger.ForAllies)
@@ -604,7 +605,7 @@ public sealed class HelperSquad
         var beaten = new List<SummonedHelper>();
         var origin = _ecs.Get<WorldComponent>(attacker.Entity);
         var weight = _ecs.Get<MonsterCombatComponent>(attacker.Entity).WeightRank;
-        var blow = new Blow(trigger.Reaction, (ReactionKind)(byte)Math.Clamp(trigger.ReactionType, 0, byte.MaxValue), trigger.DamageRate, trigger.Angle, origin.Position, origin.Position, origin.Rotation, true, weight, IsMelee: trigger.HitsArea);
+        var blow = new Blow(trigger.Reaction, (ReactionKind)(byte)Math.Clamp(trigger.ReactionType, 0, byte.MaxValue), trigger.DamageRate, trigger.Angle, from ?? origin.Position, from ?? origin.Position, origin.Rotation, true, weight, IsMelee: trigger.HitsArea);
 
         foreach (var helper in _helpers)
         {
@@ -686,7 +687,7 @@ public sealed class HelperSquad
                     UxActorId = attackerActor,
                     SkillPosInfo = default(SkillActionPosInfoValue) with
                     {
-                        Position = position.Position,
+                        Position = from ?? position.Position,
                         Angle = position.Rotation,
                         MotionClass = -1
                     }

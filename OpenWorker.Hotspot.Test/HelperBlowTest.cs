@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -143,6 +144,27 @@ public sealed class HelperBlowTest
 
             Assert.AreEqual(1, told, "The helper is told hit.");
             Assert.AreEqual(health, arena.World.Get<CreatureComponent>(arena.Helper.Entity).Health);
+        });
+
+    /// <summary>
+    /// The hit on a helper is told from where the blow comes from, the trap or the burst of the shot, and not from the monster.
+    /// </summary>
+    [TestMethod]
+    public Task AHitOnAHelperIsToldFromWhereTheBlowComesFrom() =>
+        WithHelperAsync(async arena =>
+        {
+            var place = arena.World.Get<WorldComponent>(arena.Helper.Entity).Position;
+            var trap = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 0f, ReactionType: (int)ReactionKind.KnockDown);
+            var burst = place + new Vector3(100f, 0f, 0f);
+
+            arena.Maze.Helpers.HitBy(arena.Monster, 0, trap, new AttackArea(trap, place, 0f), null, false, trap: true, from: burst);
+
+            var body = (await arena.SentAsync()).Single(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.ActionSkillBt)).Body;
+            const int at = 1 + 37 + 4;
+
+            Assert.AreEqual(burst.X, BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(at)), 0.01f);
+            Assert.AreEqual(burst.Y, BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(at + 4)), 0.01f);
+            Assert.AreNotEqual(arena.World.Get<WorldComponent>(arena.Monster.Entity).Position.X, burst.X, "Not the place of the monster.");
         });
 
     private static LuaCreatureManager Creatures(World world, OpenWorker.Batch.VBatchFile batch, out HelperStats stats)

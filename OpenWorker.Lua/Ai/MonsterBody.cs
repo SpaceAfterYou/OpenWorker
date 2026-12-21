@@ -1013,7 +1013,9 @@ internal partial class MonsterBody : IAiHost
 
         victims = TakeGrabbed(trigger, Reachable(trigger, victims), skill);
 
-        var first = _manager.HitPlayers(this, skill, trigger, victims);
+        // A shot hits from where it burst, a blow of the body from where the monster stands.
+        var burst = collision?.Position;
+        var first = _manager.HitPlayers(this, skill, trigger, victims, burst);
 
         if (first != 0 && trigger.DamageRate > 0f)
         {
@@ -1022,7 +1024,7 @@ internal partial class MonsterBody : IAiHost
 
         if (_manager.Helpers.HasTargets)
         {
-            _manager.Helpers.HitBy(this, skill, trigger, area, collider, colliderOnly);
+            _manager.Helpers.HitBy(this, skill, trigger, area, collider, colliderOnly, from: burst);
         }
 
         return first != 0;

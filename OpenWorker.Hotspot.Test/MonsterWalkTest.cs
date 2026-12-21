@@ -50,13 +50,41 @@ public sealed class MonsterWalkTest
 
         var late = new RecordingConnection();
 
-        arena.Maze.Creatures.ShowAllTo(new ServerSessionComponent(late));
+        arena.Maze.Creatures.ShowAllTo(arena.World.Create(new ServerSessionComponent(late)));
 
         await MetricAssertions.UntilAsync(() => Walks(late) > 0, "The walk is told to the client that came in.");
 
         var walk = late.Frames.Select(PlayerFrame.Open).First(e => e.Is(GroupOpcode.Move, (byte)MoveOpcode.MoveBt));
 
         Assert.AreEqual(arena.Position.X, walk.X, 1f);
+    });
+
+    /// <summary>
+    /// The walk told because a client comes in goes to everyone in the maze, once each, the client that came in included.
+    /// </summary>
+    [TestMethod]
+    public Task AWalkInProgressIsToldToEveryoneWhenAClientComesIn() => HeldMonsterTest.WithArenaAsync(async arena =>
+    {
+        Assert.IsTrue(arena.Body.MoveTo(arena.Far, run: true));
+
+        arena.Advance(10);
+
+        await MetricAssertions.UntilAsync(() => Walks(arena) > 0, "The walk is told.");
+
+        var late = new RecordingConnection();
+        var told = Walks(arena);
+
+        // The maze service has the client among the players already when it tells it what lives there.
+        var newcomer = arena.World.Create(new ServerSessionComponent(late));
+
+        arena.Maze.Creatures.Attach(newcomer);
+        arena.Maze.Creatures.ShowAllTo(newcomer);
+
+        await MetricAssertions.UntilAsync(() => Walks(arena) > told && Walks(late) > 0, "The walk is told to those in the maze and to the client that came in.");
+        await Task.Delay(100);
+
+        Assert.AreEqual(told + 1, Walks(arena), "Once to each of those in the maze.");
+        Assert.AreEqual(1, Walks(late), "Once to the client that came in.");
     });
 
     private static int Walks(HeldMonsterTest.Arena arena) => Walks(arena.Connection);
