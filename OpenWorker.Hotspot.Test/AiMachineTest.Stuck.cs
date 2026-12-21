@@ -73,9 +73,10 @@ public sealed partial class AiMachineTest
     {
         var blocked = new Host { Player = Player(Vector3.Zero), Position = new Vector3(3000, 0, 0) };
         var held = new Host { Player = Player(Vector3.Zero), Position = new Vector3(3000, 0, 0), Speed = 0f };
-        var machines = new[] { (Create(Fighter(), blocked), blocked), (Create(Fighter(), held), held) };
+        var blockedMachine = Create(Fighter(), blocked);
+        var heldMachine = Create(Fighter(), held);
 
-        foreach (var (machine, host) in machines)
+        foreach (var (machine, host) in new[] { (blockedMachine, blocked), (heldMachine, held) })
         {
             host.Skills[0] = Skill(11, max: 150);
 
@@ -89,13 +90,17 @@ public sealed partial class AiMachineTest
 
         blocked.Speed = 0f;
 
-        foreach (var (machine, host) in machines)
+        for (var elapsed = 0f; elapsed < 2f && blocked.Used.Count == 0; elapsed += Step)
         {
-            Run(machine, host, 2f);
+            Run(blockedMachine, blocked, Step);
         }
 
         Assert.IsNotEmpty(blocked.Used);
+        Assert.IsNull(blocked.Destination, "The walk stopped when the skill began.");
         Assert.IsGreaterThan(1500f, Vector3.Distance(blocked.Position, Vector3.Zero));
+
+        Run(heldMachine, held, 2f);
+
         Assert.IsEmpty(held.Used);
     }
 }

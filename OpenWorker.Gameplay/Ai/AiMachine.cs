@@ -1751,6 +1751,8 @@ public sealed partial class AiMachine
         {
             if (_host.CanAttack && LooksAt(target.Value, _skill))
             {
+                _host.StopMoving(true);
+
                 UseSkillOn(target.Value, _skill);
             }
 
