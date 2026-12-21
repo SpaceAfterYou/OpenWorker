@@ -46,6 +46,12 @@ namespace OpenWorker.Persistence.Migrations
                     b.Property<decimal>("Discord")
                         .HasColumnType("numeric(20,0)");
 
+                    b.Property<int>("EchelonExperience")
+                        .HasColumnType("integer");
+
+                    b.Property<byte>("EchelonLevel")
+                        .HasColumnType("smallint");
+
                     b.Property<DateTime>("LastLogin")
                         .HasColumnType("timestamp with time zone");
 
@@ -95,6 +101,8 @@ namespace OpenWorker.Persistence.Migrations
                     b.ToTable("Accounts", t =>
                         {
                             t.HasCheckConstraint("CK_Accounts_Cash", "\"Cash\" >= 0");
+
+                            t.HasCheckConstraint("CK_Accounts_Echelon", "\"EchelonExperience\" >= 0");
                         });
                 });
 
