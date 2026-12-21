@@ -4,6 +4,8 @@ using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWorker.Channel.Community;
+using OpenWorker.Commands;
+using OpenWorker.Commands.Abstractions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
@@ -212,5 +214,33 @@ public sealed class TitleRemovalTest
 
         Assert.IsEmpty(stored.TitleList);
         Assert.AreEqual(0, stored.TitlePrimary + stored.TitleSecondary + stored.TitleAbilityPrimary + stored.TitleAbilitySecondary);
+    }
+
+    /// <summary>
+    /// The commands of a game master name the title to take away by its number, or take them all.
+    /// </summary>
+    [TestMethod]
+    public async Task TheCommandsTakeOneTitleByItsNumberOrAllOfThem()
+    {
+        using var district = new DistrictHarness();
+
+        var titles = new TitleComponent { Primary = 0, Secondary = 0, Owned = [10, 20, 30] };
+        var person = await PersonAsync(titles);
+        var player = district.Join(100f, 100f);
+
+        district.Ecs.Set(player.Entity, new ActorComponent(person, ActorType.User));
+        district.Ecs.Set(player.Entity, titles);
+
+        using var services = new ServiceCollection().AddSingleton(Book(district)).BuildServiceProvider();
+        ICommand delete = new TitleDeleteCommand(services);
+        ICommand clear = new TitleClearCommand(services);
+
+        Assert.IsFalse(await delete.TryExecute(player.Entity, []));
+        Assert.IsFalse(await delete.TryExecute(player.Entity, ["twenty"]));
+        Assert.IsTrue(await delete.TryExecute(player.Entity, ["20"]));
+        CollectionAssert.AreEqual(new[] { 10, 30 }, (await StoredAsync(person)).TitleList);
+
+        Assert.IsTrue(await clear.TryExecute(player.Entity, []));
+        Assert.IsEmpty((await StoredAsync(person)).TitleList);
     }
 }
