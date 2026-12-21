@@ -1724,15 +1724,7 @@ public sealed partial class AiMachine
                 _host.StopMoving(true);
             }
 
-            if (_host.UseSkill(_skill, target.Value))
-            {
-                StartCooldown(_skill);
-
-                _skillStarted = true;
-                _preSkillDamageCount = 0;
-                _hitCount = 0;
-                _lastSkillTime = 0f;
-            }
+            UseSkillOn(target.Value, _skill);
 
             return;
         }
@@ -1753,7 +1745,34 @@ public sealed partial class AiMachine
             return;
         }
 
+        // A walk that is blocked gets nowhere: the monster uses the skill from where it stands, if it can, and tries again at
+        // the next look.
+        if (IsWalkBlocked())
+        {
+            if (_host.CanAttack && LooksAt(target.Value, _skill))
+            {
+                UseSkillOn(target.Value, _skill);
+            }
+
+            return;
+        }
+
         Approach(target.Value, _skill);
+    }
+
+    private void UseSkillOn(AiTarget target, AiSkill skill)
+    {
+        if (!_host.UseSkill(skill, target))
+        {
+            return;
+        }
+
+        StartCooldown(skill);
+
+        _skillStarted = true;
+        _preSkillDamageCount = 0;
+        _hitCount = 0;
+        _lastSkillTime = 0f;
     }
 
     /// <summary>

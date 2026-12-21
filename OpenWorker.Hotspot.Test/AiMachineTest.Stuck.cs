@@ -60,4 +60,39 @@ public sealed partial class AiMachineTest
         Assert.IsLessThan(3f, limited);
         Assert.IsGreaterThanOrEqualTo(5f, RunawayLasted(limit: 5000, seconds: 5f));
     }
+
+    /// <summary>
+    /// A monster that goes to its place round the target and has begun to move, and then stands blocked, uses its skill from
+    /// where it stands. One that has not begun to move is held by its body for a turn or a pause, and does not.
+    /// </summary>
+    [TestMethod]
+    public void AnApproachThatGetsNowhereUsesTheSkillWhereTheMonsterStands()
+    {
+        var blocked = new Host { Player = Player(Vector3.Zero), Position = new Vector3(3000, 0, 0) };
+        var held = new Host { Player = Player(Vector3.Zero), Position = new Vector3(3000, 0, 0), Speed = 0f };
+        var machines = new[] { (Create(Fighter(), blocked), blocked), (Create(Fighter(), held), held) };
+
+        foreach (var (machine, host) in machines)
+        {
+            host.Skills[0] = Skill(11, max: 150);
+
+            machine.Start();
+            machine.OnDamaged(new AiHit(1000, 50f, 30));
+            Run(machine, host, 2f);
+        }
+
+        Assert.IsGreaterThan(1500f, Vector3.Distance(blocked.Position, Vector3.Zero));
+        Assert.IsEmpty(blocked.Used);
+
+        blocked.Speed = 0f;
+
+        foreach (var (machine, host) in machines)
+        {
+            Run(machine, host, 2f);
+        }
+
+        Assert.IsNotEmpty(blocked.Used);
+        Assert.IsGreaterThan(1500f, Vector3.Distance(blocked.Position, Vector3.Zero));
+        Assert.IsEmpty(held.Used);
+    }
 }
