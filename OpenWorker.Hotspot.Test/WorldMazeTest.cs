@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -5,12 +6,16 @@ using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Batch.Actions;
 using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Types;
 using OpenWorker.Extensions;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Maze;
@@ -18,7 +23,10 @@ using OpenWorker.Hotspot.Cache;
 using OpenWorker.Hotspot.Modules.Movement.Responses;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Lua;
+using OpenWorker.Lua.Ai;
+using OpenWorker.Lua.Managers;
 using OpenWorker.MazeServer.Services;
+using OpenWorker.Navigation;
 using OpenWorker.UpdateContent.Res.Rows;
 using StackExchange.Redis;
 
@@ -462,6 +470,206 @@ public sealed class WorldMazeTest
             World.Destroy(world);
         }
     }
+
+    /// <summary>
+    /// An open maze with one monster standing in the first cell of the map, and a player near it and one far from it.
+    /// </summary>
+    private sealed class SightArena : IDisposable
+    {
+        public const float Cell = WorldOptions.DefaultVisibilityRadius;
+
+        private readonly FakeTimeProvider _time = new();
+        private readonly SimulationClock _clock;
+
+        public SightArena(DirectoryInfo folder)
+        {
+            // A monster that looks for nobody: only the test makes it walk.
+            File.WriteAllText(Path.Join(folder.FullName, "Ai_Still.lua"),
+                "function Initial_Normal(self, monster)\n  local ai = monster:GetAi()\n  ai:SetAiCheckTime(0.1)\n  ai:SetFindEnemyInfo(0, 1.0, 100.0)\nend\n");
+
+            _clock = TestMazes.Clock(_time);
+
+            var monsters = new ReadOnlyCollection<MonsterRow>([TestRows.Build<MonsterRow>(("Id", WorldMazeTest.Monster), ("AiScript", "Ai_Still"))]);
+            var skills = TestMazes.None<SkillRow>();
+            var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>());
+            var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills),
+                new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), _clock, new NavMeshProvider());
+            var batch = TestMazes.Map("<root><Batchs eventtype=\"EventBox\">" + SectorBox() + SpawnBox(Staying, 0f) + "</Batchs><Batchs eventtype=\"EventPoint\"/></root>");
+            var provider = ChannelMembers.Provider();
+
+            World = World.Create();
+            NearConnection = new RecordingConnection();
+            FarConnection = new RecordingConnection();
+            Near = Placed(World, provider, NearConnection, 1, new Vector3(100f, 100f, 0f));
+            Far = Placed(World, provider, FarConnection, 2, new Vector3(Cell * 4f, 100f, 0f));
+            Creatures = new LuaCreatureManager(World, batch, combat, services);
+            Maze = TestMazes.Create(World, Near, batch: batch, creatures: Creatures, tables: combat, clock: _clock, channel: 1);
+            Sight = new WorldMazeSight(World);
+            Audience = new MazeAudience(World, Sight);
+
+            Assert.IsTrue(Maze.Join(Far));
+
+            World.Add(Near, Maze);
+            World.Add(Far, Maze);
+        }
+
+        public World World { get; }
+        public LuaMaze Maze { get; }
+        public LuaCreatureManager Creatures { get; }
+        public WorldMazeSight Sight { get; }
+        public MazeAudience Audience { get; }
+        public Entity Near { get; }
+        public Entity Far { get; }
+        public RecordingConnection NearConnection { get; }
+        public RecordingConnection FarConnection { get; }
+        public Entity Monster { get; private set; }
+        public MonsterBody Body => Creatures.BodyOf(Monster)!;
+        public int Actor => World.Get<ActorComponent>(Monster).Identifier;
+
+        /// <summary>
+        /// The near player loads the maze as the maze service has it: it is placed, then the maze starts and brings the monster. The far
+        /// player comes after, and is shown what is around it.
+        /// </summary>
+        public void Start()
+        {
+            Sight.Arrive(Near, Maze);
+
+            Assert.IsTrue(Maze.TryStart());
+
+            Monster = Creatures.FindMonsters((_, _) => true).Single();
+
+            Sight.Arrive(Far, Maze);
+            Creatures.ShowAllTo(Far);
+        }
+
+        public void Walk(Entity player, Vector3 position)
+        {
+            World.Set(player, World.Get<WorldComponent>(player) with { Position = position });
+            Audience.Relocate(player, position);
+        }
+
+        public void Advance(int steps)
+        {
+            for (var index = 0; index < steps; index++)
+            {
+                _time.Advance(SimulationClock.Period);
+                _clock.Tick();
+                Creatures.Step(SimulationClock.Period);
+            }
+        }
+
+        public void Dispose()
+        {
+            Maze.Close();
+            World.Destroy(World);
+        }
+    }
+
+    private static async Task WithSightAsync(Func<SightArena, Task> test)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            using var arena = new SightArena(folder);
+
+            await test(arena);
+        }
+
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    private static PlayerFrame[] Told(RecordingConnection connection, WorldOpcode opcode) =>
+        connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.World, (byte)opcode)).ToArray();
+
+    private static int Walks(RecordingConnection connection) =>
+        connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Move, (byte)MoveOpcode.MoveBt));
+
+    /// <summary>
+    /// In an open maze a monster is told, and what it does goes, to the players who see it and to nobody else: the player far away
+    /// is shown nothing when it comes in and hears nothing of the monster.
+    /// </summary>
+    [TestMethod]
+    public Task AMonsterIsToldOnlyToThePlayersWhoSeeIt() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+
+        Assert.IsTrue(arena.Body.MoveTo(arena.World.Get<WorldComponent>(arena.Monster).Position + new Vector3(2000f, 0f, 0f), run: true));
+
+        arena.Advance(10);
+
+        await MetricAssertions.UntilAsync(() => Walks(arena.NearConnection) > 0, "the near player sees the monster walk");
+
+        Assert.HasCount(1, Told(arena.NearConnection, WorldOpcode.OtherInfosMonster), "the near player is shown the monster when it appears");
+        Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the far player is shown no monster");
+        Assert.AreEqual(0, Walks(arena.FarConnection), "the far player hears nothing of the walk");
+    });
+
+    /// <summary>
+    /// A player who comes into the sight of a monster is shown it as a player who comes in late is: the monster, then the walk it is
+    /// on from where it is.
+    /// </summary>
+    [TestMethod]
+    public Task APlayerWhoComesIntoSightOfAMonsterIsShownItWithItsWalk() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+
+        Assert.IsTrue(arena.Body.MoveTo(arena.World.Get<WorldComponent>(arena.Monster).Position + new Vector3(2000f, 0f, 0f), run: true));
+
+        arena.Advance(10);
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OtherInfosMonster).Length == 1 && Walks(arena.FarConnection) > 0,
+            "the player is shown the monster and its walk");
+
+        var walk = arena.FarConnection.Frames.Select(PlayerFrame.Open).First(e => e.Is(GroupOpcode.Move, (byte)MoveOpcode.MoveBt));
+
+        Assert.AreEqual(arena.World.Get<WorldComponent>(arena.Monster).Position.X, walk.X, 1f, "the walk starts where the monster is");
+    });
+
+    /// <summary>
+    /// A player who goes out of the sight of a monster is told it is gone, as the others around are not.
+    /// </summary>
+    [TestMethod]
+    public Task APlayerWhoGoesOutOfSightOfAMonsterIsToldItIsGone() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OtherInfosMonster).Length == 1, "the player is shown the monster");
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell * 4f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OutInfoMonster).Length == 1, "the player is told the monster is gone");
+
+        CollectionAssert.AreEqual(new[] { arena.Actor }, Told(arena.FarConnection, WorldOpcode.OutInfoMonster)[0].Actors);
+        Assert.IsEmpty(Told(arena.NearConnection, WorldOpcode.OutInfoMonster), "the player who stays near is told nothing");
+    });
+
+    /// <summary>
+    /// A monster that crosses the edge of a cell comes into the sight of the players of the cells it comes to, with what it does
+    /// there, and out of the sight of those of the cells it leaves.
+    /// </summary>
+    [TestMethod]
+    public Task AMonsterThatCrossesTheEdgeOfACellIsToldToThoseWhoComeToSeeItAndRemovedFromThoseWhoDoNot() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+        arena.Walk(arena.Far, new Vector3((SightArena.Cell * 3f) + 100f, 100f, 0f));
+
+        Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the player is too far to be shown the monster");
+
+        arena.Body.Teleport(new Vector3((SightArena.Cell * 2f) + 100f, 550f, 0f));
+        arena.Advance(1);
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoMonster).Length == 1 && Told(arena.NearConnection, WorldOpcode.OutInfoMonster).Length == 1,
+            "the one who comes to see the monster is shown it and the one who no longer does is told it is gone");
+
+        CollectionAssert.AreEqual(new[] { arena.Actor }, Told(arena.NearConnection, WorldOpcode.OutInfoMonster)[0].Actors);
+    });
 
     private static Entity Placed(World world, OpenWorker.DependencyInjection.ArchComponentProvider provider, RecordingConnection connection, int person, Vector3 position)
     {

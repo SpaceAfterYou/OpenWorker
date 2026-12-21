@@ -1,7 +1,9 @@
+using System.Numerics;
 using Arch.Core;
 using Microsoft.Extensions.Options;
 using OpenWorker.Channel;
 using OpenWorker.Extensions;
+using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Lua;
 
 namespace OpenWorker.MazeServer.Services;
@@ -42,6 +44,8 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
         {
             grid = new ServiceChannel(CellSize);
             _grids.Add(maze, grid);
+
+            maze.Creatures.UseSight(CellSize);
         }
 
         if (grid.Contains(player))
@@ -51,6 +55,25 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
 
         grid.Join(player, world);
         grid.ShowAround(player, world);
+
+        maze.Creatures.PlaceInSight(player, world.TryGet(player, out WorldComponent place) ? place.Position : Vector3.Zero);
+    }
+
+    /// <summary>
+    /// The player has been put at a place of the maze: those who come into its sight and go out of it are told, and the player is
+    /// told about the players and the monsters it comes to see and that are gone.
+    /// </summary>
+    public void Relocate(Entity player, Vector3 position)
+    {
+        if (!world.IsAlive(player) || !world.TryGet(player, out LuaMaze? maze) || maze is not { IsWorld: true } ||
+            !_grids.TryGetValue(maze, out var grid) || !grid.Contains(player))
+        {
+            return;
+        }
+
+        grid.Relocate(player, position, world);
+
+        maze.Creatures.PlaceInSight(player, position);
     }
 
     /// <summary>
