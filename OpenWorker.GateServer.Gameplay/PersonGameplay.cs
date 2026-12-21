@@ -238,7 +238,7 @@ public sealed partial class PersonGameplay(
             return;
         }
 
-        // A character made a moment ago stays: the client has no message for the wait, so it gets the plain refusal.
+        // A character made less than the wait ago stays: the client has no message for the wait, so it gets the plain refusal.
         var remaining = persistent.CreatedAt + creation.Value.DeleteWait - time.GetUtcNow().UtcDateTime;
 
         if (remaining > TimeSpan.Zero)
