@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,11 +22,16 @@ using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Cache;
 using OpenWorker.Hotspot.Cache.Types;
 using OpenWorker.Hotspot.Handler.DataTypes;
+using OpenWorker.Hotspot.Messages.Response.Person.Values;
+using OpenWorker.Hotspot.Messages.Response.Person.Values.Entries;
+using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Login.Requests;
+using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Requests;
 using OpenWorker.Hotspot.SoulWorker.Network;
 using OpenWorker.Persistence;
 using OpenWorker.UpdateContent.Res.Rows;
+using OpenWorker.Wire;
 using Redis.OM;
 using Redis.OM.Searching;
 using StackExchange.Redis;
@@ -147,6 +153,7 @@ public sealed class TestGateSession
                     new ReadOnlyCollection<CustomizeHairRow>([]),
                     new ReadOnlyCollection<CustomizeEyesRow>([]),
                     new ReadOnlyCollection<CustomizeSkinRow>([])),
+                new NameFilter(new ReadOnlyCollection<NameFilterRow>([FilterRow("Forbidden")])),
                 // These tests select no character: the prologue is never asked.
                 (PrologueEntry)null!,
                 Options.Create(new GameOptions { Version = "1.0", Prologue = false }),
@@ -440,5 +447,77 @@ public sealed class TestGateSession
         Assert.HasCount(1, list.Persons);
         Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Current);
         Assert.AreEqual(0, list.Persons[0].Ability.SoulVapor.Max);
+    }
+
+    private static NameFilterRow FilterRow(string word)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+
+        writer.Write(1);
+        writer.Write((short)word.Length);
+        writer.Write(Encoding.Unicode.GetBytes(word));
+        writer.Flush();
+        stream.Position = 0;
+
+        return new NameFilterRow(new BinaryReader(stream));
+    }
+
+    private static PersonCreateRequest CreateRequest(string name)
+    {
+        var equipped = new EquipItemValueEntry[ItemModuleDefines.EquippedItemCount];
+
+        Array.Fill(equipped, new EquipItemValueEntry(-1));
+
+        var person = new PersonValue(
+            -1,
+            new PersonInfoValue(name, Hero.Stella, new AppearanceValue(0, 0, 0, 0), new AppearanceValue(0, 0, 0, 0)),
+            account: 0,
+            level: 1,
+            FactionGroup.None,
+            StuffLevel.None,
+            pvpKillCount: 0,
+            new EquipItemValueEntry(-1),
+            new EquipItemValueEntry(-1),
+            equipped,
+            new TitleValue(0, 0),
+            new LeagueValue(0, string.Empty, new PersonLeagueCardValueEntry(0, 0)),
+            new AbilityValue(default, default, default, default, default, new SpeedValueEntry(1f, 1f)),
+            new PrivateShopValue(0, string.Empty),
+            new FatiguePointsValue(0, 0),
+            new RankValue(0, 0),
+            battlePose: false,
+            status: 0,
+            statusEffects: []);
+
+        using var stream = new MemoryStream();
+
+        using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+        {
+            WireBridge.Write(writer, person);
+            writer.Write(0);
+        }
+
+        stream.Position = 0;
+
+        return new PersonCreateRequest(new BinaryReader(stream));
+    }
+
+    /// <summary>
+    /// A name that holds a word of the name filter in any case is refused with the code of an invalid name; a name without
+    /// one passes the check and meets the next, which the harness's empty hero table fails.
+    /// </summary>
+    [TestMethod]
+    public async Task NameWithForbiddenWordIsRefused()
+    {
+        await using var harness = new Harness();
+
+        harness.World.Set(harness.Player, new GatePersonComponent([Entity.Null, Entity.Null]));
+
+        await harness.Person.CreateAsync(harness.Context, CreateRequest("xxFORBIDDENxx"));
+        Assert.AreEqual((ushort)PersonErrorCode.InvalidName, BitConverter.ToUInt16(harness.ReadPayload(), 2));
+
+        await harness.Person.CreateAsync(harness.Context, CreateRequest("Harmless"));
+        Assert.AreEqual((ushort)PersonErrorCode.CreateFailed, BitConverter.ToUInt16(harness.ReadPayload(), 2));
     }
 }

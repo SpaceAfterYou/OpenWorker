@@ -44,6 +44,7 @@ public sealed partial class PersonGameplay(
     LeaveManager leaving,
     WorldManager worldManager,
     PersonCreationCatalog catalog,
+    NameFilter nameFilter,
     PrologueEntry prologue,
     IOptions<GameOptions> game,
     IItemSerials serials)
@@ -62,7 +63,9 @@ public sealed partial class PersonGameplay(
             return;
         }
 
-        if (!LoginRules.IsValidPersonName(message.Person.InfoValue.Name))
+        var name = message.Person.InfoValue.Name;
+
+        if (!LoginRules.IsValidPersonName(name) || !nameFilter.IsUsable(name))
         {
             SendListError(context.Player, PersonErrorCode.InvalidName);
             return;
@@ -96,8 +99,6 @@ public sealed partial class PersonGameplay(
             SendListError(context.Player, PersonErrorCode.NoEmptySlot);
             return;
         }
-
-        var name = message.Person.InfoValue.Name;
 
         if (await database.Persons.AnyAsync(x => x.Name == name, context.CancellationToken))
         {
