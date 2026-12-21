@@ -149,6 +149,70 @@ public sealed class MonsterHidingTest
         Assert.IsFalse(stage.Body.IsOutOfReach, "A summon has died while it was gone.");
     }
 
+    /// <summary>
+    /// A monster that hides a second time counts from zero again: the death that ended its first hiding is not held to the second.
+    /// </summary>
+    [TestMethod]
+    public void AHidingThatBeginsAgainWaitsForTheDeathOfItsNewSummon()
+    {
+        using var stage = new Stage(new ActionAnimation("B_Skill_01", 2f, [Summon(Imp, 0.5f)], Hides: [new InvisibleEvent(0.5f, 0, InvisibleEvent.UntilSummonsDie, 1)]));
+
+        stage.UseSkill();
+        stage.Advance(1f);
+        Assert.IsTrue(stage.Body.IsOutOfReach);
+
+        stage.Kill(Imp);
+        stage.Advance(0.2f);
+        Assert.IsFalse(stage.Body.IsOutOfReach, "The first summon has died.");
+
+        stage.Advance(2f);
+        stage.UseSkill();
+        stage.Advance(1f);
+
+        Assert.HasCount(1, stage.Others(), "The new summon is here.");
+        Assert.IsTrue(stage.Body.IsOutOfReach, "It has gone again, and the first death is not counted.");
+
+        stage.Advance(2f);
+        Assert.IsTrue(stage.Body.IsOutOfReach, "The new summon lives.");
+
+        stage.Kill(Imp);
+        stage.Advance(0.2f);
+        Assert.IsFalse(stage.Body.IsOutOfReach, "The new summon has died.");
+    }
+
+    /// <summary>
+    /// The death of a summon is told to the monster that brought it in, not to another that came in with the number of that
+    /// monster after it had left the maze.
+    /// </summary>
+    [TestMethod]
+    public void TheDeathOfASummonIsNotToldToWhoTookTheNumberOfItsGoneSummoner()
+    {
+        using var stage = new Stage(
+            new ActionAnimation("B_Skill_01", 2f, [Summon(Imp, 0.2f)]),
+            new ActionAnimation("B_Skill_02", 2f, [], Hides: [new InvisibleEvent(0.2f, 0, InvisibleEvent.UntilSummonsDie, 1)]));
+
+        var summoner = stage.Body.Entity;
+
+        stage.UseSkill();
+        stage.Advance(0.5f);
+        Assert.HasCount(1, stage.Others(), "The summon is here.");
+
+        stage.RemoveBody();
+
+        var other = stage.BringOther();
+
+        Assert.AreEqual(summoner.Id, other.Entity.Id, "The new monster has the number the summoner had.");
+
+        stage.UseSkill(other);
+        stage.Advance(0.5f);
+        Assert.IsTrue(other.IsOutOfReach);
+
+        stage.Kill(Imp);
+        stage.Advance(0.2f);
+
+        Assert.IsTrue(other.IsOutOfReach, "The summon of another monster has died.");
+    }
+
     private const int Imp = 1001;
     private const int Wisp = 1002;
     private const int Bat = 1003;
@@ -160,27 +224,36 @@ public sealed class MonsterHidingTest
     }
 
     /// <summary>
-    /// A maze with a monster that plays one animation as its skill, and three other kinds of monster to bring in or to die.
+    /// A maze with a monster that plays one animation as its skill, three other kinds of monster to bring in or to die, and a
+    /// kind that plays an animation of its own.
     /// </summary>
     private sealed class Stage : IDisposable
     {
         private const int Skill = 1300000001;
+        private const int OtherSkill = 1300000002;
         private const int Hider = 1000;
+        private const int OtherHider = 1004;
         private const string ActionName = "MOB_Hider";
+        private const string OtherActionName = "MOB_OtherHider";
 
         private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory();
         private readonly FakeTimeProvider _time = new();
         private readonly SimulationClock _clock;
         private readonly World _world = World.Create();
         private readonly LuaMaze _maze;
+        private readonly Vector3 _place;
 
-        public Stage(ActionAnimation animation)
+        public Stage(ActionAnimation animation, ActionAnimation? other = null)
         {
             File.WriteAllText(Path.Join(_folder.FullName, "Ai_Still.lua"), "function Initial_Normal(self, monster)\n  local ai = monster:GetAi()\n  ai:SetAiCheckTime(0.1)\nend\n");
 
-            var skills = new ReadOnlyCollection<SkillRow>([TestRows.Build<SkillRow>(("Id", Skill), ("AnimationStart", animation.Name))]);
+            var skills = new ReadOnlyCollection<SkillRow>([
+                TestRows.Build<SkillRow>(("Id", Skill), ("AnimationStart", animation.Name)),
+                TestRows.Build<SkillRow>(("Id", OtherSkill), ("AnimationStart", other?.Name ?? string.Empty))
+            ]);
             var monsters = new ReadOnlyCollection<MonsterRow>([
                 TestRows.Build<MonsterRow>(("Id", Hider), ("AiScript", "Ai_Still"), ("ActionFile", ActionName), ("Skill1", Skill)),
+                TestRows.Build<MonsterRow>(("Id", OtherHider), ("AiScript", "Ai_Still"), ("ActionFile", OtherActionName), ("Skill1", OtherSkill)),
                 TestRows.Build<MonsterRow>(("Id", Imp), ("AiScript", "Ai_Still")),
                 TestRows.Build<MonsterRow>(("Id", Wisp), ("AiScript", "Ai_Still")),
                 TestRows.Build<MonsterRow>(("Id", Bat), ("AiScript", "Ai_Still"))
@@ -188,6 +261,11 @@ public sealed class MonsterHidingTest
             var actions = new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance) { Folder = _folder.FullName };
 
             actions.Add(ActionName, ActionFile.Of(animation));
+
+            if (other is not null)
+            {
+                actions.Add(OtherActionName, ActionFile.Of(other));
+            }
 
             _clock = TestMazes.Clock(_time);
 
@@ -215,13 +293,19 @@ public sealed class MonsterHidingTest
             _maze.SpawnSector(1);
 
             Body = _maze.Creatures.BodyOf(_maze.Creatures.FindMonsters((_, _) => true).Single())!;
+            _place = Body.Position;
         }
 
         public MonsterBody Body { get; }
 
-        public void UseSkill()
+        /// <summary>
+        /// The monster plays its skill at the player; the hider, unless another is given.
+        /// </summary>
+        public void UseSkill(MonsterBody? monster = null)
         {
-            Assert.IsTrue(Body.UseSkill(Body.GetSkill(0)!, new AiTarget(100, Body.Position + new Vector3(0f, -300f, 0f), 50f, 0f, 1, 1, false)));
+            monster ??= Body;
+
+            Assert.IsTrue(monster.UseSkill(monster.GetSkill(0)!, new AiTarget(100, monster.Position + new Vector3(0f, -300f, 0f), 50f, 0f, 1, 1, false)));
         }
 
         public void Advance(float seconds)
@@ -248,6 +332,22 @@ public sealed class MonsterHidingTest
         public void Bring(int monster)
         {
             _maze.Creatures.CreateMonstersAt(monster, [Body.Position], 0f, 1);
+        }
+
+        /// <summary>
+        /// The hider leaves the maze without dying, as when a script takes it away.
+        /// </summary>
+        public void RemoveBody()
+        {
+            _maze.Creatures.Remove(Body.Entity);
+        }
+
+        /// <summary>
+        /// A monster of the kind that plays the other animation comes in where the hider stood.
+        /// </summary>
+        public MonsterBody BringOther()
+        {
+            return _maze.Creatures.BodyOf(_maze.Creatures.CreateMonstersAt(OtherHider, [_place], 0f, 1).Single())!;
         }
 
         /// <summary>
