@@ -9,7 +9,8 @@ namespace OpenWorker.Gameplay.Modules.Gestures;
 /// Which gestures a hero owns. The client's table lists the gestures it can play and the class each is for; the server's
 /// table says how each is come by. A gesture no costume is needed for is owned by every hero. One a costume set gives
 /// belongs to a hero who wears the set, and no item of this client belongs to a set, so such a gesture is owned by nobody.
-/// A gesture the server's table does not list, or the whole table being missing, counts as one nobody needs a costume for.
+/// A gesture the server's table does not list is not owned. The server's table being missing altogether counts as every
+/// gesture of the client's table being one nobody needs a costume for.
 /// </summary>
 public sealed class GestureOwnership
 {
@@ -44,6 +45,6 @@ public sealed class GestureOwnership
 
     private bool IsFree(int gesture)
     {
-        return !_gain.TryGet(gesture, out var row) || row.Gain == GestureGainRow.Free;
+        return _gain.Count == 0 || (_gain.TryGet(gesture, out var row) && row.Gain == GestureGainRow.Free);
     }
 }

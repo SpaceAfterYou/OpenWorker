@@ -67,7 +67,8 @@ public sealed class GestureService(
 
     /// <summary>
     /// The slots are kept as sent and told back when every gesture in them is one of the player's class that the player owns
-    /// and none is in two slots; otherwise nothing changes and the request is refused with its error.
+    /// and none is in two slots. A gesture the player may not keep refuses the request with its error. One in two slots
+    /// changes nothing and the client is told what the slots are, as it only reads the list of slots.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, GestureSlotUpdateRequest request)
     {
@@ -76,13 +77,20 @@ public sealed class GestureService(
 
         var kept = request.GestureList.Where(e => e != 0).ToArray();
 
-        if (!kept.All(e => Owned.CanKeep(e, hero)) || kept.Distinct().Count() != kept.Length)
+        if (!kept.All(e => Owned.CanKeep(e, hero)))
         {
             session.Send(Refusal(GestureOpcode.SlotUpdate));
             return;
         }
 
         var gesture = world.Get<GestureComponent>(context.Player);
+
+        if (kept.Distinct().Count() != kept.Length)
+        {
+            session.Send(new GestureSlotLoadResponse { Gestures = gesture.Collection });
+            return;
+        }
+
         var slots = request.GestureList.ToArray();
 
         world.Set(context.Player, gesture with { Collection = slots });

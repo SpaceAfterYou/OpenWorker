@@ -26,6 +26,7 @@ public sealed class GestureOwnershipTest
     private const int LilyGesture = 3000;
     private const int ErwinGesture = 2000;
     private const int LilyCostumeGesture = 3200;
+    private const int LilyUnlisted = 3001;
     private const int NotInTheTable = 9999;
     private const byte ErrorFlag = 0x80;
 
@@ -35,19 +36,29 @@ public sealed class GestureOwnershipTest
     private static GestureGainRow Gain(int id, ushort gain) =>
         TestRows.Build<GestureGainRow>(("Id", (ushort)id), ("Gain", gain));
 
+    private static ReadOnlyCollection<GestureRow> ClientTable() => new(
+    [
+        Shown(LilyGesture, Hero.Lily),
+        Shown(ErwinGesture, Hero.Erwin),
+        Shown(LilyCostumeGesture, Hero.Lily),
+        Shown(LilyUnlisted, Hero.Lily)
+    ]);
+
     /// <summary>
-    /// The client's table of a newer client than this one: a costume gesture is in it as well.
+    /// The server's table of a newer client than this one: a costume gesture is in the client's table as well, and one
+    /// gesture of the client's table is missing from it.
     /// </summary>
-    private static GestureOwnership Ownership() => new(
-        new ReadOnlyCollection<GestureRow>(
-        [
-            Shown(LilyGesture, Hero.Lily), Shown(ErwinGesture, Hero.Erwin), Shown(LilyCostumeGesture, Hero.Lily)
-        ]),
-        new ReadOnlyCollection<GestureGainRow>([Gain(LilyGesture, GestureGainRow.Free), Gain(LilyCostumeGesture, 1)]));
+    private static ReadOnlyCollection<GestureGainRow> ServerTable() => new(
+    [
+        Gain(LilyGesture, GestureGainRow.Free), Gain(ErwinGesture, GestureGainRow.Free), Gain(LilyCostumeGesture, 1)
+    ]);
+
+    private static GestureOwnership Ownership() => new(ClientTable(), ServerTable());
 
     /// <summary>
     /// A gesture of the client's table that no costume is needed for is played by any hero, even one of another class; one a
-    /// costume set gives is not, as no item of this client belongs to a set, and one the table does not have is not.
+    /// costume set gives is not, as no item of this client belongs to a set, and one the server's table does not list is not.
+    /// With no server's table every gesture of the client's table is played.
     /// </summary>
     [TestMethod]
     public void AGestureIsPlayedWhenItIsInTheTableAndNoCostumeIsNeededForIt()
@@ -55,10 +66,13 @@ public sealed class GestureOwnershipTest
         var ownership = Ownership();
 
         Assert.IsTrue(ownership.CanPlay(LilyGesture));
-        Assert.IsTrue(ownership.CanPlay(ErwinGesture), "The server's table has no row for it: it is free.");
+        Assert.IsTrue(ownership.CanPlay(ErwinGesture));
         Assert.IsFalse(ownership.CanPlay(LilyCostumeGesture));
+        Assert.IsFalse(ownership.CanPlay(LilyUnlisted));
         Assert.IsFalse(ownership.CanPlay(NotInTheTable));
         Assert.IsFalse(ownership.CanPlay(0));
+
+        Assert.IsTrue(new GestureOwnership(ClientTable(), new ReadOnlyCollection<GestureGainRow>([])).CanPlay(LilyUnlisted));
     }
 
     /// <summary>
@@ -72,6 +86,7 @@ public sealed class GestureOwnershipTest
         Assert.IsTrue(ownership.CanKeep(LilyGesture, Hero.Lily));
         Assert.IsFalse(ownership.CanKeep(LilyGesture, Hero.Erwin));
         Assert.IsFalse(ownership.CanKeep(LilyCostumeGesture, Hero.Lily));
+        Assert.IsFalse(ownership.CanKeep(LilyUnlisted, Hero.Lily));
         Assert.IsFalse(ownership.CanKeep(NotInTheTable, Hero.Lily));
     }
 
@@ -87,8 +102,8 @@ public sealed class GestureOwnershipTest
         district.Ecs,
         new ChannelAudience(district.Ecs, district.Channels),
         new NoDatabase(),
-        new ReadOnlyCollection<GestureRow>([Shown(LilyGesture, Hero.Lily), Shown(LilyCostumeGesture, Hero.Lily)]),
-        new ReadOnlyCollection<GestureGainRow>([Gain(LilyCostumeGesture, 1)]));
+        ClientTable(),
+        ServerTable());
 
     private static GestureShowRequest Show(int gesture)
     {
@@ -151,10 +166,41 @@ public sealed class GestureOwnershipTest
     }
 
     /// <summary>
-    /// A slot update that holds a gesture the player may not keep is answered with the error of the request and the slots stay.
+    /// A slot update that holds a gesture the player may not keep, one of another class or one a costume gives, is answered
+    /// with the error of the request and the slots stay.
     /// </summary>
     [TestMethod]
     public async Task ASlotUpdateWithAGestureThePlayerMayNotKeepIsRefusedAndTheSlotsStay()
+    {
+        using var district = new DistrictHarness();
+
+        var service = Service(district);
+        var player = district.Join(100f, 100f);
+        var slots = new[] { LilyGesture, 0, 0, 0, 0, 0 };
+
+        district.Ecs.Set(player.Entity, new GestureComponent { Collection = slots });
+
+        foreach (var refused in new[] { ErwinGesture, LilyCostumeGesture })
+        {
+            await district.ResetAsync(player);
+
+            await service.OnHandleAsync(
+                new ServiceHandleContext(player.Entity, CancellationToken.None),
+                Slots(LilyGesture, refused));
+            await district.SettleAsync(player);
+
+            var refusal = player.Received().Single(e => e.Is(GroupOpcode.Gesture, (byte)((byte)GestureOpcode.SlotUpdate | ErrorFlag)));
+
+            Assert.AreEqual(GesturesModuleDefines.NotOwned, BinaryPrimitives.ReadUInt16LittleEndian(refusal.Body));
+            CollectionAssert.AreEqual(slots, district.Ecs.Get<GestureComponent>(player.Entity).Collection);
+        }
+    }
+
+    /// <summary>
+    /// A gesture put in two slots changes nothing and is not an ownership error: the client is told the slots it has.
+    /// </summary>
+    [TestMethod]
+    public async Task AGestureInTwoSlotsLeavesTheSlotsAndIsAnsweredWithTheSlotList()
     {
         using var district = new DistrictHarness();
 
@@ -168,12 +214,13 @@ public sealed class GestureOwnershipTest
 
         await service.OnHandleAsync(
             new ServiceHandleContext(player.Entity, CancellationToken.None),
-            Slots(LilyGesture, LilyCostumeGesture));
+            Slots(LilyGesture, LilyGesture));
         await district.SettleAsync(player);
 
-        var refusal = player.Received().Single(e => e.Is(GroupOpcode.Gesture, (byte)((byte)GestureOpcode.SlotUpdate | ErrorFlag)));
+        var received = player.Received();
 
-        Assert.AreEqual(GesturesModuleDefines.NotOwned, BinaryPrimitives.ReadUInt16LittleEndian(refusal.Body));
+        Assert.IsFalse(received.Any(e => e.Is(GroupOpcode.Gesture, (byte)((byte)GestureOpcode.SlotUpdate | ErrorFlag))));
+        Assert.IsTrue(received.Any(e => e.Is(GroupOpcode.Gesture, (byte)GestureOpcode.SlotLoad)));
         CollectionAssert.AreEqual(slots, district.Ecs.Get<GestureComponent>(player.Entity).Collection);
     }
 }
