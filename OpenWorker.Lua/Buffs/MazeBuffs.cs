@@ -755,6 +755,15 @@ public sealed partial class MazeBuffs
                     Restore(carrier, actor, player, change);
                     break;
 
+                case BuffChangeKind.CooldownsEnded:
+                    // The client ends its own cooldowns when the buff comes; the player's are the server's to end.
+                    if (player)
+                    {
+                        SkillUse.EndCooldowns(_ecs, carrier);
+                    }
+
+                    break;
+
                 case BuffChangeKind.Recounted:
                     recount = true;
                     break;

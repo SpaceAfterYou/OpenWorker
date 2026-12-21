@@ -201,6 +201,11 @@ public sealed class BuffBook
     public float CooldownRate { get; private set; }
 
     /// <summary>
+    /// The skills of the carrier start no cooldown.
+    /// </summary>
+    public bool IgnoresCooldown { get; private set; }
+
+    /// <summary>
     /// The skills of the carrier take no soul gauge.
     /// </summary>
     public bool FreeSoulGauge { get; private set; }
@@ -284,7 +289,7 @@ public sealed class BuffBook
         var control = BuffControl.None;
         DefenseType? defense = null;
         var cooldown = 0f;
-        var freeCooldown = 0f;
+        var noCooldown = false;
         var freeSoul = false;
         var stamina = 0f;
         var soul = 0f;
@@ -322,14 +327,14 @@ public sealed class BuffBook
                     defense = DefenseType.Invincible;
                     break;
 
-                // The share of the free skills is the strongest of them, added to what the other buffs take off.
+                // The share of the free skills is the strongest of them.
                 case BuffEffect.FreeSkills when definition.Stat1.Type == FreeSkillsStat:
-                    freeCooldown = Math.Max(freeCooldown, buff.Values[0]);
+                    cooldown = Math.Max(cooldown, buff.Values[0]);
                     freeSoul = true;
                     break;
 
                 case BuffEffect.Cooldown:
-                    cooldown += buff.Values[0] * Percent;
+                    noCooldown = true;
                     break;
 
                 case BuffEffect.StaminaCost:
@@ -409,7 +414,8 @@ public sealed class BuffBook
 
         Control = control;
         Defense = defense;
-        CooldownRate = cooldown + freeCooldown;
+        CooldownRate = cooldown;
+        IgnoresCooldown = noCooldown;
         FreeSoulGauge = freeSoul;
         StaminaCostDown = stamina;
         SoulCostDown = soul;

@@ -62,7 +62,7 @@ public enum BuffEffect : ushort
     /// <summary>The gold the carrier gets is more by the value, in percent.</summary>
     GoldRate = 19,
 
-    /// <summary>The cooldowns of the carrier are shorter by its first value, in hundredths of a percent.</summary>
+    /// <summary>The skills of the carrier start no cooldown while it lasts, and the cooldowns running when it begins end. Its values are not read.</summary>
     Cooldown = 17,
 
     /// <summary>What a skill costs in stamina is less by its first value, in percent.</summary>
