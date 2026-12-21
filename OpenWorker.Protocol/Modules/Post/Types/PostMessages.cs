@@ -43,5 +43,10 @@ public static class PostMessages
 
     public const int NoRoom = 55308;
 
+    /// <summary>
+    /// The letter carries an appearance the person owns already: its text says that an appearance already owned cannot be bought.
+    /// </summary>
+    public const int AppearanceOwned = 52321;
+
     public const int AccountLetterNotDeleted = 55619;
 }

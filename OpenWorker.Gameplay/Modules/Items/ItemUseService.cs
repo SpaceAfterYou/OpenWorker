@@ -173,7 +173,7 @@ public sealed partial class ItemUseService(
             ItemUseType.CASUAL_DECREASE_ENTER_LIMIT => TakeBackCasualEntry(player, item),
             ItemUseType.FEVER => UseFever(),
             ItemUseType.APPEARANCE => UseAppearance(player, item, row),
-            ItemUseType.SHAPE when classify.Group == AppearanceGroup => UseAppearance(player, item, row),
+            ItemUseType.SHAPE when classify.Group == ItemCatalog.AppearanceGroup => UseAppearance(player, item, row),
             _ => ItemUseResult.Refused()
         };
 
