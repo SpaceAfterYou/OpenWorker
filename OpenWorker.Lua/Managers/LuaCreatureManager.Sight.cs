@@ -322,6 +322,13 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
+        if (creatures.Count == 0)
+        {
+            Broadcast(in message);
+
+            return;
+        }
+
         if (Sight is not { } sight || Players.Count == 0)
         {
             Broadcast(in message);
