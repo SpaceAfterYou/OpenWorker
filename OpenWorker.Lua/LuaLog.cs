@@ -129,9 +129,6 @@ internal static partial class LuaLog
     [LoggerMessage(Level = LogLevel.Debug, Message = "Escort of monster {Monster}: point {Point}, {Status}")]
     public static partial void EscortStatus(this ILogger logger, int monster, int point, OpenWorker.Hotspot.Modules.Maze.Types.EscortStatus status);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call SetMonsterAllowPassiveType: monster {Monster}, type {Type}")]
-    public static partial void IgnoredSetMonsterAllowPassiveType(this ILogger logger, int monster, int type);
-
     [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored script call SetMonsterDefenceType: monster {Monster}, type {Type}, {Seconds} s")]
     public static partial void IgnoredSetMonsterDefenceType(this ILogger logger, int monster, int type, float seconds);
 

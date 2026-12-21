@@ -368,7 +368,9 @@ public partial class LuaMaze
             return;
         }
 
-        var standing = strike.Targets.Select((target, i) => (Target: target, Part: strike.Parts[i])).Where(e => Ecs.IsAlive(e.Target) && Ecs.Get<CreatureComponent>(e.Target).Health > 0).ToArray();
+        var kind = actions.GetPassiveType(strike.Skill);
+        var standing = strike.Targets.Select((target, i) => (Target: target, Part: strike.Parts[i]))
+            .Where(e => Ecs.IsAlive(e.Target) && Ecs.Get<CreatureComponent>(e.Target).Health > 0 && creatureManager.AllowsPassiveType(e.Target, kind)).ToArray();
         var targets = standing.Select(e => e.Target).ToArray();
 
         if (targets.Length == 0)

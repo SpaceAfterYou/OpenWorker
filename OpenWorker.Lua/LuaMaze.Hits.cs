@@ -43,6 +43,23 @@ public partial class LuaMaze
             return;
         }
 
+        // A monster that a script has limited to other kinds of skill is not hit by this one.
+        var kind = actions.GetPassiveType(skill);
+
+        if (targets.Any(e => !creatureManager.AllowsPassiveType(e, kind)))
+        {
+            var allowed = Enumerable.Range(0, targets.Length).Where(i => creatureManager.AllowsPassiveType(targets[i], kind)).ToArray();
+
+            targets = [.. allowed.Select(i => targets[i])];
+            shares = shares is null ? null : [.. allowed.Select(i => shares[i])];
+            parts = parts is null ? null : [.. allowed.Select(i => parts[i])];
+
+            if (targets.Length == 0)
+            {
+                return;
+            }
+        }
+
         var attacker = Ecs.Get<WorldComponent>(player);
 
         var attackerStats = combat.GetPlayer(Ecs, player);
@@ -162,8 +179,6 @@ public partial class LuaMaze
         {
             GiveBackOnKill(player, attackerStats, dead.Length);
         }
-
-        var kind = actions.GetPassiveType(skill);
 
         foreach (var ((identifier, place, _), hit) in dead)
         {

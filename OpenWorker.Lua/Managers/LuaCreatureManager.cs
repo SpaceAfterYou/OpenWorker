@@ -611,7 +611,7 @@ public sealed partial class LuaCreatureManager
         var armorShare = before.SuperArmor > 0f && before.MaxSuperArmor > 0f ? before.SuperArmor / before.MaxSuperArmor : 1f;
         var health = state.Health > 0 ? Math.Max(1, (int)(after.Stats.MaxHealth * share)) : 0;
 
-        after = after with { SuperArmor = (int)(after.MaxSuperArmor * armorShare), LastCountedHit = before.LastCountedHit };
+        after = after with { SuperArmor = (int)(after.MaxSuperArmor * armorShare), LastCountedHit = before.LastCountedHit, AllowedPassiveTypes = before.AllowedPassiveTypes };
 
         // What the fight did to the monster is not in its table: an armor that is broken stays broken until its time is up,
         // then comes back whole at the new gauge, and a defense its mind forced on it (an escape, the way home) stays until the
@@ -781,6 +781,28 @@ public sealed partial class LuaCreatureManager
     {
         return Bodies.TryGetValue(creature, out var body) && body.IsOutOfReach || Helpers.Defended.Contains(creature) ||
                ecs.Get<MonsterCombatComponent>(creature).IsDefensiveWeapon;
+    }
+
+    /// <summary>
+    /// Every monster of the kind that is in the maze now is limited to one more kind of skill: the ones that come later are not.
+    /// </summary>
+    public void AllowPassiveType(int identifier, int type)
+    {
+        foreach (var creature in Creatures)
+        {
+            if (ecs.IsAlive(creature) && ecs.Get<ActorComponent>(creature).Type == ActorType.Monster && ecs.Get<CreatureComponent>(creature).Identifier == identifier)
+            {
+                ecs.Set(creature, ecs.Get<MonsterCombatComponent>(creature).AllowingPassiveType(type));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a skill of the kind can hurt the monster, which a script may have limited to other kinds.
+    /// </summary>
+    internal bool AllowsPassiveType(Entity monster, int type)
+    {
+        return !ecs.IsAlive(monster) || ecs.Get<MonsterCombatComponent>(monster).AllowsPassiveType(type);
     }
 
     public Entity? FindMonster(int identifier)

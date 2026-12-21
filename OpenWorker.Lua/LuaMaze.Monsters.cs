@@ -14,11 +14,14 @@ public partial class LuaMaze
         Logger.IgnoredChangeMonster(from, to);
     }
 
+    /// <summary>
+    /// The monsters of the kind that stand in the maze are hurt only by skills of the kinds the script has named for them; each
+    /// call names one more. Monsters that appear later are not limited.
+    /// </summary>
     [LuaMember]
     public void SetMonsterAllowPassiveType(int monster, int type)
     {
-        NotDone("SetMonsterAllowPassiveType");
-        Logger.IgnoredSetMonsterAllowPassiveType(monster, type);
+        creatureManager.AllowPassiveType(monster, type);
     }
 
     [LuaMember]

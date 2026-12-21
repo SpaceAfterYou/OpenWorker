@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using Arch.Core;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Buffs;
@@ -94,6 +95,21 @@ public readonly record struct MonsterCombatComponent
     /// A defensive weapon: a player gets on it and fires it. Nothing can hurt it.
     /// </summary>
     public bool IsDefensiveWeapon { get; init; }
+
+    /// <summary>
+    /// The kinds of skill a script has limited the monster to; none while it is limited to no kind, which lets every skill hurt it.
+    /// </summary>
+    public ImmutableHashSet<int>? AllowedPassiveTypes { get; init; }
+
+    /// <summary>
+    /// Whether a skill of the kind can hurt the monster.
+    /// </summary>
+    public bool AllowsPassiveType(int type) => AllowedPassiveTypes is not { Count: > 0 } allowed || allowed.Contains(type);
+
+    /// <summary>
+    /// The monster limited to one more kind of skill; the kinds it was limited to before stay.
+    /// </summary>
+    public MonsterCombatComponent AllowingPassiveType(int type) => this with { AllowedPassiveTypes = (AllowedPassiveTypes ?? []).Add(type) };
 }
 
 public sealed class CombatTables(
