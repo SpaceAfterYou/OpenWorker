@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
@@ -13,8 +15,18 @@ namespace OpenWorker.Persistence;
 /// change writes go in the same transaction as the change. A change whose commit throws may have landed all the same: it is
 /// looked up by the key it wrote under, once the transaction that was lost has ended, and answers as if the answer had come.
 /// </summary>
-public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory, TimeProvider? time = null) : IExchangeStore
+public sealed partial class ExchangeStore(IDbContextFactory<PersistenceContext> factory, TimeProvider? time = null, ILogger<ExchangeStore>? logger = null) : IExchangeStore
 {
+    /// <summary>
+    /// How many times in all the lookup of a lost commit is made when it keeps failing itself, and how long the store waits
+    /// between two.
+    /// </summary>
+    private const int SettleAttempts = 3;
+
+    private static readonly TimeSpan SettleDelay = TimeSpan.FromMilliseconds(200);
+
+    private readonly ILogger _logger = logger ?? NullLogger<ExchangeStore>.Instance;
+
     private DateTime Now => (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
     #region The items a person keeps an eye on
@@ -493,10 +505,11 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
     /// Runs a change that is written in one transaction. When its commit throws, the transaction may have landed all the same:
     /// <paramref name="settle"/> is asked, in a context of its own, after the rows the lost transaction held are free (so it
     /// has ended, one way or the other, and cannot land later), whether what the change wrote is there; it answers as the
-    /// change would have, or nothing, and then the failure goes on. A failure before the commit is not settled: the
-    /// transaction is rolled back. The change names what it wrote just before it commits.
+    /// change would have, or nothing, and then the failure goes on. A lookup that fails itself is made again a few times;
+    /// when none of them gets an answer, the failure of the commit goes on, not the failure of the lookup. A failure before
+    /// the commit is not settled: the transaction is rolled back. The change names what it wrote just before it commits.
     /// </summary>
-    private static async Task<T> SettledAsync<T, TWritten>(
+    private async Task<T> SettledAsync<T, TWritten>(
         Func<Action<TWritten>, Task<T>> change,
         Func<TWritten, Task<T?>> settle,
         CancellationToken cancellationToken)
@@ -516,7 +529,7 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
 
         catch (Exception) when (committing && !cancellationToken.IsCancellationRequested)
         {
-            if (await settle(written!) is { } landed)
+            if (await SettleAsync(settle, written!, cancellationToken) is { } landed)
             {
                 return landed;
             }
@@ -524,6 +537,36 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
             throw;
         }
     }
+
+    /// <summary>
+    /// Asks <paramref name="settle"/> again while it fails, up to <see cref="SettleAttempts"/> times in all: it holds a row and
+    /// reads, so asking twice changes nothing. Null when it said the change did not land, and when it never answered.
+    /// </summary>
+    private async Task<T?> SettleAsync<T, TWritten>(Func<TWritten, Task<T?>> settle, TWritten written, CancellationToken cancellationToken)
+        where T : struct
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await settle(written);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogSettleFailed(_logger, exception, attempt, SettleAttempts);
+
+                if (attempt == SettleAttempts)
+                {
+                    return null;
+                }
+            }
+
+            await Task.Delay(SettleDelay, cancellationToken);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Looking up whether a lost commit of the exchange landed failed (attempt {Attempt} of {Attempts})")]
+    private static partial void LogSettleFailed(ILogger logger, Exception exception, int attempt, int attempts);
 
     /// <summary>
     /// Why a purchase found nothing to take, read after the statement that decided.

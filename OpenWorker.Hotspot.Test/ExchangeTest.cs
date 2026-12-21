@@ -832,4 +832,31 @@ public sealed class ExchangeTest
 
         await store.RecallAsync(missed.Serial, seller, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
     }
+
+    /// <summary>
+    /// The lookup of a lost commit that fails is made again, and finds what landed; when none of the lookups gets an answer,
+    /// the failure of the commit goes on, not the failure of the lookup.
+    /// </summary>
+    [TestMethod]
+    public async Task ALookupOfALostCommitThatFailsIsMadeAgain()
+    {
+        var (_, person) = await CreatePersonAsync("lostlooker");
+
+        var once = new LostCommit(landed: true) { LookupFailures = 1 };
+        var found = await StoreWith(once).AddWaitingAsync(Draft(person), 10);
+
+        Assert.AreEqual(ExchangeOutcome.Done, found.Outcome, "the listing that landed is found by the second lookup");
+        Assert.AreEqual(0, once.LookupFailures, "the first lookup did fail");
+
+        var always = new LostCommit(landed: true) { LookupFailures = 10 };
+
+        await Assert.ThrowsExactlyAsync<TimeoutException>(() => StoreWith(always).AddWaitingAsync(Draft(person), 10));
+
+        var store = new ExchangeStore(Factory);
+
+        foreach (var listing in await store.ListMineAsync(person))
+        {
+            await store.RecallAsync(listing.Serial, person, e => ExchangeListings.ReturnLetter(e, DateTime.UtcNow));
+        }
+    }
 }
