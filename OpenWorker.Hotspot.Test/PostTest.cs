@@ -735,6 +735,7 @@ public sealed class PostTest
         Assert.AreEqual(50, letter.Items.Single().Endurance, "with the items made for it");
         Assert.IsEmpty(await store.ListAccountAsync(account));
     }
+
     /// <summary>
     /// A commit whose answer is lost after the database took it, or before it did, as the test says.
     /// </summary>

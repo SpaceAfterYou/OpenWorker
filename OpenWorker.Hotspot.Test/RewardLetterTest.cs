@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Arch.Core;
 using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Domain.Components;
@@ -56,6 +57,8 @@ public sealed class RewardLetterTest
         Assert.AreEqual(GameLetters.OwnText, letter.SubType, "the client has no row of attendance: the letter shows its own text");
 
         await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.AccountRecv) == 1, "the person is told of the letter");
+
+        Assert.AreEqual((short)1, f.UnreadOf(PostOpcode.AccountRecv), "the notice carries the unread letters of the account");
     }
 
     /// <summary>
@@ -85,6 +88,7 @@ public sealed class RewardLetterTest
         await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.Recv) == 1, "the person is told of the letter");
 
         Assert.AreEqual(0, f.Received(PostOpcode.AccountRecv));
+        Assert.AreEqual((short)1, f.UnreadOf(PostOpcode.Recv), "the notice carries the unread letters of the person, not of the account");
     }
 
     /// <summary>
@@ -112,6 +116,8 @@ public sealed class RewardLetterTest
         Assert.HasCount(0, f.Post.Letters, "the box of the account gets nothing");
 
         await MetricAssertions.UntilAsync(() => f.Received(PostOpcode.Recv) == 1, "the person is told of the letter");
+
+        Assert.AreEqual((short)1, f.UnreadOf(PostOpcode.Recv), "the notice carries the unread letters of the person");
     }
 
     [TestMethod]
@@ -295,6 +301,16 @@ public sealed class RewardLetterTest
         public int Received(PostOpcode command)
         {
             return _connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Post, (byte)command));
+        }
+
+        /// <summary>
+        /// The count of unread letters the first notice of a command opens with: both notices of a letter start with it.
+        /// </summary>
+        public short UnreadOf(PostOpcode command)
+        {
+            var notice = _connection.Frames.Select(PlayerFrame.Open).First(e => e.Is(GroupOpcode.Post, (byte)command));
+
+            return BinaryPrimitives.ReadInt16LittleEndian(notice.Body);
         }
 
         public void Dispose()

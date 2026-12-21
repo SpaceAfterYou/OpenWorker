@@ -92,13 +92,20 @@ public sealed partial class InventoryRewardGranter(
         var delivery = DeliveryOf(source);
 
         // Without a post, or for a person that has no account here, nothing can go by letter.
-        if (delivery == Delivery.Bag || post is null || !world.IsAlive(player) ||
-            !world.TryGet<ClaimsComponent>(player, out var claims) || !world.TryGet<ActorComponent>(player, out var actor))
+        if (delivery == Delivery.Bag || post is null || !world.IsAlive(player) || !world.TryGet<ClaimsComponent>(player, out var claims))
         {
             return ValueTask.FromResult(TryGrant(player, reward));
         }
 
-        return ValueTask.FromResult(TryGrantOrMail(player, new Mailbox(claims.Account, actor.Identifier), reward, source, delivery));
+        // Only a letter to a person needs the person; the others go to the account.
+        var hasActor = world.TryGet<ActorComponent>(player, out var actor);
+
+        if (!hasActor && ToPerson(source))
+        {
+            return ValueTask.FromResult(TryGrant(player, reward));
+        }
+
+        return ValueTask.FromResult(TryGrantOrMail(player, new Mailbox(claims.Account, hasActor ? actor.Identifier : 0), reward, source, delivery));
     }
 
     /// <summary>
@@ -228,8 +235,6 @@ public sealed partial class InventoryRewardGranter(
     /// </summary>
     private async Task MailAsync(Entity player, Mailbox box, RewardSource source, (int Item, int Count)[] items, long gold)
     {
-        var account = box.Account;
-
         PostPersistent? letter = null;
         PostPersistent? pending = null;
         long serial = 0;
@@ -267,12 +272,12 @@ public sealed partial class InventoryRewardGranter(
             catch (Exception e) when (attempt == 0)
             {
                 // The pending letter is written at once.
-                LogLetterRetried(e, account, source, 1);
+                LogLetterRetried(e, box.Person, box.Account, source, 1);
             }
 
             catch (Exception e) when (attempt <= RetryDelays.Length)
             {
-                LogLetterRetried(e, account, source, attempt + 1);
+                LogLetterRetried(e, box.Person, box.Account, source, attempt + 1);
 
                 await Task.Delay(RetryDelays[attempt - 1], _time);
             }
@@ -281,11 +286,11 @@ public sealed partial class InventoryRewardGranter(
             {
                 if (pending is not null)
                 {
-                    LogLetterPending(e, account, source, pending.Id);
+                    LogLetterPending(e, box.Person, box.Account, source, pending.Id);
                 }
                 else
                 {
-                    LogLetterLost(e, account, source, gold, string.Join(", ", items.Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Item} x {x.Count}"))));
+                    LogLetterLost(e, box.Person, box.Account, source, gold, string.Join(", ", items.Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Item} x {x.Count}"))));
                 }
 
                 return;
@@ -336,7 +341,7 @@ public sealed partial class InventoryRewardGranter(
 
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                LogPendingNotDelivered(e, letter.ReceiverId ?? letter.ReceiverAccountId ?? 0, letter.Id);
+                LogPendingNotDelivered(e, letter.ReceiverId, letter.ReceiverAccountId, letter.Id);
             }
         }
 
@@ -395,7 +400,7 @@ public sealed partial class InventoryRewardGranter(
         catch (Exception e)
         {
             // The letter is in; the person sees it when the post is opened.
-            LogNotTold(e, box.Account, letter.Id);
+            LogNotTold(e, box.Person, box.Account, letter.Id);
 
             return;
         }
@@ -418,18 +423,18 @@ public sealed partial class InventoryRewardGranter(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The letter with a reward from {Source} to account {Account} was not written (attempt {Attempt}); it is tried again")]
-    private partial void LogLetterRetried(Exception exception, int account, RewardSource source, int attempt);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The letter with a reward from {Source} for person {Person} of account {Account} was not written (attempt {Attempt}); it is tried again")]
+    private partial void LogLetterRetried(Exception exception, int person, int account, RewardSource source, int attempt);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The letter with a reward from {Source} to account {Account} is kept as pending letter {Letter}; a district delivers it at its next start")]
-    private partial void LogLetterPending(Exception exception, int account, RewardSource source, long letter);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The letter with a reward from {Source} for person {Person} of account {Account} is kept as pending letter {Letter}; a district delivers it at its next start")]
+    private partial void LogLetterPending(Exception exception, int person, int account, RewardSource source, long letter);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The pending letter {Letter} for receiver {Receiver} was not delivered; it is tried again later")]
-    private partial void LogPendingNotDelivered(Exception exception, int receiver, long letter);
+    [LoggerMessage(Level = LogLevel.Error, Message = "The pending letter {Letter} for person {Person} or account {Account} was not delivered; it is tried again later")]
+    private partial void LogPendingNotDelivered(Exception exception, int? person, int? account, long letter);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The letter with a reward from {Source} to account {Account} is lost: {Gold} gold, items {Items}")]
-    private partial void LogLetterLost(Exception exception, int account, RewardSource source, long gold, string items);
+    [LoggerMessage(Level = LogLevel.Error, Message = "The letter with a reward from {Source} for person {Person} of account {Account} is lost: {Gold} gold, items {Items}")]
+    private partial void LogLetterLost(Exception exception, int person, int account, RewardSource source, long gold, string items);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Account {Account} was not told of the letter {Letter} with a reward")]
-    private partial void LogNotTold(Exception exception, int account, long letter);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Person {Person} of account {Account} was not told of the letter {Letter} with a reward")]
+    private partial void LogNotTold(Exception exception, int person, int account, long letter);
 }
