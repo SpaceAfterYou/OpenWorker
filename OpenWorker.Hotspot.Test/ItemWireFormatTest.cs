@@ -1,3 +1,4 @@
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Hotspot.Modules.Items.Extensions;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Modules.Items.Responses;
@@ -134,6 +135,33 @@ public sealed class ItemWireFormatTest
 
         Assert.HasCount(1 + 8 + 15 * 4, bytes);
         Assert.AreEqual(1, bytes[0]);
+    }
+
+    [TestMethod]
+    public void TheUpdateListsAreTheLoadListsUnderTheirOwnCommands()
+    {
+        var socket = new ST_SOCKET_DATA
+        {
+            biEquipSerial = new SerialValue(0x0102),
+            dwSocketID = 9,
+            bySocketPos = 2,
+            stExtendOption = Enumerable.Range(0, 5).Select(_ => new ItemOption(1, 2)).ToList()
+        };
+
+        var broach = new ST_ITEM_BROACH
+        {
+            biSerial = new SerialValue(5),
+            dwItemID = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray()
+        };
+
+        var sockets = new ItemSocketUpdateResponse { Sockets = [socket] };
+        var broaches = new ItemBroachUpdateResponse { Broaches = [broach] };
+
+        CollectionAssert.AreEqual(WireBytes.Of(new ItemSocketLoadResponse { Sockets = [socket] }), WireBytes.Of(sockets));
+        CollectionAssert.AreEqual(WireBytes.Of(new ItemBroachLoadResponse { Broaches = [broach] }), WireBytes.Of(broaches));
+        Assert.AreEqual(((byte)GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate), (sockets.Opcode.Group, sockets.Opcode.Command));
+        Assert.AreEqual(((byte)GroupOpcode.Item, (byte)ItemOpcode.BroachUpdate), (broaches.Opcode.Group, broaches.Opcode.Command));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 1, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 2 }, WireBytes.Of(sockets)[..14]);
     }
 
     [TestMethod]

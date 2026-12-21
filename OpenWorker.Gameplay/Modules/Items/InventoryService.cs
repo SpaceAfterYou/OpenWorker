@@ -909,7 +909,7 @@ public sealed class InventoryService(
     /// </summary>
     public ST_SOCKET_DATA[] ListSockets(Entity player)
     {
-        return InventoryOf(player)?.Items.SelectMany(e => e.SocketValues()).ToArray() ?? [];
+        return SocketsOf(InventoryOf(player)?.Items ?? []);
     }
 
     /// <summary>
@@ -917,8 +917,45 @@ public sealed class InventoryService(
     /// </summary>
     public ST_ITEM_BROACH[] ListBroaches(Entity player)
     {
-        return InventoryOf(player)?.Items.Select(e => e.BroachValue()).OfType<ST_ITEM_BROACH>().ToArray() ?? [];
+        return BroachesOf(InventoryOf(player)?.Items ?? []);
     }
+
+    /// <summary>
+    /// Tells the client of items that came into its bags under new serials, then of the gems and broaches they carry: the
+    /// client keeps those by serial, and an item only counts them. For every arrival that can carry them (a letter, a
+    /// trade, a return).
+    /// </summary>
+    public void TellCreated(Entity player, IReadOnlyCollection<ItemInstance> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        Send(player, new ItemCreateResponse { List = items.Select(ToStorageValue).ToArray() });
+        TellGems(player, items);
+    }
+
+    /// <summary>
+    /// Tells the client the gems and broaches of items that came into its bags, for an arrival told by another message than
+    /// the creation of items (a buy-back). Nothing goes for items that carry none.
+    /// </summary>
+    public void TellGems(Entity player, IReadOnlyCollection<ItemInstance> items)
+    {
+        if (SocketsOf(items) is { Length: > 0 } sockets)
+        {
+            Send(player, new ItemSocketUpdateResponse { Sockets = sockets });
+        }
+
+        if (BroachesOf(items) is { Length: > 0 } broaches)
+        {
+            Send(player, new ItemBroachUpdateResponse { Broaches = broaches });
+        }
+    }
+
+    private static ST_SOCKET_DATA[] SocketsOf(IEnumerable<ItemInstance> items) => items.SelectMany(e => e.SocketValues()).ToArray();
+
+    private static ST_ITEM_BROACH[] BroachesOf(IEnumerable<ItemInstance> items) => items.Select(e => e.BroachValue()).OfType<ST_ITEM_BROACH>().ToArray();
 
     public ItemOpenSlotInfoResponse DescribeSlots(Entity player, IEnumerable<StorageGroup> groups)
     {

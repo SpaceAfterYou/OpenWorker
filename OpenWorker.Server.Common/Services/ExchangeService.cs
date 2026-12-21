@@ -24,7 +24,6 @@ using OpenWorker.Hotspot.Modules.Exchange.Requests;
 using OpenWorker.Hotspot.Modules.Exchange.Responses;
 using OpenWorker.Hotspot.Modules.Exchange.Types;
 using OpenWorker.Hotspot.Modules.Items.Enums;
-using OpenWorker.Hotspot.Modules.Items.Responses;
 using OpenWorker.Hotspot.Modules.Post.Responses;
 using OpenWorker.Hotspot.Modules.System.Responses;
 using OpenWorker.Res;
@@ -725,12 +724,7 @@ public sealed partial class ExchangeService(
 
             if (items.Count > 0 && PostLetters.Fits(inventory, player, items))
             {
-                var created = PostLetters.Give(inventory, player, items);
-
-                if (created.Count > 0)
-                {
-                    Send(context, new ItemCreateResponse { List = created.Select(InventoryService.ToStorageValue).ToArray() });
-                }
+                inventory.TellCreated(player, PostLetters.Give(inventory, player, items));
 
                 items = [];
             }

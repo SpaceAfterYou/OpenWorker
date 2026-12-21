@@ -16,7 +16,6 @@ using OpenWorker.Hotspot.Handler.Abstractions;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Messages.Abstractions;
 using OpenWorker.Hotspot.Modules.Items.Enums;
-using OpenWorker.Hotspot.Modules.Items.Responses;
 using OpenWorker.Hotspot.Modules.Post;
 using OpenWorker.Hotspot.Modules.Post.Requests;
 using OpenWorker.Hotspot.Modules.Post.Responses;
@@ -474,12 +473,7 @@ public sealed partial class PostService(
             inventory.TryAddGold(player, letter.Money);
         }
 
-        var created = PostLetters.Give(inventory, player, letter.Items);
-
-        if (created.Count > 0)
-        {
-            Send(context, new ItemCreateResponse { List = created.Select(InventoryService.ToStorageValue).ToArray() });
-        }
+        inventory.TellCreated(player, PostLetters.Give(inventory, player, letter.Items));
 
         return letter;
     }
@@ -508,12 +502,7 @@ public sealed partial class PostService(
 
         if (PostLetters.Fits(inventory, player, items))
         {
-            var created = PostLetters.Give(inventory, player, items);
-
-            if (created.Count > 0)
-            {
-                Send(context, new ItemCreateResponse { List = created.Select(InventoryService.ToStorageValue).ToArray() });
-            }
+            inventory.TellCreated(player, PostLetters.Give(inventory, player, items));
 
             return;
         }
