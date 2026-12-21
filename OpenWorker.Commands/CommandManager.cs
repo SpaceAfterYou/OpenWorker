@@ -30,7 +30,7 @@ public sealed partial class CommandManager
 
         if (!Commands.TryGetValue(trigger, out var command))
         {
-            // TODO: Command not found message
+            // An unknown command is not answered, as the original does not.
             return false;
         }
         

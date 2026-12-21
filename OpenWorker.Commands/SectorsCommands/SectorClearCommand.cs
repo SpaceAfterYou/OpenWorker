@@ -20,7 +20,6 @@ internal sealed partial class SectorClearCommand : ICommand
     {
         if (!World.Has<LuaMaze>(player))
         {
-            // TODO: Not in maze message
             return false;
         }
 

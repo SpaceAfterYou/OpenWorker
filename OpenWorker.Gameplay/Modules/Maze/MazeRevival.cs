@@ -50,7 +50,7 @@ public interface IReviveItems
 /// <item>By a buff that lets the player get up, which the player carries: <see cref="NotAllowed"/> without one. By the safe
 /// place of a district, which is none in a maze: <see cref="NotAllowed"/>.</item>
 /// <item>Free, <see cref="MazeEntryLimits.FreeRevivesPerDay"/> times a day: <see cref="NoFreeRevive"/> after that.</item>
-/// <item>For cash: there is no cash shop here, so <see cref="NoFreeRevive"/>.</item>
+/// <item>For cash: the cash shop is not opened in a maze, so <see cref="NoFreeRevive"/>.</item>
 /// <item>By the maze itself in the maze of the mode that revives its players: <see cref="NotInThisMode"/> elsewhere.</item>
 /// <item>By an item: as many as the maze allows (<c>RevivalItemCount</c>, none for as many as the player has):
 /// <see cref="ItemsOver"/> after that.</item>
