@@ -7,7 +7,7 @@ namespace OpenWorker.Lua.Ai;
 /// <summary>
 /// An attack of a monster that brings in another monster: at a random point of a square round the centre of the attack's space,
 /// as wide as its reach, on the floor, in the monster's own sector, looking the way the monster looks turned by the attack's angle.
-/// Only a monster of the maze brings monsters in.
+/// Only a monster of the maze brings monsters in; the ones it brings in answer to it.
 /// </summary>
 internal partial class MonsterBody
 {
@@ -33,6 +33,6 @@ internal partial class MonsterBody
             yaw -= 360f;
         }
 
-        _manager.CreateMonstersAt(trigger.SpawnObject, [place], yaw, _ecs.Get<NonPlayableCreatureComponent>(Entity).Sector);
+        _manager.Summoned(Entity, _manager.CreateMonstersAt(trigger.SpawnObject, [place], yaw, _ecs.Get<NonPlayableCreatureComponent>(Entity).Sector));
     }
 }

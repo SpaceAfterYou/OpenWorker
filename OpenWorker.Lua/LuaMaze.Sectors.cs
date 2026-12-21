@@ -54,6 +54,7 @@ public partial class LuaMaze
 
         creatureManager.BroadcastAround(target, new MonsterDieResponse { Actor = Ecs.Get<ActorComponent>(target) });
 
+        creatureManager.SummonDied(target);
         creatureManager.Remove(target);
 
         Progress.NoteMonsterDied(place.SpawnBox);
