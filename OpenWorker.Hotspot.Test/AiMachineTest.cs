@@ -40,6 +40,8 @@ public sealed partial class AiMachineTest
 
         public TargetPlaces? Places { get; set; }
         public INavigation Navigation { get; set; } = OpenNavigation.Instance;
+        public bool IsStatic { get; set; }
+        public float SightRatio { get; set; } = 1f;
 
         /// <summary>
         /// How many times a way was looked for.

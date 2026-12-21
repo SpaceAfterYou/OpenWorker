@@ -181,6 +181,17 @@ public interface IAiHost
     Vector3? WayPoint => null;
 
     /// <summary>
+    /// The spawn box keeps the monster where it stands while it is not fighting: it never patrols, it only looks around.
+    /// </summary>
+    bool IsStatic => false;
+
+    /// <summary>
+    /// How many times farther than its script says the monster sights an enemy. A spawn box only widens the sight: a ratio
+    /// of one or less changes nothing.
+    /// </summary>
+    float SightRatio => 1f;
+
+    /// <summary>
     /// Whether a place lies in the sector the monster belongs to.
     /// </summary>
     bool IsInOwnSector(Vector3 position) => true;

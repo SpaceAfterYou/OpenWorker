@@ -144,6 +144,8 @@ internal partial class MonsterBody : IAiHost
         _hiding.Clear();
         _hidings.Clear();
         Group = default;
+        IsStatic = false;
+        SightRatio = 1f;
         _lastMoveSent = 0;
         _lastYawSent = float.NaN;
         _stoppedAt = null;
@@ -630,6 +632,22 @@ internal partial class MonsterBody : IAiHost
     {
         Group = group;
         Machine.CallsGroup = group.Id != 0 && group.MaxCount != 0;
+    }
+
+    /// <summary>
+    /// The spawn box keeps the monster where it stands while it does not fight.
+    /// </summary>
+    public bool IsStatic { get; private set; }
+
+    public float SightRatio { get; private set; } = 1f;
+
+    /// <summary>
+    /// What the spawn box says of the monster: whether it stays where it is put, and how much farther than its script it sights.
+    /// </summary>
+    public void SetStance(bool isStatic, float lookRatio)
+    {
+        IsStatic = isStatic;
+        SightRatio = lookRatio;
     }
 
     public void AlertGroup(int target)

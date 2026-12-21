@@ -686,6 +686,7 @@ public sealed partial class LuaCreatureManager
             : new MonsterBody(ecs, this, services.Actions, creature, behavior, profile, home);
 
         body.SetGroup(new AggroGroup(spawn.AggroGroup, spawn.AggroDistance, spawn.AggroMaxCount));
+        body.SetStance(spawn.MoveType == MoveType.Static, spawn.LookRatio);
         body.SetSpawnAction(spawn.ChangeSpawnAction is ChangeSpawnActionType.Empty or ChangeSpawnActionType.Zero ? string.Empty : spawn.ChangeSpawnAction.ToString());
 
         Bodies.Add(creature, body);
@@ -738,6 +739,8 @@ public sealed partial class LuaCreatureManager
         Minds.Remove(body);
 
         var escort = new EscortBody(ecs, this, services.Actions, creature, body.Behavior, body.Machine.Profile, body.HomePosition);
+
+        escort.SetStance(body.IsStatic, body.SightRatio);
 
         Bodies[creature] = escort;
         Minds.Add(escort);
