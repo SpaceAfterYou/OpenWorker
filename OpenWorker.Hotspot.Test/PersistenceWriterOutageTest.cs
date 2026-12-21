@@ -190,4 +190,35 @@ public sealed class PersistenceWriterOutageTest
 
         await writer.StopAsync(CancellationToken.None);
     }
+
+    /// <summary>
+    /// A player whose connection is closing and whose own last write is refused because its row is gone is not told so: it
+    /// is leaving already, and a second message to it would only follow the first.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerWhoIsLeavingIsNotKickedOutWhenItsRowIsGone()
+    {
+        using var world = World.Create();
+        using var loop = new WorldLoop(NullLogger<WorldLoop>.Instance);
+
+        var gate = new TaskCompletionSource();
+        var store = new FailingStore(gate.Task, 1);
+        var writer = new PersistenceWriter(store, loop, new PersonSnapshots(world, [], []), NullLogger<PersistenceWriter>.Instance);
+
+        await writer.StartAsync(CancellationToken.None);
+
+        var player = await loop.InvokeAsync(() => new Online(world, 1));
+        var leaving = await loop.InvokeAsync(() => writer.LeaveAsync(1, [player.Write]));
+
+        gate.SetResult();
+
+        await leaving.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Everything the writer posted to the loop has run by now; the close sends what was queued, then ends.
+        await writer.StopAsync(CancellationToken.None);
+        await loop.InvokeAsync(() => player.Session.Disconnect());
+        await player.Session.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsEmpty(player.Connection.Frames, "the leaving player gets nothing from the writer");
+    }
 }

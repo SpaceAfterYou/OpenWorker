@@ -352,9 +352,11 @@ public sealed partial class PersistenceWriter(
         {
             Drop(person, mine.Aggregate(PersonSections.None, (sections, e) => sections | e.Write!.Sections));
 
-            Complete(mine, false);
-
+            // Posted before the writes are settled: the loop runs it before what continues once they are, so a person who is
+            // leaving is still among the leaving when it runs.
             Disconnect(person, mine);
+
+            Complete(mine, false);
 
             return;
         }
@@ -437,7 +439,9 @@ public sealed partial class PersistenceWriter(
 
     /// <summary>
     /// A player whose row is gone cannot save anything any more: its connection is closed, on the loop, where the session
-    /// is. A person who is leaving is closing already. Never waits for the loop: when it is stopped, nothing is left to close.
+    /// is. A person who is leaving is closing already, and is skipped: call this before the writes are settled, or the end of
+    /// <see cref="LeaveAsync"/> takes the person out of the leaving first. Never waits for the loop: when it is stopped,
+    /// nothing is left to close.
     /// </summary>
     private void Disconnect(int person, List<Pending> gone)
     {
