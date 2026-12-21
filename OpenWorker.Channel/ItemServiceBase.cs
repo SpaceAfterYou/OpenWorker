@@ -4,8 +4,10 @@ using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Hotspot;
+using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Handler.Abstractions;
 using OpenWorker.Hotspot.Handler.DataTypes;
+using OpenWorker.Hotspot.Messages.Abstractions;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Modules.Items.Responses;
@@ -19,7 +21,13 @@ namespace OpenWorker.Channel;
 /// <summary>
 /// The requests of the client about its inventory. A district and a maze answer them the same way.
 /// </summary>
-public abstract class ItemServiceBase(World world, InventoryService inventory, ItemUseService use, AppearanceManager? appearances = null) :
+public abstract class ItemServiceBase(
+    World world,
+    InventoryService inventory,
+    ItemUseService use,
+    AppearanceManager? appearances = null,
+    QuickSlots? quickSlots = null,
+    HandlerExecutor? errors = null) :
     IHotspotHandler<ItemInventoryInfoRequest>,
     IHotspotHandler<ItemBankInfoRequest>,
     IHotspotHandler<ItemMoveRequest>,
@@ -236,30 +244,73 @@ public abstract class ItemServiceBase(World world, InventoryService inventory, I
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// The player sets the cards of its quick slots. The client is shown the slots as they are kept; two cards of one effect
+    /// come with its message, and a card the tables do not know counts against the budget of the session as well.
+    /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotCardRequest request)
     {
-        if (inventory.InventoryOf(context.Player) is { } bag)
+        if (inventory.InventoryOf(context.Player) is not { } bag)
         {
-            bag.QuickSlotCards = request.Cards;
-            bag.MarkChanged();
+            Refuse(context.Player, request.Opcode);
 
-            world.Get<ServerSessionComponent>(context.Player).Send(new ItemUpdateQuickslotCardResponse { Cards = request.Cards });
+            return ValueTask.CompletedTask;
         }
+
+        var update = quickSlots?.SetCards(context.Player, request.Cards) ?? QuickSlotUpdate.Refused;
+
+        Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
 
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// The player sets the items of its quick slots. An item it has none of is told with the client's message and left out.
+    /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotItemRequest request)
     {
-        if (inventory.InventoryOf(context.Player) is { } bag)
+        if (inventory.InventoryOf(context.Player) is not { } bag)
         {
-            bag.QuickSlotItems = request.Items;
-            bag.MarkChanged();
+            Refuse(context.Player, request.Opcode);
 
-            world.Get<ServerSessionComponent>(context.Player).Send(new ItemUpdateQuickslotItemResponse { Items = request.Items });
+            return ValueTask.CompletedTask;
         }
 
+        var update = quickSlots?.SetItems(context.Player, request.Items) ?? QuickSlotUpdate.Refused;
+
+        Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotItemResponse { Items = bag.QuickSlotItems });
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Tells the client how its quick slots stand. A change that did not go through as asked comes with the client's own
+    /// message before the slots. Only a value no client sends counts against the budget of the session.
+    /// </summary>
+    private void Answer<T>(Entity player, MessageOpcode opcode, QuickSlotUpdate update, T slots) where T : struct, IResponseHotspotMessage
+    {
+        var session = world.Get<ServerSessionComponent>(player);
+
+        if (update != QuickSlotUpdate.Stored)
+        {
+            session.Send(new ErrorMessageResponse(opcode, QuickSlots.UpdateFailed));
+        }
+
+        session.Send(slots);
+
+        // The last, for it may close the session.
+        if (update == QuickSlotUpdate.Refused)
+        {
+            errors?.Charge(player, opcode, HandlerErrorReason.Violation);
+        }
+    }
+
+    /// <summary>
+    /// Tells a person that has no inventory that its quick slots did not change, so that its dialog does not wait.
+    /// </summary>
+    private void Refuse(Entity player, MessageOpcode opcode)
+    {
+        world.Get<ServerSessionComponent>(player).Send(new ErrorMessageResponse(opcode, QuickSlots.UpdateFailed));
     }
 
     /// <summary>
