@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Numerics;
 using System.Text;
@@ -5,9 +6,11 @@ using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Quests;
 using OpenWorker.Gameplay.Modules.Quests.Components;
+using OpenWorker.Hotspot.Modules.Maze.Requests;
 using OpenWorker.Hotspot.Modules.Maze.Types;
 using OpenWorker.Hotspot.Modules.Quests.Enums;
 using OpenWorker.Lua;
@@ -84,10 +87,10 @@ public sealed class MazeObjectsTest
     private static ReadOnlyCollection<InteractionObjectRow> Rows(bool enabled) =>
         new([Row(PrivateRow, true, enabled), Row(PublicRow, false, enabled)]);
 
-    private static Entity Player(World world, int person) =>
+    private static Entity Player(World world, int person, RecordingConnection? connection = null) =>
         world.Create(
             new ActorComponent(person, ActorType.User),
-            new ServerSessionComponent(new RecordingConnection()),
+            new ServerSessionComponent(connection ?? new RecordingConnection()),
             new WorldComponent { Location = 0, Position = Vector3.Zero, Rotation = 0f, Jump = 0 },
             new QuestComponent { Person = person, Book = new QuestBook() });
 
@@ -100,7 +103,8 @@ public sealed class MazeObjectsTest
     private static LuaMaze Maze(World world, Entity first, Entity second, ReadOnlyCollection<InteractionObjectRow> rows, byte channel = 0)
     {
         var quests = new QuestManager(world, null!, Catalog, null!, null!, null!, null!, NullLogger<QuestManager>.Instance);
-        var maze = TestMazes.Create(world, first, map: Map, quests: quests, interactions: rows, channel: channel);
+        var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
+        var maze = TestMazes.Create(world, first, map: Map, quests: quests, interactions: rows, channel: channel, reports: reports);
 
         Assert.IsTrue(maze.Join(second));
 
@@ -343,6 +347,56 @@ public sealed class MazeObjectsTest
             maze.UseObject(user, Of(maze, user, PrivateBox));
 
             Assert.IsTrue(maze.HasUseLeft(Of(maze, user, PrivateBox)), "no number of uses");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// A click on an object whose uses are spent is refused with the error of the request even when a script turned it on
+    /// again, and the maze is not told that the object ran a second time.
+    /// </summary>
+    [TestMethod]
+    public async Task AClickOnAnObjectWhoseUsesAreSpentIsRefused()
+    {
+        const ushort UsedUp = 54015;
+
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var user = Player(world, 1, connection);
+            var other = Player(world, 2);
+            var maze = Maze(world, user, other, new([Row(PrivateRow, true, true), Row(PublicRow, false, true)]));
+            var service = MazeRequestGuardTest.Service(world);
+            var click = new MazeInteractionClickRequest(new BinaryReader(new MemoryStream(BitConverter.GetBytes(PublicBox))));
+
+            PlayerFrame[] Seen() => [.. connection.Frames.Select(PlayerFrame.Open)];
+            static bool Ran(PlayerFrame frame) => frame.Is(GroupOpcode.Maze, (byte)MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN);
+            static bool Refused(PlayerFrame frame) => frame.Is(GroupOpcode.Maze, (byte)MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ | 0x80);
+
+            world.Add(user, maze);
+            maze.ObjectsFor(user);
+            maze.ObjectsFor(other);
+
+            await service.OnHandleAsync(MazeRequestGuardTest.Context(user), click);
+            await MetricAssertions.UntilAsync(() => Seen().Any(Ran), "The first click runs the object.");
+
+            maze.EnableInteractionBox(PublicBox, true);
+
+            await service.OnHandleAsync(MazeRequestGuardTest.Context(user), click);
+            await MetricAssertions.UntilAsync(() => Seen().Any(Refused) || Seen().Count(Ran) > 1, "The second click is answered.");
+
+            var seen = Seen();
+            var refusals = seen.Where(Refused).ToArray();
+
+            Assert.AreEqual(1, seen.Count(Ran), "The object ran once.");
+            Assert.HasCount(1, refusals, "The second click is answered with the error of the request.");
+            Assert.AreEqual(UsedUp, BinaryPrimitives.ReadUInt16LittleEndian(refusals[0].Body));
         }
 
         finally
