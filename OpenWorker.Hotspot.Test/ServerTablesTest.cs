@@ -97,7 +97,8 @@ public sealed class ServerTablesTest
             ("tb_Gacha_Group", typeof(GachaGroupRow)),
             ("tb_Random_Get_Group", typeof(GachaRow)),
             ("tb_Random_Get", typeof(GachaDrawRow)),
-            ("tb_Gesture", typeof(GestureGainRow))
+            ("tb_Gesture", typeof(GestureGainRow)),
+            ("tb_Akashic_Records", typeof(AkashicEffectRow))
         ];
 
         foreach (var (table, row) in tables)
