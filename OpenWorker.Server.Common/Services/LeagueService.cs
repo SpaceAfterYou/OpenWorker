@@ -1,6 +1,7 @@
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using OpenWorker.Channel.Community;
+using OpenWorker.Gameplay.Modules.Names;
 using OpenWorker.Hotspot.Handler.Attributes;
 using OpenWorker.Persistence;
 
@@ -14,6 +15,7 @@ public sealed class LeagueService(
     LeagueNotifier notifier,
     LeagueSnapshots snapshots,
     IPersonRelations relations,
-    LeagueLevels levels
+    LeagueLevels levels,
+    NameFilter nameFilter
 ) :
-    LeagueServiceBase(world, network, factory, book, notifier, snapshots, relations, levels);
+    LeagueServiceBase(world, network, factory, book, notifier, snapshots, relations, levels, nameFilter);

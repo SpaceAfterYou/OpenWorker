@@ -7,6 +7,7 @@ using OpenWorker.Hotspot.Modules.Persons.Types;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Gameplay.Modules.Login;
+using OpenWorker.Gameplay.Modules.Names;
 using System.Numerics;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;

@@ -1,6 +1,7 @@
 ﻿using OpenWorker.Hotspot;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWorker.Extensions;
+using OpenWorker.Gameplay.Modules.Names;
 
 namespace OpenWorker.GateServer.Gameplay.Extensions;
 

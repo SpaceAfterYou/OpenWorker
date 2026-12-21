@@ -19,6 +19,7 @@ using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Mapping;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
+using OpenWorker.Gameplay.Modules.Names;
 using OpenWorker.GateServer.Gameplay;
 using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Cache;

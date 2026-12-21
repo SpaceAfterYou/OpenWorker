@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Modules.League;
+using OpenWorker.Gameplay.Modules.Names;
 using OpenWorker.Gameplay.Modules.Persistence;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Channel.Community;
@@ -98,6 +99,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommunityListener>(e => e.GetRequiredService<LeagueNotifier>());
         services.AddSingleton<ICommunityModule>(e => e.GetRequiredService<LeagueNotifier>());
         services.AddSingleton<LeagueLevels>();
+        services.AddSingleton<NameFilter>();
         services.AddSingleton<ILeagueTreasury, LeagueTreasury>();
         services.AddSingleton<LeagueGrowth>();
         services.AddSingleton<IMegaphoneSource, InventoryMegaphone>();

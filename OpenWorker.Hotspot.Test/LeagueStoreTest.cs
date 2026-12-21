@@ -5,6 +5,7 @@ using OpenWorker.Channel.Community;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Modules.Names;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.Hotspot.Handler.DataTypes;
@@ -169,32 +170,185 @@ public sealed class LeagueStoreTest
         Assert.AreEqual(LeagueServiceBase.Text.CreateFailed, BitConverter.ToUInt16(error.Content, 0));
     }
 
+    /// <summary>
+    /// A league name that holds a word of the name filter, in any case, is told forbidden when its freedom is asked; a clean
+    /// name goes on to the database and is told free.
+    /// </summary>
+    [TestMethod]
+    public async Task AskingWhetherALeagueNameIsFreeRefusesAWordOfTheNameFilter()
+    {
+        var person = await CreatePersonAsync("askperson");
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "askperson");
+        var service = new Founding(server, Factory);
+        var context = new ServiceHandleContext(player.Entity, CancellationToken.None);
+
+        player.Read();
+
+        using (var reader = Request(w => Text(w, "xBADx")))
+        {
+            server.Run(() => service.OnHandleAsync(context, new LeagueOverlapNameRequest(reader)).AsTask());
+        }
+
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, ErrorOf(player.Read(), LeagueOpcode.OverlapName));
+
+        using (var reader = Request(w => Text(w, "Fine")))
+        {
+            server.Run(() => service.OnHandleAsync(context, new LeagueOverlapNameRequest(reader)).AsTask());
+        }
+
+        var answers = player.Read();
+
+        Assert.IsNull(ErrorOf(answers, LeagueOpcode.OverlapName));
+        Assert.HasCount(1, answers.Where(e => e.Group == (byte)GroupOpcode.League && e.Command == (byte)LeagueOpcode.OverlapName));
+    }
+
+    /// <summary>
+    /// A founding with a name that holds a word of the name filter is refused before the gold is taken or a league is made.
+    /// </summary>
+    [TestMethod]
+    public async Task FoundingALeagueRefusesAWordOfTheNameFilter()
+    {
+        const long gold = LeagueRules.CreateCost + 5;
+
+        var founder = await CreatePersonAsync("namefounder");
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(founder, "namefounder");
+
+        server.World.Add(player.Entity, new LevelComponent(LeagueRules.MinLevel, 0), new CurrencyComponent { Gold = gold });
+        player.Read();
+
+        var service = new Founding(server, Factory);
+
+        server.Run(() => service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None), Create("Bad1")).AsTask());
+
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, ErrorOf(player.Read(), LeagueOpcode.Create));
+        Assert.AreEqual(gold, server.World.Get<CurrencyComponent>(player.Entity).Gold);
+        Assert.IsNull(await Factory.MemberAsync(founder));
+    }
+
+    /// <summary>
+    /// A position name that holds a word of the name filter is refused before the league of the person is looked at: a person
+    /// in no league is told the name is forbidden, not that they are in no league.
+    /// </summary>
+    [TestMethod]
+    public async Task RenamingAPositionRefusesAWordOfTheNameFilter()
+    {
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, await RenameAPositionOfAPersonInNoLeagueAsync("posfilter", "aBAd"));
+    }
+
+    /// <summary>
+    /// A position name with a character that is not a letter or a digit is refused before the league of the person is looked
+    /// at, with the same code as a word of the name filter.
+    /// </summary>
+    [TestMethod]
+    public async Task RenamingAPositionRefusesACharacterThatIsNoLetterOrDigit()
+    {
+        Assert.AreEqual(LeagueServiceBase.Text.ForbiddenText, await RenameAPositionOfAPersonInNoLeagueAsync("posmark", "a!"));
+    }
+
+    /// <summary>
+    /// An empty position name or one of more than four characters is refused before the league of the person is looked at:
+    /// a person in no league is told the name is bad, not that they are in no league.
+    /// </summary>
+    [TestMethod]
+    public async Task RenamingAPositionRefusesAnEmptyOrALongNameBeforeLookingAtTheLeague()
+    {
+        Assert.AreEqual(LeagueServiceBase.Text.BadPositionName, await RenameAPositionOfAPersonInNoLeagueAsync("posempty", string.Empty));
+        Assert.AreEqual(LeagueServiceBase.Text.BadPositionName, await RenameAPositionOfAPersonInNoLeagueAsync("poslong", "abcde"));
+    }
+
+    /// <summary>
+    /// The code of the error a person who is in no league is answered when they rename the first position, or null when
+    /// there is no error.
+    /// </summary>
+    private static async Task<int?> RenameAPositionOfAPersonInNoLeagueAsync(string account, string name)
+    {
+        var person = await CreatePersonAsync(account);
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, account);
+        var service = new Founding(server, Factory);
+
+        player.Read();
+
+        using var reader = Request(w =>
+        {
+            w.Write(1);
+            Text(w, name);
+            w.Write(0);
+            Text(w, string.Empty);
+        });
+
+        server.Run(() => service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None), new LeaguePositionNameChangeRequest(reader)).AsTask());
+
+        return ErrorOf(player.Read(), LeagueOpcode.PositionNameChange);
+    }
+
     private static LeagueCreateRequest Create(string name)
+    {
+        using var reader = Request(w =>
+        {
+            Text(w, name);
+            w.Write(0);
+            w.Write(0);
+            w.Write(0);
+        });
+
+        return new LeagueCreateRequest(reader);
+    }
+
+    private static BinaryReader Request(Action<BinaryWriter> write)
     {
         var stream = new MemoryStream();
 
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.Unicode, leaveOpen: true))
         {
-            writer.Write((short)(2 * name.Length + 1));
-            writer.Write(System.Text.Encoding.Unicode.GetBytes(name));
-            writer.Write((byte)0);
-            writer.Write(0);
-            writer.Write(0);
-            writer.Write(0);
+            write(writer);
         }
 
         stream.Position = 0;
 
-        using var reader = new BinaryReader(stream);
+        return new BinaryReader(stream);
+    }
 
-        return new LeagueCreateRequest(reader);
+    private static void Text(BinaryWriter writer, string text)
+    {
+        writer.Write((short)(2 * text.Length + 1));
+        writer.Write(System.Text.Encoding.Unicode.GetBytes(text));
+        writer.Write((byte)0);
+    }
+
+    private static NameFilterRow FilterRow(string word)
+    {
+        using var reader = Request(w =>
+        {
+            w.Write(1);
+            w.Write((short)word.Length);
+            w.Write(System.Text.Encoding.Unicode.GetBytes(word));
+        });
+
+        return new NameFilterRow(reader);
     }
 
     /// <summary>
-    /// The handlers of leagues; founding needs none of the services given here as null.
+    /// The code of the error answer to the request of the command, or null when there is none.
+    /// </summary>
+    private static int? ErrorOf(IEnumerable<ReceivedFrame> frames, LeagueOpcode command)
+    {
+        var error = frames.SingleOrDefault(e => e.Group == (byte)GroupOpcode.League && e.Command == ((byte)command | 0x80));
+
+        return error is null ? null : BitConverter.ToUInt16(error.Content, 0);
+    }
+
+    /// <summary>
+    /// The handlers of leagues; founding and naming need none of the services given here as null. The name filter holds the
+    /// word "bad".
     /// </summary>
     private sealed class Founding(TestServer server, IDbContextFactory<PersistenceContext> factory) :
-        LeagueServiceBase(server.World, server.Network, factory, null!, null!, null!, null!, null!);
+        LeagueServiceBase(server.World, server.Network, factory, null!, null!, null!, null!, null!, new NameFilter(new ReadOnlyCollection<NameFilterRow>([FilterRow("bad")])));
 
     /// <summary>
     /// The database, until the context with the given number (from 1) is asked for: that one fails as a lost connection does.
