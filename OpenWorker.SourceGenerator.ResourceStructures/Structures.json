@@ -694,13 +694,13 @@
     "String"
   ],
   "tb_Aura": [
-    "Int16",
+    "UInt16 Id // The id of the aura, 1 to 65535: the auras of the objects of a district are above 32767.",
     "Byte Target",
     "Int32 Distance",
     "Byte CheckType",
     "Int32 CheckMilliseconds",
     "Int32 DurationMilliseconds",
-    "Int16 Buff",
+    "UInt16 Buff // The buff the aura gives, 1 to 65535.",
     "Int16",
     "Int16"
   ],

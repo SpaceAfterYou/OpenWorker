@@ -44,6 +44,7 @@ public sealed class BuffSourcesTest
     private const ushort Mirror = 851;
     private const ushort Slayer = 852;
     private const ushort ImmuneStun = 860;
+    private const ushort FarBuff = 33001;
 
     private const byte AttackShare = 34;
     private const byte MoveSpeedShare = 31;
@@ -52,6 +53,7 @@ public sealed class BuffSourcesTest
     private const int PassiveSkill = 31000;
     private const int Card = 38100;
     private const int Aura = 500;
+    private const int FarAura = 60001;
     private const int ComboAt = 3;
 
     private static BuffRow Row(ushort id, BuffKind kind, BuffEffect effect, int duration, byte places = 10, byte stat = 0, int value = 0, byte stat2 = 0, int value2 = 0) =>
@@ -71,14 +73,15 @@ public sealed class BuffSourcesTest
         Row(ComboMight, BuffKind.Buff, BuffEffect.Stats, 10000, stat: AttackShare, value: 10),
         Row(Blood, BuffKind.Buff, BuffEffect.Blood, 10000, value: 50),
         Row(Mirror, BuffKind.Debuff, BuffEffect.Reflection, 10000, value: 25),
-        Row(Slayer, BuffKind.Buff, BuffEffect.BossAttackAdd, 10000, value: 50)
+        Row(Slayer, BuffKind.Buff, BuffEffect.BossAttackAdd, 10000, value: 50),
+        Row(FarBuff, BuffKind.Buff, BuffEffect.Stats, 0, stat: AttackShare, value: 5)
     ]);
 
-    private static Entity Player(World world, int actor, Vector3 position, int health = 1000, params object[] extra)
+    private static Entity Player(World world, int actor, Vector3 position, int health = 1000, RecordingConnection? connection = null, params object[] extra)
     {
         var entity = world.Create(
             new ActorComponent(actor, ActorType.User),
-            new ServerSessionComponent(new RecordingConnection()),
+            new ServerSessionComponent(connection ?? new RecordingConnection()),
             new WorldComponent { Location = 0, Position = position, Rotation = 0f, Jump = 0 },
             new LevelComponent(10, 0),
             new PersonInfoComponent { Name = "Haru" + actor, Hero = Hero.Haru },
@@ -320,8 +323,8 @@ public sealed class BuffSourcesTest
 
         try
         {
-            var auras = Rows(TestRows.Build<AuraRow>(("Id", (short)Aura), ("Target", (byte)2), ("Distance", 500), ("CheckType", (byte)0), ("CheckMilliseconds", 1000),
-                ("DurationMilliseconds", 3000), ("Buff", (short)Haste)));
+            var auras = Rows(TestRows.Build<AuraRow>(("Id", (ushort)Aura), ("Target", (byte)2), ("Distance", 500), ("CheckType", (byte)0), ("CheckMilliseconds", 1000),
+                ("DurationMilliseconds", 3000), ("Buff", Haste)));
             var carrier = Player(world, 100, Vector3.Zero);
             var near = Player(world, 101, new Vector3(300, 0, 0));
             var far = Player(world, 102, new Vector3(2000, 0, 0));
@@ -345,6 +348,43 @@ public sealed class BuffSourcesTest
 
             maze.Buffs.Step(2f);
             Assert.AreEqual(0, maze.Buffs.AuraOf(carrier), "It ran out.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// An aura and a buff numbered above 32767 are found, given, and told to the maze by their own numbers.
+    /// </summary>
+    [TestMethod]
+    public void AnAuraAbove32767TakesEffectInAMaze()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var auras = Rows(TestRows.Build<AuraRow>(("Id", (ushort)FarAura), ("Target", (byte)1), ("CheckType", (byte)0), ("CheckMilliseconds", 1000), ("Buff", FarBuff)));
+            var connection = new RecordingConnection();
+            var carrier = Player(world, 100, Vector3.Zero, connection: connection);
+            var maze = Maze(world, carrier, Manager(auras: auras));
+
+            Assert.IsTrue(maze.Buffs.SetAura(carrier, FarAura));
+            Assert.AreEqual(FarAura, maze.Buffs.AuraOf(carrier));
+            Assert.IsTrue(Has(world, carrier, FarBuff));
+
+            // Sending is queued: wait for the frame to be written.
+            PlayerFrame[] told = [];
+
+            for (var deadline = DateTime.UtcNow.AddSeconds(2); told.Length == 0 && DateTime.UtcNow < deadline; Thread.Sleep(5))
+            {
+                told = connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.AuraUpdateBt)).ToArray();
+            }
+
+            Assert.HasCount(1, told);
+            Assert.AreEqual(FarAura, BinaryPrimitives.ReadUInt16LittleEndian(told[0].Body.AsSpan(4)));
         }
 
         finally

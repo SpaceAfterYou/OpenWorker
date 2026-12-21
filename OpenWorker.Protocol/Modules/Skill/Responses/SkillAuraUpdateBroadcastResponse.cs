@@ -23,7 +23,7 @@ public readonly partial struct SkillAuraUpdateBroadcastResponse : IResponseHotsp
 #region Message: Body
 
     public ActorValue Target { get; init; }
-    public short Aura { get; init; }
+    public ushort Aura { get; init; }
 
 #endregion Message: Body
 }

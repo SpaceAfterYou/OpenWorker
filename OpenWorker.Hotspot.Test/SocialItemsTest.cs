@@ -96,8 +96,8 @@ public sealed class SocialItemsTest
             // The aura of the mat: for its carrier alone, its buff every ten seconds from the first check on.
             var auras = new ReadOnlyCollection<AuraRow>(
             [
-                TestRows.Build<AuraRow>(("Id", unchecked((short)Aura)), ("Target", (byte)1), ("CheckType", (byte)1), ("CheckMilliseconds", 10_000),
-                    ("Buff", unchecked((short)AuraBuff)))
+                TestRows.Build<AuraRow>(("Id", Aura), ("Target", (byte)1), ("CheckType", (byte)1), ("CheckMilliseconds", 10_000),
+                    ("Buff", (ushort)AuraBuff))
             ]);
 
             Objects = new SocialItems(District.Ecs, Inventory, Catalog, rules, new Grounds(ground), Clock, Options.Create(new WorldOptions()),

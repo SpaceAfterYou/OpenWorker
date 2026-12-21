@@ -11,7 +11,7 @@ namespace OpenWorker.Gameplay.Buffs;
 /// </summary>
 public sealed class BuffManager
 {
-    private readonly RowIndex<short, AuraRow> _auras;
+    private readonly RowIndex<ushort, AuraRow> _auras;
 
     public BuffManager(
         ReadOnlyCollection<BuffRow> buffs,
@@ -43,9 +43,9 @@ public sealed class BuffManager
     /// </summary>
     public bool TryGetAura(int aura, out AuraRow row)
     {
-        if (aura is > 0 and <= short.MaxValue)
+        if (aura is > 0 and <= ushort.MaxValue)
         {
-            return _auras.TryGet((short)aura, out row);
+            return _auras.TryGet((ushort)aura, out row);
         }
 
         row = default;
