@@ -10,7 +10,7 @@ namespace OpenWorker.UpdateContent.Res.Rows;
 public readonly partial struct GestureRow(BinaryReader reader)
 {
     public short Id { get; } = reader.ReadInt16();
-    public byte Field1 { get; } = reader.ReadByte();
+    public byte Class { get; } = reader.ReadByte();
     public byte Field2 { get; } = reader.ReadByte();
     public byte Field3 { get; } = reader.ReadByte();
     public int Field4 { get; } = reader.ReadInt32();
