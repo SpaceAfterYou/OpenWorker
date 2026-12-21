@@ -123,6 +123,14 @@ public sealed record AiStateSettings
 public sealed record AiSkillRule(IReadOnlyList<AiCondition> Conditions, AiState NextState = AiState.None);
 
 /// <summary>
+/// One thing that makes a monster lean towards a kind of action: how much of it a variable counts for, and the two numbers
+/// between which the variable goes from nothing to everything (the first is the end that counts for nothing).
+/// </summary>
+/// <param name="Rate">The share of the kind of action this condition has; the shares of a kind add up to one.</param>
+/// <param name="Parameter">What the variable takes as its argument, for example a distance to count enemies within.</param>
+public sealed record AiFuzzyCondition(AiVariable Variable, float Rate, float Low, float High, int Parameter);
+
+/// <summary>
 /// How a monster thinks, as its script describes it. Many monsters share one profile and none of them changes it.
 /// </summary>
 public sealed class AiProfile
@@ -209,6 +217,18 @@ public sealed class AiProfile
     public IReadOnlyList<IReadOnlyList<AiSkillRule>> ActionsAfterSkill { get; init; } = Grid();
     public IReadOnlyList<AiCondition> CancelSkillConditions { get; init; } = [];
 
+    /// <summary>
+    /// The kinds of action a monster can lean towards: attack, move, run away and protect.
+    /// </summary>
+    public const int FuzzyTypes = 4;
+
+    /// <summary>
+    /// By kind of action, what makes the monster lean towards it.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<AiFuzzyCondition>> FuzzyConditions { get; init; } = Enumerable.Range(0, FuzzyTypes).Select(_ => (IReadOnlyList<AiFuzzyCondition>)[]).ToArray();
+
+    public bool HasFuzzyConditions { get; init; }
+
     internal static IReadOnlyList<IReadOnlyList<AiSkillRule>> Grid()
     {
         return Enumerable.Range(0, SkillSlots)
@@ -286,6 +306,7 @@ public sealed class AiProfileBuilder
     private readonly List<AiCondition>[][] _afterConditions = Table();
     private readonly AiState[][] _afterStates = Enumerable.Range(0, AiProfile.SkillSlots).Select(_ => new AiState[AiProfile.SkillSlots]).ToArray();
     private readonly List<AiCondition> _cancel = [];
+    private readonly List<AiFuzzyCondition>[] _fuzzy = Enumerable.Range(0, AiProfile.FuzzyTypes).Select(_ => new List<AiFuzzyCondition>()).ToArray();
 
     private string _name = string.Empty;
     private float _checkTime = 1f;
@@ -586,6 +607,40 @@ public sealed class AiProfileBuilder
         }
     }
 
+    /// <summary>
+    /// The script the monster takes more of its mind from; the loader reads it after this one.
+    /// </summary>
+    public string AddedScript { get; private set; } = string.Empty;
+
+    public void SetFuzzyScript(string script) => AddedScript = script;
+
+    /// <summary>
+    /// What makes the monster lean towards a kind of action: the kind, the variable, its share, the two ends of its range
+    /// and the argument of the variable.
+    /// </summary>
+    public void RegisterFuzzyConditions(int type, AiVariable variable, float rate, float low, float high, int parameter = 0)
+    {
+        if (type is >= 0 and < AiProfile.FuzzyTypes && variable is >= 0 and < AiVariable.Max)
+        {
+            _fuzzy[type].Add(new AiFuzzyCondition(variable, rate, low, high, parameter));
+        }
+    }
+
+    /// <summary>
+    /// The shares of a kind of action add up to one, whatever the script gave.
+    /// </summary>
+    private static IReadOnlyList<AiFuzzyCondition> Shared(List<AiFuzzyCondition> conditions)
+    {
+        var total = 0f;
+
+        foreach (var condition in conditions)
+        {
+            total += condition.Rate;
+        }
+
+        return total > 0f ? [.. conditions.Select(e => e with { Rate = e.Rate / total })] : [.. conditions];
+    }
+
     public AiProfile Build()
     {
         return new AiProfile
@@ -627,7 +682,9 @@ public sealed class AiProfileBuilder
             ActionsAfterSkill = _afterConditions
                 .Select((row, group) => (IReadOnlyList<AiSkillRule>)row.Select((e, slot) => new AiSkillRule([.. e], _afterStates[group][slot])).ToArray())
                 .ToArray(),
-            CancelSkillConditions = [.. _cancel]
+            CancelSkillConditions = [.. _cancel],
+            FuzzyConditions = _fuzzy.Select(Shared).ToArray(),
+            HasFuzzyConditions = _fuzzy.Any(e => e.Count > 0)
         };
     }
 
