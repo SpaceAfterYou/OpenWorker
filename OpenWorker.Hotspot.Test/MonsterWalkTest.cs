@@ -74,7 +74,11 @@ public sealed class MonsterWalkTest
         var late = new RecordingConnection();
         var told = Walks(arena);
 
-        arena.Maze.Creatures.ShowAllTo(arena.World.Create(new ServerSessionComponent(late)));
+        // The maze service has the client among the players already when it tells it what lives there.
+        var newcomer = arena.World.Create(new ServerSessionComponent(late));
+
+        arena.Maze.Creatures.Attach(newcomer);
+        arena.Maze.Creatures.ShowAllTo(newcomer);
 
         await MetricAssertions.UntilAsync(() => Walks(arena) > told && Walks(late) > 0, "The walk is told to those in the maze and to the client that came in.");
         await Task.Delay(100);

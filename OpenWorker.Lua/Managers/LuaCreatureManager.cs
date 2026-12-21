@@ -1970,7 +1970,7 @@ public sealed partial class LuaCreatureManager
 
         TellHitSlow(told, trigger);
 
-        // A hit of a trap is told from the trap, facing the way its maker faces.
+        // A hit of a trap or a shot is told from the trap or from where the shot burst, facing the way its maker faces.
         Broadcast(new SkillActionBroadcastResponse
         {
             SkillDmgValueList = told,
