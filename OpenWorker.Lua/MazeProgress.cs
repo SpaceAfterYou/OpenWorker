@@ -59,6 +59,11 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
 
     private HashSet<int> UsedBoxes { get; } = [];
 
+    /// <summary>
+    /// When each interaction object that is cooling down after a use can be used again, on the clock of the maze.
+    /// </summary>
+    private Dictionary<int, TimeSpan> CoolingUntil { get; } = [];
+
     private List<int> FallenBoxes { get; } = [];
 
     public IReadOnlyCollection<int> Cleared => ClearedSectors;
@@ -166,6 +171,22 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
         Interactions[value.Box] = value;
 
         return true;
+    }
+
+    /// <summary>
+    /// The interaction object cannot be used again before the time.
+    /// </summary>
+    public void StartCooling(int box, TimeSpan until)
+    {
+        CoolingUntil[box] = until;
+    }
+
+    /// <summary>
+    /// Whether the interaction object is still cooling down after its last use at the time.
+    /// </summary>
+    public bool IsCooling(int box, TimeSpan now)
+    {
+        return CoolingUntil.TryGetValue(box, out var until) && now < until;
     }
 
     /// <summary>

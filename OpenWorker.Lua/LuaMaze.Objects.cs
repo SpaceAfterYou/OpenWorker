@@ -187,14 +187,39 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// What a use of the object asks of the bags of the player, by its row: nothing for an object the table does not know.
+    /// </summary>
+    public ObjectItems ItemsOf(int box)
+    {
+        return RowOf(box) is { } row ? ObjectItems.Of(row) : default;
+    }
+
+    /// <summary>
+    /// Whether the object is cooling down after its last use. The cooling is the maze's, not the player's: it holds for
+    /// everybody, also for an object that changes for each player alone.
+    /// </summary>
+    public bool IsCooling(MazeInteractionValue value)
+    {
+        return Progress.IsCooling(value.Box, Clock.Time);
+    }
+
+    /// <summary>
     /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
-    /// sight unless its row keeps it there.
+    /// sight unless its row keeps it there. An object with uses left cools down for the time its row gives.
     /// </summary>
     public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
     {
         var row = RowOf(value.Box);
+        var mostUses = row?.CountMax ?? 0;
+        var used = MazeObjectRules.AfterUse(value, row is { ChangeShowSights: 1 }, mostUses, IsWorld);
+        var cooling = MazeObjectRules.CoolingAfter(used, mostUses, row?.CoolTime ?? 0, IsWorld);
 
-        return Put(Find(player), MazeObjectRules.AfterUse(value, row is { ChangeShowSights: 1 }, row?.CountMax ?? 0, IsWorld));
+        if (cooling > TimeSpan.Zero)
+        {
+            Progress.StartCooling(value.Box, Clock.Time + cooling);
+        }
+
+        return Put(Find(player), used);
     }
 
     /// <summary>
