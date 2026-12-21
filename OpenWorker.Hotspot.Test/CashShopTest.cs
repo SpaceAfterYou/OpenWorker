@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,11 +12,14 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.CashShop;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Persons;
+using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
+using OpenWorker.Gameplay.Modules.State;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Hotspot.Handler.DataTypes;
@@ -117,6 +121,30 @@ public sealed class CashShopTest
         return new CashItemEntry(new BinaryReader(stream));
     }
 
+    private const int Hair = 839_110_001;
+    private const int HairKind = 190_101;
+    private const int Look = 1101;
+
+    /// <summary>
+    /// A shop of one product, a hair style that costs 300 and may be given as a present.
+    /// </summary>
+    private static CashShopOrders AppearanceShop()
+    {
+        var items = new ItemCatalog(
+            new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Hair), ("Classify", HairKind), ("Model", Look), ("Stack", (short)1))]),
+            new ReadOnlyCollection<ItemClassifyRow>([TestRows.Build<ItemClassifyRow>(("Id", HairKind), ("Group", (byte)19), ("StorageKind", (byte)12))]),
+            new([]),
+            new([]));
+
+        return new CashShopOrders(
+            new CashShopCatalog(
+                new ReadOnlyCollection<CashShopRow>([TestRows.Build<CashShopRow>(("Id", Look), ("Item", Hair), ("SellActive", (byte)1), ("Gift", (byte)1), ("Billing", (short)Look))]),
+                new ReadOnlyCollection<CashBillingInfoRow>([TestRows.Build<CashBillingInfoRow>(("Id", (short)Look), ("Item1", Hair), ("Count1", 1))]),
+                new ReadOnlyCollection<CashBillingRow>([ServerPrices(Look, (Hair, 1, 300))]),
+                items),
+            items);
+    }
+
     /// <summary>
     /// A product of an appearance is sold as the item of its letter, once to an order and never to one who owns the appearance
     /// already; a server that cannot give appearances sells none.
@@ -124,24 +152,7 @@ public sealed class CashShopTest
     [TestMethod]
     public void AnAppearanceProductIsSoldOnceToAnOrderAndNotToOneWhoOwnsIt()
     {
-        const int Hair = 839_110_001;
-        const int HairKind = 190_101;
-        const int Look = 1101;
-
-        var items = new ItemCatalog(
-            new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Hair), ("Classify", HairKind), ("Model", Look), ("Stack", (short)1))]),
-            new ReadOnlyCollection<ItemClassifyRow>([TestRows.Build<ItemClassifyRow>(("Id", HairKind), ("Group", (byte)19), ("StorageKind", (byte)12))]),
-            new([]),
-            new([]));
-
-        var orders = new CashShopOrders(
-            new CashShopCatalog(
-                new ReadOnlyCollection<CashShopRow>([TestRows.Build<CashShopRow>(("Id", Look), ("Item", Hair), ("SellActive", (byte)1), ("Gift", (byte)1), ("Billing", (short)Look))]),
-                new ReadOnlyCollection<CashBillingInfoRow>([TestRows.Build<CashBillingInfoRow>(("Id", (short)Look), ("Item1", Hair), ("Count1", 1))]),
-                new ReadOnlyCollection<CashBillingRow>([ServerPrices(Look, (Hair, 1, 300))]),
-                items),
-            items);
-
+        var orders = AppearanceShop();
         var buyer = new CashBuyer(3, 1, "buyer", (byte)Hero.Haru);
         var now = DateTimeOffset.UtcNow;
         CashItemEntry[] one = [Entry(Look)];
@@ -159,6 +170,119 @@ public sealed class CashShopTest
         Assert.AreEqual(CashShopCodes.WrongProduct, orders.Check(one, buyer, false, now).Code, "a server that gives no appearances sells none");
         Assert.AreEqual(0, orders.Check(one, buyer, true, now, _ => AppearanceGrant.Granted).Code, "as a present");
     }
+
+    /// <summary>
+    /// The handlers of the shop sell an appearance to a buyer who does not own it and charge it, refuse one who owns it with
+    /// the text for it and charge nothing, send it as a present whatever the receiver owns, and sell none without the manager
+    /// of appearances.
+    /// </summary>
+    [TestMethod]
+    public async Task TheShopSellsAnAppearanceToOneWhoDoesNotOwnItAndSendsItToAnyReceiver()
+    {
+        using var world = World.Create();
+
+        var orders = AppearanceShop();
+        var contents = new ServerContent { [ServerContentIndex.CashShop] = true };
+        var window = EmptyWindow(world, contents);
+        var connection = new RecordingConnection();
+        var buyer = Player(world, connection, 3);
+        var friend = Player(world, new RecordingConnection(), 4);
+        var bought = new List<CashPurchaseDraft>();
+
+        world.Add(buyer, new PersonInfoComponent { Name = "buyer", Hero = Hero.Haru }, new OwnedAppearanceComponent { Person = 7, Book = new AppearanceBook() });
+        world.Add(friend, new PersonInfoComponent { Name = "friend", Hero = Hero.Haru },
+            new OwnedAppearanceComponent { Person = 8, Book = new AppearanceBook { Owned = [new OwnedAppearance { Id = Look }] } });
+
+        var receiver = new CashReceiver(world.Get<ActorComponent>(friend).Identifier, 4, "friend", (byte)Hero.Haru);
+        var store = new Balances(1000, draft =>
+        {
+            bought.Add(draft);
+
+            return new CashPurchaseResult(CashPurchaseOutcome.Done, 1000 - draft.Price);
+        }, receiver);
+
+        var appearances = new AppearanceManager(world, new PersonStateStore(null!), new ReadOnlyCollection<AppearanceRow>([TestRows.Build<AppearanceRow>(("Id", Look))]),
+            TimeProvider.System, null!);
+
+        var service = new CashShopService(world, orders, window, store, null!, null!, NullLogger<CashShopService>.Instance, appearances: appearances);
+        var context = new ServiceHandleContext(buyer, CancellationToken.None);
+
+        MessageOpcode Answer(ShopOpcode command) => MessageOpcode.From(GroupOpcode.Shop, command);
+
+        // Not owned: charged, and the letter carries the item.
+        await service.OnHandleAsync(context, Buy(Look));
+
+        var sent = Drain(world, buyer, connection);
+
+        CollectionAssert.AreEqual(new[] { Balance, Answer(ShopOpcode.CashBuy) }, sent.Select(e => e.Opcode).ToArray());
+        Assert.AreEqual(700, BitConverter.ToInt32(sent[0].Body));
+        Assert.AreEqual(300, bought.Single().Price);
+        Assert.AreEqual(Hair, bought.Single().Letters.Single().Items.Single().Item);
+
+        // Owned: refused with the text for it, and nothing is charged.
+        world.Get<OwnedAppearanceComponent>(buyer).Book!.Owned.Add(new OwnedAppearance { Id = Look });
+
+        await service.OnHandleAsync(context, Buy(Look));
+
+        var refused = Drain(world, buyer, connection).Single();
+
+        Assert.AreEqual(new ErrorMessageResponse(Answer(ShopOpcode.CashBuy), 0).Opcode, refused.Opcode);
+        Assert.AreEqual((ushort)CashShopCodes.AppearanceOwned, BitConverter.ToUInt16(refused.Body));
+        Assert.HasCount(1, bought, "the refused order is not paid");
+
+        // A present is sent whatever the receiver owns; the sender owns it too, and is charged.
+        await service.OnHandleAsync(context, Gift("friend", Look));
+
+        var given = Drain(world, buyer, connection);
+
+        CollectionAssert.AreEqual(new[] { Balance, Answer(ShopOpcode.CashGift) }, given.Select(e => e.Opcode).ToArray());
+        Assert.HasCount(2, bought);
+        Assert.AreEqual(receiver.Person, bought[1].Letters.Single().ReceiverId);
+        Assert.AreEqual(Hair, bought[1].Letters.Single().Items.Single().Item);
+
+        // A server without the manager sells none.
+        var without = new CashShopService(world, orders, window, store, null!, null!, NullLogger<CashShopService>.Instance);
+
+        await without.OnHandleAsync(context, Buy(Look));
+
+        var none = Drain(world, buyer, connection).Single();
+
+        Assert.AreEqual((ushort)CashShopCodes.WrongProduct, BitConverter.ToUInt16(none.Body));
+        Assert.HasCount(2, bought);
+    }
+
+    private static BinaryReader Body(Action<BinaryWriter> write)
+    {
+        var stream = new MemoryStream();
+        var writer = new BinaryWriter(stream);
+
+        write(writer);
+        writer.Flush();
+        stream.Position = 0;
+
+        return new BinaryReader(stream);
+    }
+
+    private static void Entries(BinaryWriter writer, int[] products)
+    {
+        writer.Write(products.Length);
+
+        foreach (var product in products)
+        {
+            writer.Write(product);
+            writer.Write((byte)0);
+        }
+    }
+
+    private static ShopCashBuyRequest Buy(params int[] products) => new(Body(writer => Entries(writer, products)));
+
+    private static ShopCashGiftRequest Gift(string name, params int[] products) => new(Body(writer =>
+    {
+        writer.Write((short)(2 * name.Length + 1));
+        writer.Write(Encoding.Unicode.GetBytes(name));
+        writer.Write((byte)0);
+        Entries(writer, products);
+    }));
 
     /// <summary>
     /// A day of the counts starts at 09:00, a week on Tuesday at 09:00, a month on its first day at 09:00; a count for good has
@@ -671,22 +795,34 @@ public sealed class CashShopTest
     }
 
     /// <summary>
-    /// The frames sent to the player so far: a marker is queued after them, and they are all written once it is.
+    /// The frames sent to the player since the last call: a marker is queued after them, and they are all written once it is.
     /// </summary>
     private static PlayerFrame[] Drain(World world, Entity player, RecordingConnection connection)
     {
         var marker = MessageOpcode.From(GroupOpcode.System, SystemOpcode.ServerOptionUpdate);
 
+        int Markers() => connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Equals(marker));
+
+        var before = Markers();
+
         world.Get<ServerSessionComponent>(player).Send(new SystemServerOptionUpdateResponse { Contents = new ServerContent() });
 
         var until = DateTime.UtcNow.AddSeconds(5);
 
-        while (!connection.Frames.Select(PlayerFrame.Open).Any(e => e.Opcode.Equals(marker)) && DateTime.UtcNow < until)
+        while (Markers() == before && DateTime.UtcNow < until)
         {
             Thread.Sleep(10);
         }
 
-        return connection.Frames.Select(PlayerFrame.Open).TakeWhile(e => !e.Opcode.Equals(marker)).ToArray();
+        var frames = connection.Frames.Select(PlayerFrame.Open).ToArray();
+        var start = 0;
+
+        for (var seen = 0; seen < before; start++)
+        {
+            seen += frames[start].Opcode.Equals(marker) ? 1 : 0;
+        }
+
+        return frames.Skip(start).TakeWhile(e => !e.Opcode.Equals(marker)).ToArray();
     }
 
     private static PlayerFrame[] Wait(RecordingConnection connection, int count)
@@ -717,7 +853,7 @@ public sealed class CashShopTest
         }
     }
 
-    private sealed class Balances(long balance) : ICashShopStore
+    private sealed class Balances(long balance, Func<CashPurchaseDraft, CashPurchaseResult>? buy = null, CashReceiver? receiver = null) : ICashShopStore
     {
         public Task<long> BalanceAsync(int account, CancellationToken cancellationToken = default) => Task.FromResult(balance);
 
@@ -728,10 +864,10 @@ public sealed class CashShopTest
             throw new NotSupportedException();
 
         public Task<CashPurchaseResult> BuyAsync(CashPurchaseDraft draft, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            buy is null ? throw new NotSupportedException() : Task.FromResult(buy(draft));
 
         public Task<CashReceiver?> FindPersonAsync(string name, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            receiver is null ? throw new NotSupportedException() : Task.FromResult(receiver);
 
         public Task SaveSetAsync(CashShopSetPersistent list, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
