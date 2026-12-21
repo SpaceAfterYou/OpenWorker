@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using OpenWorker.Channel;
 using OpenWorker.Domain.Enums;
+using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Progress;
@@ -66,7 +67,8 @@ public sealed class MazeRequestGuardTest
     internal static ServiceHandleContext Context(Entity player) => new(player, CancellationToken.None);
 
     internal static MazeService Service(World world, Hotspot.Handler.HandlerExecutor? errors = null, MazeAdmission? admission = null, MovementPace? pace = null,
-        ServerChanges? changes = null, SkillUse? skillUse = null, SimulationClock? clock = null, IPlayerAudience? audience = null)
+        ServerChanges? changes = null, SkillUse? skillUse = null, SimulationClock? clock = null, IPlayerAudience? audience = null,
+        InventoryService? inventory = null)
     {
         // The handlers under test never reach Redis, the batches or the other server.
         return new MazeService(
@@ -87,6 +89,7 @@ public sealed class MazeRequestGuardTest
             null!,
             admission!,
             changes ?? new ServerChanges(world, TimeProvider.System),
+            inventory!,
             NullLogger<MazeService>.Instance);
     }
 

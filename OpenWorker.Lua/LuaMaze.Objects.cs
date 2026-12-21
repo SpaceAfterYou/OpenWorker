@@ -187,6 +187,14 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// What a use of the object asks of the bags of the player, by its row: nothing for an object the table does not know.
+    /// </summary>
+    public ObjectItems ItemsOf(int box)
+    {
+        return RowOf(box) is { } row ? ObjectItems.Of(row) : default;
+    }
+
+    /// <summary>
     /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
     /// sight unless its row keeps it there.
     /// </summary>

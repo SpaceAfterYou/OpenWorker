@@ -27,20 +27,35 @@ public readonly partial struct InteractionObjectRow(BinaryReader reader)
     public int ShowQuest { get; } = reader.ReadInt32();
     public int ShowCondition { get; } = reader.ReadInt32();
     public int ShowClass { get; } = reader.ReadInt32();
-    public int Field15 { get; } = reader.ReadInt32();
-    public int Field16 { get; } = reader.ReadInt32();
+    /// <summary>
+    /// The item a player must hold to use the object.
+    /// </summary>
+    public int CheckItem { get; } = reader.ReadInt32();
+    public int CheckItemCount { get; } = reader.ReadInt32();
     public int CheckQuest { get; } = reader.ReadInt32();
     public int CheckCondition { get; } = reader.ReadInt32();
-    public short Field19 { get; } = reader.ReadInt16();
+    public short CountMin { get; } = reader.ReadInt16();
     public short CountMax { get; } = reader.ReadInt16();
-    public int Field21 { get; } = reader.ReadInt32();
-    public int Field22 { get; } = reader.ReadInt32();
+    /// <summary>
+    /// Milliseconds before the object can be used again.
+    /// </summary>
+    public int CoolTime { get; } = reader.ReadInt32();
+    public int Range { get; } = reader.ReadInt32();
     public byte Field23 { get; } = reader.ReadByte();
-    public int Field24 { get; } = reader.ReadInt32();
-    public int Field25 { get; } = reader.ReadInt32();
-    public int Field26 { get; } = reader.ReadInt32();
-    public int Field27 { get; } = reader.ReadInt32();
-    public int Field28 { get; } = reader.ReadInt32();
+    /// <summary>
+    /// The item a use takes from the player.
+    /// </summary>
+    public int RemoveItem { get; } = reader.ReadInt32();
+    public int RemoveItemCount { get; } = reader.ReadInt32();
+    /// <summary>
+    /// The item a use gives to the player.
+    /// </summary>
+    public int AddItem { get; } = reader.ReadInt32();
+    public int AddItemCount { get; } = reader.ReadInt32();
+    /// <summary>
+    /// The aura the object gives.
+    /// </summary>
+    public int Aura { get; } = reader.ReadInt32();
     public byte PublicQuestCheck { get; } = reader.ReadByte();
     public string Field30 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public string Field31 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();

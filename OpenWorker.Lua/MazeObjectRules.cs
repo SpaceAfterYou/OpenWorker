@@ -8,6 +8,31 @@ namespace OpenWorker.Lua;
 public static class MazeObjectRules
 {
     /// <summary>
+    /// The player holds none of the item the object asks for.
+    /// </summary>
+    public const ushort ItemMissing = 54008;
+
+    /// <summary>
+    /// The player holds some of the item the object asks for, but fewer than it asks.
+    /// </summary>
+    public const ushort ItemShort = 54010;
+
+    /// <summary>
+    /// The player holds none of the item the use of the object takes.
+    /// </summary>
+    public const ushort TakeMissing = 54011;
+
+    /// <summary>
+    /// The player holds fewer of the item the use of the object takes than it takes.
+    /// </summary>
+    public const ushort TakeShort = 54012;
+
+    /// <summary>
+    /// The item the use of the object gives does not fit into the bags of the player.
+    /// </summary>
+    public const ushort NoRoom = 54013;
+
+    /// <summary>
     /// The object as the person finds it on coming into the maze: one the person may not use is off, and one the person
     /// may not see is not shown. What is already off or hidden for the maze stays so.
     /// </summary>
@@ -49,6 +74,26 @@ public static class MazeObjectRules
     public static bool HasUseLeft(MazeInteractionValue value, int mostUses)
     {
         return mostUses <= 0 || value.CallCount > 0;
+    }
+
+    /// <summary>
+    /// The code the use of the object is refused with, or null when the bags of the player allow it: the first of the item the
+    /// object asks the player to hold, the item it takes and the item it gives that the bags cannot meet. What the player holds
+    /// is counted over all the stacks of the item.
+    /// </summary>
+    public static ushort? ItemRefusal(ObjectItems items, long checkHeld, long takeHeld, bool giveFits)
+    {
+        if (items.Check != 0 && checkHeld < items.CheckCount)
+        {
+            return checkHeld == 0 ? ItemMissing : ItemShort;
+        }
+
+        if (items.Take != 0 && takeHeld < items.TakeCount)
+        {
+            return takeHeld == 0 ? TakeMissing : TakeShort;
+        }
+
+        return items.Give != 0 && !giveFits ? NoRoom : null;
     }
 
     /// <summary>
