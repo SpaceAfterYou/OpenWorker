@@ -10,7 +10,8 @@ namespace OpenWorker.Persistence;
 /// sale, not ended, holding the count, not the buyer's, at the price shown), so two buyers on two servers cannot both take
 /// the same item; a limit of a seller is counted in a transaction that holds the row of the seller; a listing taken back
 /// is held for the rest of its transaction, so a purchase that comes meanwhile waits and then finds it gone. The letters a
-/// change writes go in the same transaction as the change.
+/// change writes go in the same transaction as the change. A change whose commit throws may have landed all the same: it is
+/// looked up by the key it wrote under, once the transaction that was lost has ended, and answers as if the answer had come.
 /// </summary>
 public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory, TimeProvider? time = null) : IExchangeStore
 {
@@ -94,7 +95,19 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         return await database.ExchangeListings.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
     }
 
-    public async Task<ExchangeListingResult> AddWaitingAsync(ExchangeListingDraft draft, int limit, CancellationToken cancellationToken = default)
+    public Task<ExchangeListingResult> AddWaitingAsync(ExchangeListingDraft draft, int limit, CancellationToken cancellationToken = default)
+    {
+        return SettledAsync<ExchangeListingResult, ExchangeListingPersistent>(
+            committing => AddWaitingOnceAsync(draft, limit, committing, cancellationToken),
+            written => FindWaitingAsync(written, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<ExchangeListingResult> AddWaitingOnceAsync(
+        ExchangeListingDraft draft,
+        int limit,
+        Action<ExchangeListingPersistent> committing,
+        CancellationToken cancellationToken)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -111,8 +124,14 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
 
         var now = Now;
 
+        // Under a serial known before the write, so that a write whose answer is lost can be found.
+        var serial = await database.Database
+            .SqlQueryRaw<long>($"""SELECT nextval('"{PersistenceContext.ItemSerialSequence}"') AS "Value" """)
+            .SingleAsync(cancellationToken);
+
         var listing = new ExchangeListingPersistent
         {
+            Serial = serial,
             SellerId = draft.Seller,
             SellerName = draft.SellerName,
             SellerHero = draft.SellerHero,
@@ -134,12 +153,30 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         database.ExchangeListings.Add(listing);
 
         await database.SaveChangesAsync(cancellationToken);
+
+        committing(listing);
+
         await transaction.CommitAsync(cancellationToken);
 
         return new ExchangeListingResult(ExchangeOutcome.Done, listing);
     }
 
-    public async Task<ExchangeListingResult> PutOnSaleAsync(
+    /// <summary>
+    /// The listing that was written under its serial, if the write landed.
+    /// </summary>
+    private async Task<ExchangeListingResult?> FindWaitingAsync(ExchangeListingPersistent written, CancellationToken cancellationToken)
+    {
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+
+        // The transaction that was lost held the row of the seller from its first statement: when this gets it, that one has ended.
+        await database.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Persons" WHERE "Id" = {written.SellerId} FOR UPDATE""", cancellationToken);
+
+        var listing = await database.ExchangeListings.FirstOrDefaultAsync(e => e.Serial == written.Serial, cancellationToken);
+
+        return listing is null ? null : new ExchangeListingResult(ExchangeOutcome.Done, listing);
+    }
+
+    public Task<ExchangeListingResult> PutOnSaleAsync(
         long serial,
         int seller,
         long priceOne,
@@ -147,6 +184,22 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         DateTime expiresAt,
         int limit,
         CancellationToken cancellationToken = default)
+    {
+        return SettledAsync<ExchangeListingResult, ExchangeListingPersistent>(
+            committing => PutOnSaleOnceAsync(serial, seller, priceOne, saleRate, expiresAt, limit, committing, cancellationToken),
+            written => FindOnSaleAsync(written, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<ExchangeListingResult> PutOnSaleOnceAsync(
+        long serial,
+        int seller,
+        long priceOne,
+        byte saleRate,
+        DateTime expiresAt,
+        int limit,
+        Action<ExchangeListingPersistent> committing,
+        CancellationToken cancellationToken)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -182,9 +235,36 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         listing.UpdatedAt = Now;
 
         await database.SaveChangesAsync(cancellationToken);
+
+        committing(listing);
+
         await transaction.CommitAsync(cancellationToken);
 
         return new ExchangeListingResult(ExchangeOutcome.Done, listing);
+    }
+
+    /// <summary>
+    /// The listing as this request put it on sale, if the write landed. The same listing on sale at another price or end is
+    /// the sale of another request.
+    /// </summary>
+    private async Task<ExchangeListingResult?> FindOnSaleAsync(ExchangeListingPersistent written, CancellationToken cancellationToken)
+    {
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+
+        // The transaction that was lost held the row of the seller from its first statement: when this gets it, that one has ended.
+        await database.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Persons" WHERE "Id" = {written.SellerId} FOR UPDATE""", cancellationToken);
+
+        var listing = await database.ExchangeListings
+            .FirstOrDefaultAsync(e => e.Serial == written.Serial && e.SellerId == written.SellerId, cancellationToken);
+
+        // The database keeps microseconds, the clock of the server counts finer.
+        var same = listing is { State: ExchangeListingState.OnSale } &&
+                   listing.PriceOne == written.PriceOne &&
+                   listing.SaleRate == written.SaleRate &&
+                   listing.ExpiresAt is { } ends && written.ExpiresAt is { } wrote &&
+                   Math.Abs((ends - wrote).Ticks) <= TimeSpan.TicksPerMicrosecond;
+
+        return same ? new ExchangeListingResult(ExchangeOutcome.Done, listing) : null;
     }
 
     public async Task<ExchangeRecallResult> RecallAsync(
@@ -300,7 +380,7 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         return (total, found);
     }
 
-    public async Task<ExchangeBuyResult> BuyAsync(
+    public Task<ExchangeBuyResult> BuyAsync(
         int id,
         int buyer,
         int item,
@@ -309,6 +389,23 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         DateTime now,
         ExchangeSaleLetters letters,
         CancellationToken cancellationToken = default)
+    {
+        return SettledAsync<ExchangeBuyResult, ExchangeBuyResult>(
+            committing => BuyOnceAsync(id, buyer, item, count, priceOne, now, letters, committing, cancellationToken),
+            written => FindSaleAsync(id, written, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<ExchangeBuyResult> BuyOnceAsync(
+        int id,
+        int buyer,
+        int item,
+        short count,
+        long priceOne,
+        DateTime now,
+        ExchangeSaleLetters letters,
+        Action<ExchangeBuyResult> committing,
+        CancellationToken cancellationToken)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -337,7 +434,11 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
             .AsTracking()
             .FirstAsync(e => e.Id == id, cancellationToken);
 
-        var (toBuyer, toSeller) = letters(sold, count);
+        // The letter to the buyer is written under a serial known before the write, so that a write whose answer is lost can
+        // be found.
+        var serial = await PostStore.NextSerialAsync(database, cancellationToken);
+
+        var (toBuyer, toSeller) = letters(sold, count, serial);
 
         database.Posts.Add(toBuyer);
         database.Posts.Add(toSeller);
@@ -350,9 +451,30 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
         }
 
         await database.SaveChangesAsync(cancellationToken);
+
+        var result = new ExchangeBuyResult(ExchangeOutcome.Done, sold, toBuyer, toSeller);
+
+        committing(result);
+
         await transaction.CommitAsync(cancellationToken);
 
-        return new ExchangeBuyResult(ExchangeOutcome.Done, sold, toBuyer, toSeller);
+        return result;
+    }
+
+    /// <summary>
+    /// The sale as it was made, if its letters landed.
+    /// </summary>
+    private async Task<ExchangeBuyResult?> FindSaleAsync(int id, ExchangeBuyResult written, CancellationToken cancellationToken)
+    {
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+
+        // The purchase holds the row of the listing from its first statement to its end; when it sold the listing out, the wait
+        // ends with the delete.
+        await database.Database.ExecuteSqlAsync($"""SELECT 1 FROM "ExchangeListings" WHERE "Id" = {id} FOR UPDATE""", cancellationToken);
+
+        var serial = written.ToBuyer!.Id;
+
+        return await database.Posts.AnyAsync(e => e.Id == serial, cancellationToken) ? written : null;
     }
 
     public async Task<List<ExchangeSalePersistent>> ListSalesAsync(int item, int count, CancellationToken cancellationToken = default)
@@ -365,6 +487,42 @@ public sealed class ExchangeStore(IDbContextFactory<PersistenceContext> factory,
             .ThenByDescending(e => e.Id)
             .Take(count)
             .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a change that is written in one transaction. When its commit throws, the transaction may have landed all the same:
+    /// <paramref name="settle"/> is asked, in a context of its own, after the rows the lost transaction held are free (so it
+    /// has ended, one way or the other, and cannot land later), whether what the change wrote is there; it answers as the
+    /// change would have, or nothing, and then the failure goes on. A failure before the commit is not settled: the
+    /// transaction is rolled back. The change names what it wrote just before it commits.
+    /// </summary>
+    private static async Task<T> SettledAsync<T, TWritten>(
+        Func<Action<TWritten>, Task<T>> change,
+        Func<TWritten, Task<T?>> settle,
+        CancellationToken cancellationToken)
+        where T : struct
+    {
+        TWritten? written = default;
+        var committing = false;
+
+        try
+        {
+            return await change(wrote =>
+            {
+                written = wrote;
+                committing = true;
+            });
+        }
+
+        catch (Exception) when (committing && !cancellationToken.IsCancellationRequested)
+        {
+            if (await settle(written!) is { } landed)
+            {
+                return landed;
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

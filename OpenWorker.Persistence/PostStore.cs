@@ -153,7 +153,7 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
         return await NextSerialAsync(database, cancellationToken);
     }
 
-    private static Task<long> NextSerialAsync(PersistenceContext database, CancellationToken cancellationToken)
+    internal static Task<long> NextSerialAsync(PersistenceContext database, CancellationToken cancellationToken)
     {
         return database.Database
             .SqlQueryRaw<long>("""SELECT nextval(pg_get_serial_sequence('"Posts"', 'Id')) AS "Value" """)

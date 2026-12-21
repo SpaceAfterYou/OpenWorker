@@ -121,11 +121,13 @@ public static class ExchangeListings
 
     /// <summary>
     /// The letters of a sale: the item to the buyer, the gold less the share of the exchange to the seller. The client fills
-    /// the text of the row with the item named by the title and the count written as the text.
+    /// the text of the row with the item named by the title and the count written as the text. The letter to the buyer is
+    /// written under <paramref name="serial"/>.
     /// </summary>
     public static (PostPersistent ToBuyer, PostPersistent ToSeller) SaleLetters(
         ExchangeListingPersistent listing,
         short count,
+        long serial,
         int buyer,
         string buyerName,
         byte buyerHero,
@@ -135,7 +137,7 @@ public static class ExchangeListings
         var item = listing.Item.ToString(CultureInfo.InvariantCulture);
         var sold = count.ToString(CultureInfo.InvariantCulture);
 
-        var toBuyer = Letter(buyer, buyerName, buyerHero, GameLetters.ExchangeBought, item, sold, 0, Part(listing, count), now);
+        var toBuyer = Letter(buyer, buyerName, buyerHero, GameLetters.ExchangeBought, item, sold, 0, Part(listing, count), now, serial);
 
         var toSeller = Letter(listing.SellerId, listing.SellerName, listing.SellerHero,
             listing.SaleRate == 0 ? GameLetters.ExchangeSoldWithoutCommission : GameLetters.ExchangeSold, item, sold, gets, null, now);
@@ -195,10 +197,12 @@ public static class ExchangeListings
         string body,
         long money,
         PostItemPersistent? item,
-        DateTime now)
+        DateTime now,
+        long serial = 0)
     {
         return new PostPersistent
         {
+            Id = serial,
             Kind = PostKind.Person,
             SenderName = Sender,
             ReceiverId = receiver,
