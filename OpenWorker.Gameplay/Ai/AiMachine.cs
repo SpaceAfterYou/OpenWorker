@@ -117,6 +117,12 @@ public sealed partial class AiMachine
     public AiProfile Profile => _profile;
 
     /// <summary>
+    /// How far the monster sights an enemy: what its script says, widened by the spawn box, and never less than the sight of
+    /// the monster it replaces. A box only widens: a ratio of one or less changes nothing.
+    /// </summary>
+    public float SightDistance => Math.Max(_profile.SightDistance * (_host.SightRatio > 1f ? _host.SightRatio : 1f), _host.SightFloor);
+
+    /// <summary>
     /// The number the state has been told to take: the skill slot or the group the monster uses right now.
     /// </summary>
     public int SelectedSkillSlot => _skillSlot;
@@ -955,7 +961,9 @@ public sealed partial class AiMachine
 
     private void SearchTarget()
     {
-        if (_profile.SightDistance <= 0f || _host.FindEnemy(_profile.SightDistance) is not { } enemy)
+        var sight = SightDistance;
+
+        if (sight <= 0f || _host.FindEnemy(sight) is not { } enemy)
         {
             return;
         }
@@ -1277,6 +1285,11 @@ public sealed partial class AiMachine
                 UpdateWait(elapsed);
                 break;
 
+            case AiState.Patrol when _host.IsStatic:
+                CheckFloor(elapsed);
+                LookAround(elapsed);
+                break;
+
             case AiState.Patrol when _host.WayPoint is { } point:
                 CheckFloor(elapsed);
                 UpdateWay(point, elapsed);
@@ -1341,17 +1354,26 @@ public sealed partial class AiMachine
             _host.SetBattlePose(false, true);
         }
 
-        // Somebody who stands where he is looks around at once.
-        _searchTime = _profile.SearchDelay;
+        // Somebody who stands where he is looks around at once, the others only after a moment.
+        if (_host.IsStatic)
+        {
+            _searchTime = _profile.SearchDelay;
+        }
     }
 
     private void UpdateWait(float elapsed)
     {
-        if (!_profile.SeeksEnemies)
+        if (_profile.SeeksEnemies)
         {
-            return;
+            LookAround(elapsed);
         }
+    }
 
+    /// <summary>
+    /// Every so often looks for somebody to attack, and goes to fight the one it finds.
+    /// </summary>
+    private void LookAround(float elapsed)
+    {
         _searchTime += elapsed;
 
         if (_searchTime <= _profile.SearchDelay)
@@ -1426,7 +1448,7 @@ public sealed partial class AiMachine
 
     private void StartPatrol()
     {
-        if (!_host.CanMove)
+        if (!_host.CanMove || _host.IsStatic)
         {
             return;
         }
