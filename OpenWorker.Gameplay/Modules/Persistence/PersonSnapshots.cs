@@ -1,10 +1,14 @@
 using Arch.Core;
 using OpenWorker.Domain.Stores;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Maze.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
+using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Modules.Items.Enums;
+using OpenWorker.Hotspot.Modules.Persons.Enums;
+using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Hotspot.Modules.Shop.Enums;
 
 namespace OpenWorker.Gameplay.Modules.Persistence;
@@ -126,6 +130,24 @@ public sealed class PersonSnapshots(World world, IEnumerable<IPersonDocumentSour
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Tells the player who took the write that its person is gone from the database, and closes its connection: nothing it
+    /// does can be saved any more. A player who has left, or an entity another player took since, is left alone. On the
+    /// world loop.
+    /// </summary>
+    public void Disconnect(PersonWrite write)
+    {
+        if (world.DirtyOf(write.Player) != write.Dirty || !world.TryGet(write.Player, out ServerSessionComponent session))
+        {
+            return;
+        }
+
+        world.TryGet(write.Player, out ClaimsComponent claims);
+
+        session.Send(new PersonKickOutResponse { OutReason = PersonKickOutReason.DbSyncWorld, Account = claims.Account });
+        session.Disconnect();
     }
 
     private PersonStateChanges TakeRow(Entity player, Inventory inventory)
