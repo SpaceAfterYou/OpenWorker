@@ -6,6 +6,7 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Boosters;
 using OpenWorker.Gameplay.Modules.ItemSetup;
 using OpenWorker.Gameplay.Modules.Maze;
+using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Progress;
 using OpenWorker.Hotspot;
@@ -71,13 +72,16 @@ public static class ItemUseCodes
 
     /// <summary>The item cannot be used in this kind of place.</summary>
     public const ushort WrongPlace = 52616;
+
+    /// <summary>The person owns the appearance of the item already.</summary>
+    public const ushort AppearanceOwned = 52068;
 }
 
 /// <summary>
 /// What happens when an item is used (08/11): the checks every item goes through, in the order of the original server, then
 /// what its kind does. Boxes and packages open into items and money, an akashic record card goes into the book, an item of
 /// fatigue fills the fatigue of the day, an item of a title gives the title, a potion gives its buff in a maze, a booster its
-/// booster. Every kind that is used starts the cooldown of the item's group.
+/// booster, an appearance is added to those the person owns. Every kind that is used starts the cooldown of the item's group.
 /// </summary>
 public sealed partial class ItemUseService(
     World world,
@@ -98,7 +102,8 @@ public sealed partial class ItemUseService(
     IItemLocks? locks = null,
     ReadOnlyCollection<ItemPackageUnpackRow>? unpacking = null,
     ReadOnlyCollection<ReinforceRow>? reinforces = null,
-    MazeEntryLimits? entryLimits = null)
+    MazeEntryLimits? entryLimits = null,
+    AppearanceManager? appearances = null)
 {
     // The group of the classify table that holds the items taken at a meal: potions and fatigue items.
     private const int ConsumableGroup = 17;
@@ -167,6 +172,8 @@ public sealed partial class ItemUseService(
             ItemUseType.CASUAL_INIT => RenewMaze(player, item, row),
             ItemUseType.CASUAL_DECREASE_ENTER_LIMIT => TakeBackCasualEntry(player, item),
             ItemUseType.FEVER => UseFever(),
+            ItemUseType.APPEARANCE => UseAppearance(player, item, row),
+            ItemUseType.SHAPE when classify.Group == AppearanceGroup => UseAppearance(player, item, row),
             _ => ItemUseResult.Refused()
         };
 

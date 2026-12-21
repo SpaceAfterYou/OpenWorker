@@ -1,8 +1,12 @@
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using Arch.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Channel;
+using OpenWorker.Commands;
+using OpenWorker.Commands.Abstractions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Extensions;
@@ -25,7 +29,8 @@ using OpenWorker.Wire;
 namespace OpenWorker.Hotspot.Test;
 
 /// <summary>
-/// The appearances of a person: what it owns and wears, what is told when they change, what takes them away.
+/// The appearances of a person: what it owns and wears, what is told when they change, what takes them away. The test of an
+/// item that gives one needs the client tables (OPENWORKER_TEST_RES).
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -248,5 +253,57 @@ public sealed class AppearanceTest
         Assert.IsEmpty(Owned(rig.World, rig.Player, rig.Time));
         Assert.AreEqual(AppearanceGrant.Granted, rig.Appearances.Grant(rig.Player, 1101, 0), "one that ended is given again");
         Assert.AreEqual(0, Owned(rig.World, rig.Player, rig.Time).Single().EndsAt, "no period is for good");
+    }
+
+    [TestMethod]
+    public async Task AnItemOfAnAppearanceGivesItOnceAndIsKeptWhenThePlayerOwnsItAlready()
+    {
+        using var fixture = new ItemSetupFixture();
+
+        var time = new FakeTimeProvider();
+        var connection = new RecordingConnection();
+        var table = ItemSetupFixture.Load<AppearanceRow>("tb_Appearance");
+        var appearances = new AppearanceManager(fixture.World, new PersonStateStore(null!), table, time, new NoAppearanceAudience());
+        var limits = new ItemUseLimits(fixture.World, new PersonStateStore(null!), time, Options.Create(new DailyMissionOptions()));
+        var use = new ItemUseService(fixture.World, fixture.Inventory, fixture.Catalog, limits, new([]), new([]), new([]), appearances: appearances);
+
+        fixture.World.Add(fixture.Player, new OwnedAppearanceComponent { Person = 7, Book = new AppearanceBook() }, new ServerSessionComponent(connection));
+
+        // The items of the group of appearances the client has in its table.
+        var item = ItemSetupFixture.Load<ItemRow>("tb_Item").First(e => fixture.Catalog.Classify(e.Id) is { Group: 19 } && e.UsePeriodValue > 0 && e.LevelLimit <= 1 && e.ClassLimit == (byte)Hero.Haru);
+        fixture.Give(item.Id, 2);
+
+        // The item does not stack: two copies are two items.
+        var copies = fixture.Bag.Items.Where(e => e.Item == item.Id).ToArray();
+
+        Assert.HasCount(2, copies);
+
+        var result = await use.UseAsync(fixture.Player, copies[0].Storage, copies[0].Slot, copies[0].Serial, CancellationToken.None);
+
+        Assert.IsTrue(result.Ok);
+        Assert.IsNull(fixture.Bag.At(copies[0].Storage, copies[0].Slot), "the copy is used up");
+        Assert.AreEqual((ushort)item.Model, Owned(fixture.World, fixture.Player, time).Single().Id);
+        Assert.AreEqual(time.GetUtcNow().ToUnixTimeSeconds() + item.UsePeriodValue * 60L, Owned(fixture.World, fixture.Player, time).Single().EndsAt);
+
+        result = await use.UseAsync(fixture.Player, copies[1].Storage, copies[1].Slot, copies[1].Serial, CancellationToken.None);
+
+        Assert.AreEqual(ItemUseCodes.AppearanceOwned, result.Error, "the player owns it");
+        Assert.IsNotNull(fixture.Bag.At(copies[1].Storage, copies[1].Slot), "and keeps the copy");
+    }
+
+    [TestMethod]
+    public async Task TheGameMasterGivesAnAppearanceByItsNumber()
+    {
+        using var rig = new Rig();
+
+        using var services = new ServiceCollection().AddSingleton(rig.Appearances).BuildServiceProvider();
+        ICommand command = new AppearanceCommand(services);
+
+        Assert.IsFalse(await command.TryExecute(rig.Player, []));
+        Assert.IsFalse(await command.TryExecute(rig.Player, ["9999"]), "the table has none of that number");
+        Assert.IsTrue(await command.TryExecute(rig.Player, ["1101"]));
+        Assert.IsFalse(await command.TryExecute(rig.Player, ["1101"]), "the player owns it already");
+        Assert.IsTrue(await command.TryExecute(rig.Player, ["2101", "60"]));
+        CollectionAssert.AreEqual(new long[] { 0, rig.Now + 3600 }, Owned(rig.World, rig.Player, rig.Time).Select(e => e.EndsAt).ToArray());
     }
 }
