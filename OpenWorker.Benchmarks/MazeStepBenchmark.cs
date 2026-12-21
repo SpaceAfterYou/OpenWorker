@@ -60,6 +60,27 @@ public class MazeStepBenchmark
     [Params(0, 3)]
     public int Helpers { get; set; }
 
+    /// <summary>
+    /// A clock that only moves when the benchmark moves it, so every tick is a whole period of game time.
+    /// </summary>
+    private sealed class SteppedTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            return _ticks;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            _ticks += by.Ticks;
+        }
+    }
+
+    private readonly SteppedTime _time = new();
     private World _world = null!;
     private SimulationClock _clock = null!;
     private LuaMaze _maze = null!;
@@ -82,7 +103,7 @@ public class MazeStepBenchmark
         var batch = VBatchFile.CreateFromPath(map);
 
         _world = World.Create();
-        _clock = new SimulationClock(new WorldLoop(NullLogger<WorldLoop>.Instance), NullLogger<SimulationClock>.Instance);
+        _clock = new SimulationClock(new WorldLoop(NullLogger<WorldLoop>.Instance), NullLogger<SimulationClock>.Instance, time: _time);
 
         // The gauges of the player fill with the steps, as on the server.
         var services = new CreatureServices(loader, behaviors, new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), _clock, new NavMeshProvider(),
@@ -187,12 +208,13 @@ public class MazeStepBenchmark
     }
 
     /// <summary>
-    /// What the maze server does in 50 ms for this maze: one tick of the clock, which runs what is due (nothing here)
-    /// and steps the maze: its timers, then its monsters.
+    /// What the maze server does in 50 ms for this maze: the clock moves one period and ticks, which runs what is due
+    /// (nothing here) and steps the maze: its timers, then its monsters.
     /// </summary>
     [Benchmark]
     public void Step()
     {
+        _time.Advance(SimulationClock.Period);
         _clock.Tick();
     }
 
