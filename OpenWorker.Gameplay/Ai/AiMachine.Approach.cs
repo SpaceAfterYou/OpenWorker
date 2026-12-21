@@ -25,6 +25,16 @@ public sealed partial class AiMachine
     /// </summary>
     private const int RoundTries = 7;
 
+    /// <summary>
+    /// How often a battle move looks at how far the monster has come, in seconds.
+    /// </summary>
+    private const float MoveCheckTime = 0.5f;
+
+    /// <summary>
+    /// A battle move that has come no farther than this since its last look is blocked, and ends.
+    /// </summary>
+    private const float MoveProgress = 10f;
+
     private TargetPlaces? _ownPlaces;
     private int _place = TargetPlaces.None;
     private int _placeTarget = NoTarget;
@@ -32,9 +42,13 @@ public sealed partial class AiMachine
     private Vector3? _approachEnd;
     private int _failedWays;
     private float _noFloorTime = NoFloorWarp;
+    private float _moveCheckTime;
+    private float _movedSum;
+    private float _movedAtCheck;
 
     private void ResetApproach()
     {
+        ResetMoveCheck();
         _ownPlaces = null;
         _place = TargetPlaces.None;
         _placeTarget = NoTarget;
@@ -42,6 +56,27 @@ public sealed partial class AiMachine
         _approachEnd = null;
         _failedWays = 0;
         _noFloorTime = NoFloorWarp;
+    }
+
+    /// <summary>
+    /// A state starts counting how far the monster moves in it from nothing.
+    /// </summary>
+    private void ResetMoveCheck()
+    {
+        _moveCheckTime = 0f;
+        _movedSum = 0f;
+        _movedAtCheck = 0f;
+    }
+
+    /// <summary>
+    /// How far the monster has gone since the state began, added up from look to look.
+    /// </summary>
+    private float MovedDistance()
+    {
+        _movedSum += Vector3.Distance(_moveStart, _host.Position);
+        _moveStart = _host.Position;
+
+        return _movedSum;
     }
 
     private TargetPlaces Places => _host.Places ?? (_ownPlaces ??= new TargetPlaces());
@@ -133,23 +168,108 @@ public sealed partial class AiMachine
     }
 
     /// <summary>
-    /// The monster takes a place before its target, within the angles from where the target looks, and walks one leg round the
-    /// target toward it. When no way is found there it tries the other angles round the target, a twelfth of a turn at a time.
+    /// A battle move ends when the monster has arrived, or when it has come no farther than <see cref="MoveProgress"/> in the
+    /// last <see cref="MoveCheckTime"/> seconds: it stands blocked and chooses again.
+    /// </summary>
+    private void UpdateBattleMove(float elapsed)
+    {
+        if (IsFarFromHome())
+        {
+            return;
+        }
+
+        if (!_host.IsMoving)
+        {
+            ChangeState(AiState.SelectAction);
+
+            return;
+        }
+
+        if (Target is null)
+        {
+            ClearTarget();
+            ChangeState(AiState.Wait);
+
+            return;
+        }
+
+        _moveCheckTime += elapsed;
+
+        if (_moveCheckTime <= MoveCheckTime)
+        {
+            return;
+        }
+
+        _moveCheckTime = 0f;
+
+        var moved = MovedDistance();
+
+        if (moved > _movedAtCheck + MoveProgress)
+        {
+            _movedAtCheck = moved;
+
+            return;
+        }
+
+        ChangeState(AiState.SelectAction);
+    }
+
+    /// <summary>
+    /// The monster takes a place before its target and walks one leg round the target toward it. When no way is found it gives
+    /// the place it tried back and keeps the one it held before.
     /// </summary>
     private void GoRoundTarget(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
     {
+        var heldPlace = _place;
+        var heldTarget = _placeTarget;
+        var heldOffset = _placeOffset;
+
         LeavePlace();
 
-        if (TryGoRound(target, distanceMin, distanceMax, angleMin, angleMax))
+        if (FindWayRound(target, distanceMin, distanceMax, angleMin, angleMax))
         {
             return;
+        }
+
+        LeavePlace();
+
+        if (heldPlace != TargetPlaces.None)
+        {
+            Places.Take(heldTarget, heldPlace);
+
+            _place = heldPlace;
+            _placeTarget = heldTarget;
+            _placeOffset = heldOffset;
+        }
+
+        // A monster that cannot move has not failed to find a way.
+        if (_host.CanMove)
+        {
+            CountFailedWay();
+        }
+    }
+
+    /// <summary>
+    /// Takes a place before the target, within the angles from where the target looks, and walks one leg round the target
+    /// toward it. When no way is found there it tries the other angles round the target, a twelfth of a turn at a time.
+    /// </summary>
+    private bool FindWayRound(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
+    {
+        if (TryGoRound(target, distanceMin, distanceMax, angleMin, angleMax))
+        {
+            return true;
+        }
+
+        if (!_host.CanMove)
+        {
+            return false;
         }
 
         for (var from = angleMax; from < HalfTurn; from += PlaceWidth)
         {
             if (TryGoRound(target, distanceMin, distanceMax, from, Math.Min(from + PlaceWidth, HalfTurn)))
             {
-                return;
+                return true;
             }
         }
 
@@ -157,11 +277,11 @@ public sealed partial class AiMachine
         {
             if (TryGoRound(target, distanceMin, distanceMax, from, Math.Min(from + PlaceWidth, angleMin)))
             {
-                return;
+                return true;
             }
         }
 
-        CountFailedWay();
+        return false;
     }
 
     private bool TryGoRound(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
