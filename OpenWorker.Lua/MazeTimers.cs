@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace OpenWorker.Lua;
 
 /// <summary>
@@ -96,12 +98,20 @@ public sealed class MazeTimer
 }
 
 /// <summary>
-/// The timers of one maze. A timer added while others are being run starts with the next round.
+/// The timers of one maze. A timer added while others are being run starts with the next round. A round is never started
+/// while the one before it waits for the script.
 /// </summary>
 public sealed class MazeTimers(IMazeTimerHost host)
 {
     private readonly List<MazeTimer> _added = [];
     private readonly List<MazeTimer> _running = [];
+
+    /// <summary>
+    /// How many times the script has cleared the timers; a round that sees it change has nothing left to run.
+    /// </summary>
+    private int _clears;
+
+    private bool _isUpdating;
 
     public bool IsEmpty => _added.Count == 0 && _running.Count == 0;
 
@@ -151,6 +161,7 @@ public sealed class MazeTimers(IMazeTimerHost host)
 
     public void Clear()
     {
+        _clears++;
         _added.Clear();
         _running.Clear();
     }
@@ -217,25 +228,50 @@ public sealed class MazeTimers(IMazeTimerHost host)
 
     public async ValueTask UpdateAsync(float seconds)
     {
-        _running.AddRange(_added);
-        _added.Clear();
+        Debug.Assert(!_isUpdating, "A round of the timers starts after the one before it.");
 
-        foreach (var timer in _running.ToArray())
+        _isUpdating = true;
+
+        try
         {
-            // The script may have cleared the timers in the meantime.
-            if (!_running.Contains(timer) || timer.IsPaused)
-            {
-                continue;
-            }
+            _running.AddRange(_added);
+            _added.Clear();
 
-            var done = timer.Type == MazeTimer.Plain
-                ? await UpdatePlainAsync(timer, seconds)
-                : await UpdateSteppedAsync(timer, seconds);
+            var clears = _clears;
 
-            if (done)
+            // The list changes in a round only when a timer is done or the script clears it: a timer the script adds
+            // waits in the other list.
+            for (var index = 0; index < _running.Count; index++)
             {
-                _running.Remove(timer);
+                var timer = _running[index];
+
+                if (timer.IsPaused)
+                {
+                    continue;
+                }
+
+                var done = timer.Type == MazeTimer.Plain
+                    ? await UpdatePlainAsync(timer, seconds)
+                    : await UpdateSteppedAsync(timer, seconds);
+
+                // The script cleared the timers in the meantime: the ones that were left do not run.
+                if (_clears != clears)
+                {
+                    return;
+                }
+
+                if (done)
+                {
+                    _running.RemoveAt(index);
+
+                    index--;
+                }
             }
+        }
+
+        finally
+        {
+            _isUpdating = false;
         }
     }
 

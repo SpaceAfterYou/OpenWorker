@@ -111,6 +111,32 @@ public sealed class MazeTimersTest
     }
 
     [TestMethod]
+    public async Task AScriptThatClearsTheTimersInARoundEndsTheRoundAndTheTimerItAddsStartsWithTheNext()
+    {
+        var host = new Host();
+        var timers = new MazeTimers(host);
+
+        host.OnComplete = () =>
+        {
+            timers.Clear();
+            timers.AddPlain(3, 0.05f);
+        };
+
+        timers.AddPlain(1, 0.05f);
+        timers.AddPlain(2, 0.05f);
+        timers.AddPlain("OnTimer", 0.05f, 0, 0, 0);
+
+        await timers.UpdateAsync(0.1f);
+
+        CollectionAssert.AreEqual(new[] { "complete(1)" }, host.Calls, "the others were cleared, the new one waits");
+
+        await timers.UpdateAsync(0.1f);
+
+        CollectionAssert.AreEqual(new[] { "complete(1)", "complete(3)" }, host.Calls);
+        Assert.IsTrue(timers.IsEmpty);
+    }
+
+    [TestMethod]
     public async Task ClearedTimersNeverFire()
     {
         var host = new Host();
