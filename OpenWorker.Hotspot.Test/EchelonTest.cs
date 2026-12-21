@@ -156,23 +156,24 @@ public sealed class EchelonTest
         .ToArray();
 
     /// <summary>
-    /// The echelon starts with the first character that reaches the level for it and fills with what the characters at that
-    /// level gain, also when they are at the last level and keep none of it. A character below the level does not fill it.
+    /// The echelon starts with the first character that reaches the level for it, and what is left of the gain that took the
+    /// character there is the first thing in it. It then fills with what the characters at that level gain, also when they
+    /// are at the last level and keep none of it. A character below the level does not fill it.
     /// </summary>
     [TestMethod]
-    public async Task TheEchelonStartsAtTheLevelAndFillsWithWhatIsGainedFromThere()
+    public async Task TheEchelonStartsAtTheLevelWithWhatIsLeftAndFillsWithWhatIsGainedFromThere()
     {
         using var fixture = new Fixture(level: Start - 1);
 
         fixture.Experience.Add(fixture.Player, 10);
         Assert.AreEqual(new RankComponent(0, 0), fixture.Rank, "Below the start nothing fills it.");
 
-        fixture.Experience.Add(fixture.Player, 5000);
+        fixture.Experience.Add(fixture.Player, 1050);
         Assert.AreEqual(Start, fixture.World.Get<LevelComponent>(fixture.Player).Level);
-        Assert.AreEqual(new RankComponent(1, 0), fixture.Rank, "The character that comes to the start begins it, with nothing in it.");
+        Assert.AreEqual(new RankComponent(1, 60), fixture.Rank, "The character that comes to the start begins it with what is left of the gain.");
 
         fixture.Experience.Add(fixture.Player, 130);
-        Assert.AreEqual(new RankComponent(2, 30), fixture.Rank, "The gain pays for the first level and the rest counts toward the second.");
+        Assert.AreEqual(new RankComponent(2, 90), fixture.Rank, "The gain pays for the first level and the rest counts toward the second.");
 
         fixture.Experience.Add(fixture.Player, 1000);
         Assert.AreEqual(new RankComponent(3, 0), fixture.Rank, "The last level keeps no experience.");
@@ -180,10 +181,50 @@ public sealed class EchelonTest
         fixture.Experience.Add(fixture.Player, 1000);
         Assert.AreEqual(new RankComponent(3, 0), fixture.Rank);
 
-        await MetricAssertions.UntilAsync(() => Told(fixture).Length == 2, "The player is told of the two gains.");
+        await MetricAssertions.UntilAsync(() => Told(fixture).Length == 3, "The player is told of the start and the two gains.");
 
-        CollectionAssert.AreEqual(new[] { ((byte)2, 30, true), ((byte)3, 0, true) }, Told(fixture));
-        CollectionAssert.AreEqual(new byte[] { 2, 3 }, fixture.Told.Told, "Those who see the player are told of each level, and of nothing else.");
+        CollectionAssert.AreEqual(new[] { ((byte)1, 60, true), ((byte)2, 90, true), ((byte)3, 0, true) }, Told(fixture));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, fixture.Told.Told, "Those who see the player are told of the start and of each level, and of nothing else.");
+    }
+
+    /// <summary>
+    /// The client draws the rank of a character from what it is told, so the echelon that starts is told also when nothing is
+    /// left of the gain, as when a game master puts a character on the level.
+    /// </summary>
+    [TestMethod]
+    public async Task TheEchelonThatStartsIsToldWhateverIsLeft()
+    {
+        using var fixture = new Fixture(level: Start - 1);
+
+        Assert.IsTrue(fixture.Experience.SetLevel(fixture.Player, Start));
+        Assert.AreEqual(new RankComponent(1, 0), fixture.Rank);
+
+        await MetricAssertions.UntilAsync(() => Told(fixture).Length == 1, "The player is told.");
+
+        Assert.AreEqual(((byte)1, 0, true), Told(fixture).Single());
+        CollectionAssert.AreEqual(new byte[] { 1 }, fixture.Told.Told);
+    }
+
+    /// <summary>
+    /// An account whose echelon has begun keeps its level when another character reaches the start: what is left of the gain is
+    /// added to it and told, and nothing is told when nothing is left.
+    /// </summary>
+    [TestMethod]
+    public async Task ACharacterThatReachesTheStartAddsWhatIsLeftToTheEchelonThatHasBegun()
+    {
+        using var fixture = new Fixture(level: Start - 1, echelon: 2);
+
+        fixture.Experience.Add(fixture.Player, 1030);
+        Assert.AreEqual(new RankComponent(2, 30), fixture.Rank);
+
+        fixture.World.Set(fixture.Player, new LevelComponent(Start - 1, 0));
+        Assert.IsTrue(fixture.Experience.SetLevel(fixture.Player, Start));
+        Assert.AreEqual(new RankComponent(2, 30), fixture.Rank, "Nothing is left of a level that a game master gave.");
+
+        await MetricAssertions.UntilAsync(() => Told(fixture).Length == 1, "The player is told of the one gain.");
+
+        Assert.AreEqual(((byte)2, 30, true), Told(fixture).Single());
+        CollectionAssert.AreEqual(new byte[] { 2 }, fixture.Told.Told);
     }
 
     /// <summary>

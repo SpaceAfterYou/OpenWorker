@@ -243,6 +243,9 @@ public sealed class ExperienceService
             level++;
         }
 
+        // What is left in the level the gain ends in is what fills the echelon of a character that has just come to its start.
+        var leftover = (int)Math.Min(total, int.MaxValue);
+
         if (level >= MaxLevel)
         {
             total = 0;
@@ -258,7 +261,7 @@ public sealed class ExperienceService
 
         if (level != rank.Level)
         {
-            LevelChanged(player, rank.Level, (byte)level);
+            LevelChanged(player, rank.Level, (byte)level, leftover);
         }
     }
 
@@ -278,7 +281,7 @@ public sealed class ExperienceService
 
         if (level != rank.Level)
         {
-            LevelChanged(player, rank.Level, (byte)level);
+            LevelChanged(player, rank.Level, (byte)level, 0);
         }
 
         if (_world.Has<ServerSessionComponent>(player))
@@ -294,7 +297,7 @@ public sealed class ExperienceService
     /// </summary>
     public event Action<Entity>? LevelReached;
 
-    private void LevelChanged(Entity player, byte from, byte level)
+    private void LevelChanged(Entity player, byte from, byte level, int leftover)
     {
         if (_world.Has<ServerSessionComponent>(player))
         {
@@ -311,8 +314,11 @@ public sealed class ExperienceService
         // Every level passed gives its skill points.
         _skills?.OnLevelReached(player, from, level);
 
-        // The character that has come to the start of the echelon starts it for its account.
-        _echelon?.Begin(player);
+        // The character that has come to the start of the echelon starts it for its account and fills it with what is left.
+        if (from < EchelonService.StartLevel && level >= EchelonService.StartLevel)
+        {
+            _echelon?.Start(player, leftover);
+        }
 
         LevelReached?.Invoke(player);
     }

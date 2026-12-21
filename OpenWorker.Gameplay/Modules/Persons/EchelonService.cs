@@ -83,7 +83,8 @@ public sealed class EchelonService : IMiscTick
     }
 
     /// <summary>
-    /// A character that has reached <see cref="StartLevel"/> starts the echelon of its account, when that has not started.
+    /// A character that has reached <see cref="StartLevel"/> starts the echelon of its account, when that has not started. The
+    /// character is told nothing: this is for the entry, which carries the rank of the account.
     /// </summary>
     public void Begin(Entity player)
     {
@@ -97,36 +98,47 @@ public sealed class EchelonService : IMiscTick
     }
 
     /// <summary>
+    /// A character has just reached <see cref="StartLevel"/> and <paramref name="leftover"/> is what is left of its gain in the
+    /// new level. The account starts the echelon when it has not, and the leftover fills it. The player and those who see it
+    /// are told as for a level of the echelon, which gives the client the rank to draw. An account that is on its last level
+    /// or has nothing to add is told nothing, unless it has just started.
+    /// </summary>
+    public void Start(Entity player, int leftover)
+    {
+        if (MaxLevel == 0 || !TryGet(player, out var character, out var rank) || character.Level < StartLevel)
+        {
+            return;
+        }
+
+        if (rank.Level == 0)
+        {
+            rank = new RankComponent(1, 0);
+        }
+
+        else if (leftover <= 0 || rank.Level >= MaxLevel)
+        {
+            return;
+        }
+
+        var (level, experience) = Fill(rank, leftover);
+
+        Update(player, level, experience, levelUp: true);
+    }
+
+    /// <summary>
     /// Fills the echelon with experience a character has gained. A character that has not reached <see cref="StartLevel"/>
-    /// fills nothing, and the last level takes no more.
+    /// fills nothing, and the last level takes no more. An account whose echelon has not started starts it with the first gain.
     /// </summary>
     public void Add(Entity player, int experience)
     {
-        if (experience <= 0 || MaxLevel == 0 || !TryGet(player, out var character, out var rank) || character.Level < StartLevel)
+        if (experience <= 0 || MaxLevel == 0 || !TryGet(player, out var character, out var rank) || character.Level < StartLevel || rank.Level >= MaxLevel)
         {
             return;
         }
 
-        if (rank.Level == 0 || rank.Level >= MaxLevel)
-        {
-            return;
-        }
+        var (level, total) = Fill(rank.Level == 0 ? new RankComponent(1, 0) : rank, experience);
 
-        var level = (int)rank.Level;
-        var total = (long)rank.Experience + experience;
-
-        while (level < MaxLevel && Need(level) is var need && need > 0 && total >= need)
-        {
-            total -= need;
-            level++;
-        }
-
-        if (level >= MaxLevel)
-        {
-            total = 0;
-        }
-
-        Update(player, (byte)level, (int)Math.Min(total, int.MaxValue), level != rank.Level);
+        Update(player, level, total, levelUp: level != rank.Level);
     }
 
     /// <summary>
@@ -183,6 +195,25 @@ public sealed class EchelonService : IMiscTick
         {
             await RefreshBoosterAsync(player, cancellationToken);
         }
+    }
+
+    private (byte Level, int Experience) Fill(RankComponent rank, int experience)
+    {
+        var level = (int)rank.Level;
+        var total = (long)rank.Experience + Math.Max(experience, 0);
+
+        while (level < MaxLevel && Need(level) is var need && need > 0 && total >= need)
+        {
+            total -= need;
+            level++;
+        }
+
+        if (level >= MaxLevel)
+        {
+            total = 0;
+        }
+
+        return ((byte)level, (int)Math.Min(total, int.MaxValue));
     }
 
     private void Update(Entity player, byte level, int experience, bool levelUp)
