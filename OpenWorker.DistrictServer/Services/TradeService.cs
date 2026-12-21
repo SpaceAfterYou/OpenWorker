@@ -139,12 +139,11 @@ public sealed class TradeService(
     }
 
     /// <summary>
-    /// The slot of the request is left alone: what the client puts there, and whether the shop should use an item up, is
-    /// not known.
+    /// The player opens a shop: the slot of the request holds the permit, which the shop uses up.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, TradePrivateShopStartRequest request)
     {
-        shops.Start(context.Player, request.Title, request.Items);
+        shops.Start(context.Player, request.Slot, request.Title, request.Items);
         return ValueTask.CompletedTask;
     }
 

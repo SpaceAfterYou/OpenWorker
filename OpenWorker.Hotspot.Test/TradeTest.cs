@@ -1,17 +1,21 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Channel.Community;
 using OpenWorker.DistrictServer.Server;
 using OpenWorker.DistrictServer.Services;
 using OpenWorker.DistrictServer.Trade;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Types;
+using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Persistence;
+using OpenWorker.Gameplay.Modules.State;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Messages.Response.Person.Enums;
@@ -19,6 +23,7 @@ using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Trade.Requests;
 using OpenWorker.Hotspot.Modules.Trade.Types;
+using OpenWorker.Res.Types;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Hotspot.Test;
@@ -34,6 +39,10 @@ public sealed class TradeTest
     // Any number is an item to an empty catalog, which keeps every item in the common bag, one per slot.
     private const int Cloth = 710105001;
     private const int Gem = 720000001;
+
+    // The one item of the catalog: a permit to open a shop, of a kind of item that is used as one.
+    private const int Permit = 730000001;
+    private const int PermitKind = 182701;
 
     private sealed class NobodyBlocked : IPersonRelations
     {
@@ -53,14 +62,22 @@ public sealed class TradeTest
 
         public Market()
         {
-            var catalog = new ItemCatalog(Empty<ItemRow>(), Empty<ItemClassifyRow>(), Empty<InvenSlotExtendRow>(), Empty<BankSlotExtendRow>());
+            var catalog = new ItemCatalog(
+                new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Permit), ("Classify", PermitKind), ("Stack", (short)99))]),
+                new ReadOnlyCollection<ItemClassifyRow>([TestRows.Build<ItemClassifyRow>(("Id", PermitKind), ("ItemUseType", ItemUseType.PRIVATE_SHOP))]),
+                Empty<InvenSlotExtendRow>(),
+                Empty<BankSlotExtendRow>());
 
             Inventory = new InventoryService(District.Ecs, catalog, new LocalItemSerials());
 
             var goods = new TradeGoods(District.Ecs, Inventory);
 
             Trades = new Trades(District.Ecs, District.Channels, goods, NoPersonFlush.Instance, District.Time, NullLogger<Trades>.Instance);
-            Shops = new PrivateShops(District.Ecs, Trades, goods, Zone, new ChannelAudience(District.Ecs, District.Channels), NoPersonFlush.Instance,
+
+            var limits = new ItemUseLimits(District.Ecs, new PersonStateStore(null!), new FakeTimeProvider(), Options.Create(new DailyMissionOptions()));
+            var use = new ItemUseService(District.Ecs, Inventory, catalog, limits, new([]), new([]), new([]));
+
+            Shops = new PrivateShops(District.Ecs, Trades, goods, use, Zone, new ChannelAudience(District.Ecs, District.Channels), NoPersonFlush.Instance,
                 NullLogger<PrivateShops>.Instance);
             Service = new TradeService(District.Ecs, District.Channels, Trades, Shops, new NobodyBlocked(), District.Errors);
         }
@@ -122,6 +139,11 @@ public sealed class TradeTest
             return instance;
         }
 
+        /// <summary>
+        /// A stack of permits to open a shop, in a slot of the common bag.
+        /// </summary>
+        public ItemInstance PutPermit(Player player, short slot = 20, short count = 1) => Put(player, slot, Permit, count);
+
         public ValueTask Send<T>(Player player, T request)
         {
             var context = new ServiceHandleContext(player.Entity, CancellationToken.None);
@@ -178,14 +200,32 @@ public sealed class TradeTest
         }
     }
 
-    // The request to open a shop with the item at its price, the permit named in the slot (Common, 0).
-    private static TradePrivateShopStartRequest OpenShop(ItemInstance goods, long price = 400) => Read(w =>
+    // The request to open a shop with the item at its price, the permit named in the slot.
+    private static TradePrivateShopStartRequest OpenShop(ItemInstance permit, ItemInstance goods, long price = 400) =>
+        OpenShop(permit.Storage, permit.Slot, goods, price);
+
+    private static TradePrivateShopStartRequest OpenShop(StorageGroup storage, short slot, ItemInstance goods, long price = 400) => Read(w =>
     {
-        w.Write((byte)StorageGroup.Common);
-        w.Write((short)0);
+        w.Write((byte)storage);
+        w.Write(slot);
         Text(w, "Cloth for sale");
         Items(w, new PrivateShopItemValue { Item = goods.ToValue(), Money = price });
     }, r => new TradePrivateShopStartRequest(r));
+
+    private static int StartRefusals(Player player) => player.Received().Count(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.PrivateShopStart | 0x80));
+
+    /// <summary>
+    /// Asks to open a shop that is refused and returns the code of the refusal.
+    /// </summary>
+    private static async Task<ushort> OpenRefusedAsync(Market market, Player player, TradePrivateShopStartRequest request)
+    {
+        var before = StartRefusals(player);
+
+        await market.Send(player, request);
+        await MetricAssertions.UntilAsync(() => StartRefusals(player) == before + 1, "The player gets the refusal of the shop.");
+
+        return BitConverter.ToUInt16(player.Received().Last(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.PrivateShopStart | 0x80)).Body, 0);
+    }
 
     private static int Raw(Player player) => new ActorValue(player.Actor, ActorType.User);
 
@@ -354,14 +394,9 @@ public sealed class TradeTest
         var owner = market.Join(gold: 10);
         var customer = market.Join(gold: 1_000);
         var cloth = market.Put(owner, 5, Cloth, 3);
+        var permit = market.PutPermit(owner);
 
-        await market.Send(owner, Read(w =>
-        {
-            w.Write((byte)StorageGroup.Common);
-            w.Write((short)0);
-            Text(w, "Cloth for sale");
-            Items(w, new PrivateShopItemValue { Item = cloth.ToValue(), Money = 400 });
-        }, r => new TradePrivateShopStartRequest(r)));
+        await market.Send(owner, OpenShop(permit, cloth));
 
         Assert.AreEqual(PrivateShops.Selling, market.District.Ecs.Get<ShopPrivateComponent>(owner.Entity).Type);
 
@@ -398,6 +433,7 @@ public sealed class TradeTest
         var locked = market.Join(gold: 100, PasswordProtectionState.Lock);
         var forgetful = market.Join(gold: 100, PasswordProtectionState.UnAuthenticated);
         var cloth = market.Put(locked, 5, Cloth, 3);
+        var permit = market.PutPermit(locked);
 
         // Asking to trade: refused with the code of a request the state does not allow, whoever is asked.
         await market.Send(locked, Invite(trusted));
@@ -420,16 +456,11 @@ public sealed class TradeTest
         Assert.IsFalse(market.Trades.IsTrading(trusted.Entity) || market.Trades.IsTrading(forgetful.Entity), "The refused invitation is over.");
 
         // Opening a shop: the code of a shop that cannot be made, and no sign over the head.
-        await market.Send(locked, Read(w =>
-        {
-            w.Write((byte)StorageGroup.Common);
-            w.Write((short)0);
-            Text(w, "Cloth for sale");
-            Items(w, new PrivateShopItemValue { Item = cloth.ToValue(), Money = 400 });
-        }, r => new TradePrivateShopStartRequest(r)));
+        await market.Send(locked, OpenShop(permit, cloth));
 
         Assert.AreEqual(TradeCodes.ShopItemRefused, BitConverter.ToUInt16((await RefusalAsync(locked, TradeOpcode.PrivateShopStart)).Body, 0));
         Assert.IsNull(market.Shops.ShopOf(locked.Entity));
+        Assert.AreEqual((short)1, market.BagsOf(locked).At(StorageGroup.Common, permit.Slot)?.Count, "The permit is not used up.");
         Assert.AreEqual(PrivateShops.Closed, market.District.Ecs.Get<ShopPrivateComponent>(locked.Entity).Type);
     }
 
@@ -504,23 +535,16 @@ public sealed class TradeTest
         var keeper = market.Join(gold: 100);
         var boundGoods = market.Put(keeper, 0, Cloth, 1);
         var freeGoods = market.Put(keeper, 1, Cloth, 1);
+        var permit = market.PutPermit(keeper);
 
         boundGoods.BindState = ItemBindState.Bound;
 
-        TradePrivateShopStartRequest Shop(ItemInstance goods) => Read(w =>
-        {
-            w.Write((byte)StorageGroup.Common);
-            w.Write((short)0);
-            Text(w, "Cloth for sale");
-            Items(w, new PrivateShopItemValue { Item = goods.ToValue(), Money = 400 });
-        }, r => new TradePrivateShopStartRequest(r));
-
-        await market.Send(keeper, Shop(boundGoods));
+        await market.Send(keeper, OpenShop(permit, boundGoods));
 
         Assert.AreEqual(TradeCodes.ShopItemRefused, BitConverter.ToUInt16((await RefusalAsync(keeper, TradeOpcode.PrivateShopStart)).Body, 0));
         Assert.IsNull(market.Shops.ShopOf(keeper.Entity));
 
-        await market.Send(keeper, Shop(freeGoods));
+        await market.Send(keeper, OpenShop(permit, freeGoods));
 
         Assert.IsNotNull(market.Shops.ShopOf(keeper.Entity));
     }
@@ -559,12 +583,14 @@ public sealed class TradeTest
         var locked = market.Join(gold: 10, PasswordProtectionState.Lock);
         var cloth = market.Put(owner, 5, Cloth, 3);
         var other = market.Put(locked, 5, Cloth, 3);
+        var permit = market.PutPermit(owner);
+        var otherPermit = market.PutPermit(locked);
 
         market.LeaveZone(owner);
         market.LeaveZone(locked);
 
-        await market.Send(owner, OpenShop(cloth));
-        await market.Send(locked, OpenShop(other));
+        await market.Send(owner, OpenShop(permit, cloth));
+        await market.Send(locked, OpenShop(otherPermit, other));
 
         Assert.AreEqual(TradeCodes.NotInShopArea, BitConverter.ToUInt16((await RefusalAsync(owner, TradeOpcode.PrivateShopStart)).Body, 0));
         Assert.AreEqual(TradeCodes.NotInShopArea, BitConverter.ToUInt16((await RefusalAsync(locked, TradeOpcode.PrivateShopStart)).Body, 0),
@@ -574,9 +600,72 @@ public sealed class TradeTest
 
         market.District.Ecs.Set(owner.Entity, market.District.Ecs.Get<WorldComponent>(owner.Entity) with { Position = new Vector3(100f, 100f, 0f) });
 
-        await market.Send(owner, OpenShop(cloth));
+        await market.Send(owner, OpenShop(permit, cloth));
 
         Assert.IsNotNull(market.Shops.ShopOf(owner.Entity));
         Assert.AreEqual(PrivateShops.Selling, market.District.Ecs.Get<ShopPrivateComponent>(owner.Entity).Type);
+    }
+
+    /// <summary>
+    /// The request names the permit by its slot and the server looks at it: a slot with nothing, or one of a bag a trade does
+    /// not take from, is a shop that cannot be made; an item that is no permit has its own code; and the permit itself is not
+    /// one of the things for sale. Nothing is opened and the permit stays.
+    /// </summary>
+    [TestMethod]
+    public async Task AShopNeedsAPermitToOpen()
+    {
+        using var market = new Market();
+
+        var owner = market.Join(gold: 10);
+        var cloth = market.Put(owner, 5, Cloth, 3);
+        var permit = market.PutPermit(owner);
+
+        Assert.AreEqual(TradeCodes.ShopItemRefused, await OpenRefusedAsync(market, owner, OpenShop(StorageGroup.Common, 7, cloth)), "Nothing in the slot.");
+        Assert.AreEqual(TradeCodes.ShopItemRefused, await OpenRefusedAsync(market, owner, OpenShop(StorageGroup.Cube, 0, cloth)), "A bag a trade does not take from.");
+        Assert.AreEqual(TradeCodes.NotShopPermit, await OpenRefusedAsync(market, owner, OpenShop(cloth, cloth)), "An item that is no permit.");
+        Assert.AreEqual(TradeCodes.ShopItemRefused, await OpenRefusedAsync(market, owner, OpenShop(permit, permit)), "The permit is not for sale.");
+
+        Assert.IsNull(market.Shops.ShopOf(owner.Entity));
+        Assert.AreEqual(PrivateShops.Closed, market.District.Ecs.Get<ShopPrivateComponent>(owner.Entity).Type);
+        Assert.AreEqual((short)1, market.BagsOf(owner).At(StorageGroup.Common, permit.Slot)?.Count, "The permit stays.");
+    }
+
+    /// <summary>
+    /// A shop uses up one permit, and only when it opens: a shop that is refused leaves the permit alone, and a player who has
+    /// a shop is refused a second with the permit still in its bag. The last permit leaves the bag.
+    /// </summary>
+    [TestMethod]
+    public async Task AShopUsesUpOnePermitWhenItOpens()
+    {
+        using var market = new Market();
+
+        var owner = market.Join(gold: 10);
+        var cloth = market.Put(owner, 5, Cloth, 3);
+        var bound = market.Put(owner, 6, Cloth, 1);
+        var permit = market.PutPermit(owner, count: 2);
+
+        bound.BindState = ItemBindState.Bound;
+
+        short Left() => market.BagsOf(owner).At(StorageGroup.Common, permit.Slot)!.Count;
+
+        Assert.AreEqual(TradeCodes.ShopItemRefused, await OpenRefusedAsync(market, owner, OpenShop(permit, bound)));
+        Assert.AreEqual((short)2, Left(), "A refused shop uses up nothing.");
+
+        await market.Send(owner, OpenShop(permit, cloth));
+
+        Assert.IsNotNull(market.Shops.ShopOf(owner.Entity));
+        Assert.AreEqual((short)1, Left(), "One permit is used up.");
+
+        Assert.AreEqual(TradeCodes.ShopSelling, await OpenRefusedAsync(market, owner, OpenShop(permit, cloth)), "A player has one shop.");
+        Assert.AreEqual((short)1, Left());
+
+        var keeper = market.Join(gold: 10);
+        var goods = market.Put(keeper, 5, Cloth, 1);
+        var single = market.PutPermit(keeper);
+
+        await market.Send(keeper, OpenShop(single, goods));
+
+        Assert.IsNotNull(market.Shops.ShopOf(keeper.Entity));
+        Assert.IsNull(market.BagsOf(keeper).At(StorageGroup.Common, single.Slot), "The last permit leaves the bag.");
     }
 }
