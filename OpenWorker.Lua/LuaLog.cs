@@ -26,6 +26,9 @@ internal static partial class LuaLog
     [LoggerMessage(Level = LogLevel.Debug, Message = "Script event OnCompleteSector: sector {Sector}")]
     public static partial void EventCompleteSector(this ILogger logger, int sector);
 
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Script event OnMonsterProcessHP: monster {Monster}, percent {Percent}")]
+    public static partial void EventMonsterProcessHp(this ILogger logger, int monster, int percent);
+
     [LoggerMessage(Level = LogLevel.Debug, Message = "Script event LuaFunction: function {Function}")]
     public static partial void EventLuaFunction(this ILogger logger, int function);
 

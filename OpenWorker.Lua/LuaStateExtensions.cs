@@ -175,6 +175,17 @@ public static class LuaStateExtensions
         await CallAsync(state, maze, name, [new LuaValue(monster.ToString(CultureInfo.InvariantCulture)), new LuaValue(box.ToString(CultureInfo.InvariantCulture)), new LuaValue(maze)], cancellationToken);
     }
 
+    /// <summary>
+    /// A monster has fallen below a health mark of its spawn box. Scripts compare the id with strings; the percent is what is
+    /// left of the monster's life, in whole percent.
+    /// </summary>
+    public static async ValueTask OnMonsterProcessHp(this LuaState state, int monster, int percent, LuaMaze maze, CancellationToken cancellationToken = default)
+    {
+        maze.Logger.EventMonsterProcessHp(monster, percent);
+
+        await CallAsync(state, maze, "OnMonsterProcessHP", [new LuaValue(monster.ToString(CultureInfo.InvariantCulture)), new LuaValue(percent), new LuaValue(maze)], cancellationToken);
+    }
+
     public static async ValueTask OnExecuteLuaFunction(this LuaState state, string name, int index, LuaMaze maze, CancellationToken cancellationToken = default)
     {
         await CallAsync(state, maze, name, [new LuaValue(index), new LuaValue(maze)], cancellationToken);

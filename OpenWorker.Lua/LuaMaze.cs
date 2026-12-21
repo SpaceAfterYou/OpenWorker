@@ -397,6 +397,7 @@ public partial class LuaMaze(
         _buffs.Step((float)elapsed.TotalSeconds);
 
         creatureManager.Step(elapsed);
+        StepHealthMarks();
     }
 
     /// <summary>
