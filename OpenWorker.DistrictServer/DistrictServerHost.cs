@@ -96,7 +96,7 @@ public static class DistrictServerHost
         services.AddCashShop();
         services.AddServerCommon<ChannelAudience>();
         services.AddSingleton<IPersonPlaceSource, PersonPlaceStore>();
-        services.AddTrade();
+        services.AddTrade().AddSingleton<IPrivateShopZone, DistrictPrivateShopZone>();
         services.AddPartyMazeEntry();
         services.AddMyRoom().AddSingleton<IMyRoomPlace, DistrictRoomPlace>();
         services.AddSocialItems().AddSingleton<ISocialItemGrounds, DistrictSocialItemGrounds>().AddSingleton(_ => new NavMeshProvider(DataFolders.NavMeshes.Path));

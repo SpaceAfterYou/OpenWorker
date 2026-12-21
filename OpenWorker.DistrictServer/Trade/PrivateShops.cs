@@ -3,6 +3,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Types;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persistence;
@@ -14,6 +15,7 @@ using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.System.Responses;
 using OpenWorker.Hotspot.Modules.Trade.Responses;
 using OpenWorker.Hotspot.Modules.Trade.Types;
+using OpenWorker.Res.Types;
 using OpenWorker.Server.Common;
 
 namespace OpenWorker.DistrictServer.Trade;
@@ -46,15 +48,18 @@ public sealed class PrivateShop(Entity owner, ActorValue actor, string title)
 }
 
 /// <summary>
-/// The private shops of this district. A player opens a shop with up to five items of its bags and their prices; the
-/// players of its channel see the sign over its head (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop
-/// closes when its owner closes it, sells the last item or leaves. Everything runs on the world loop, and a sale is one
-/// synchronous block that checks the item, the gold and the room and then moves them.
+/// The private shops of this district. A player opens a shop, in a place of the map marked for it, with up to five items
+/// of its bags and their prices; the players of its channel see the sign over its head
+/// (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop closes when its owner closes it, sells the last
+/// item or leaves. Everything runs on the world loop, and a sale is one synchronous block that checks the item, the gold
+/// and the room and then moves them.
 /// </summary>
 public sealed partial class PrivateShops(
     World world,
     Trades trades,
     TradeGoods goods,
+    ItemUseService use,
+    IPrivateShopZone zone,
     IPlayerAudience audience,
     IPersonFlush persons,
     ILogger<PrivateShops> logger)
@@ -86,10 +91,18 @@ public sealed partial class PrivateShops(
     public PrivateShop? ShopOf(Entity owner) => _shops.GetValueOrDefault(owner);
 
     /// <summary>
-    /// The player opens its shop with the title and the items of its bags, each with its price.
+    /// The player opens its shop with the title and the items of its bags, each with its price, and uses up the permit it
+    /// names. Every refusal answers with the client's own code, and nothing is changed until every check has passed.
     /// </summary>
-    public void Start(Entity player, string title, IReadOnlyList<PrivateShopItemValue> items)
+    public void Start(Entity player, StorageSlot permit, string title, IReadOnlyList<PrivateShopItemValue> items)
     {
+        // A shop is opened only in a place of the map marked for it, whatever the client believes.
+        if (!world.TryGet<WorldComponent>(player, out var place) || !zone.Contains(place.Position))
+        {
+            Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.NotInShopArea);
+            return;
+        }
+
         if (_shops.ContainsKey(player))
         {
             Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.ShopSelling);
@@ -103,10 +116,24 @@ public sealed partial class PrivateShops(
             return;
         }
 
-        // The password of the account must be given on this login, or the shop is refused with the code the original gives.
+        // The password of the account must be given on this login, or the shop is refused with the client's own code.
         if (!trades.MayTrade(player))
         {
             Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.ShopItemRefused);
+            return;
+        }
+
+        // The permit is a thing of the bags that can be traded; a slot with nothing, or in another bag, is a refusal of the
+        // shop, and an item that is no permit has its own.
+        if (!TradeGoods.IsTradeBag(permit.Storage) || goods.Inventory.InventoryOf(player)?.At(permit.Storage, permit.Slot) is null)
+        {
+            Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.ShopItemRefused);
+            return;
+        }
+
+        if (use.ItemOfService(player, permit.Storage, permit.Slot, ItemUseType.PRIVATE_SHOP) is not { } ticket)
+        {
+            Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.NotShopPermit);
             return;
         }
 
@@ -120,8 +147,8 @@ public sealed partial class PrivateShops(
 
         foreach (var value in items)
         {
-            // The client names an item of its bags by its serial.
-            if (value.Money <= 0 || Find(player, value.Item.Serial.Number) is not { } item ||
+            // The client names an item of its bags by its serial. The permit is not for sale: it is used up by this very shop.
+            if (value.Money <= 0 || value.Item.Serial.Number == ticket.Serial || Find(player, value.Item.Serial.Number) is not { } item ||
                 goods.Offerable(player, item.Storage, item.Slot, out _) != 0 ||
                 shop.IndexOf(item.Storage, item.Slot) >= 0)
             {
@@ -131,6 +158,9 @@ public sealed partial class PrivateShops(
 
             shop.Lines.Add(new PrivateShopLine(TradeGoods.Describe(item), value.Money));
         }
+
+        // Everything is checked: from here on nothing can fail.
+        goods.Inventory.Spend(player, ticket, 1);
 
         _shops[player] = shop;
         _byActor[shop.Actor.Identifier] = shop;
