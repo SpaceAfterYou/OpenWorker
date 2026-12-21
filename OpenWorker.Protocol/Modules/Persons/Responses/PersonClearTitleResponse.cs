@@ -7,7 +7,8 @@ using OpenWorker.Wire;
 namespace OpenWorker.Hotspot.Modules.Persons.Responses;
 
 /// <summary>
-/// All chosen titles are gone.
+/// The client forgets every title it knows, the open ones too, and the titles over the player's head. The titles chosen in
+/// its window stay until the next update of the chosen titles.
 /// </summary>
 [WireMessage]
 [HotspotMessage(Group, (byte)Command, HotspotMessageDirection.Response)]

@@ -52,6 +52,23 @@ public static class PersonProfileStore
             .ExecuteUpdateAsync(e => e.SetProperty(x => x.TitleList, titles));
     }
 
+    /// <summary>
+    /// Forgets every title of the person and the ones they have chosen, at once.
+    /// </summary>
+    public static async Task ClearTitlesAsync(this IDbContextFactory<PersistenceContext> factory, int person)
+    {
+        await using var database = await factory.CreateDbContextAsync();
+
+        await database.Persons
+            .Where(e => e.Id == person)
+            .ExecuteUpdateAsync(e => e
+                .SetProperty(x => x.TitleList, (int[])[])
+                .SetProperty(x => x.TitleAbilityPrimary, 0)
+                .SetProperty(x => x.TitleAbilitySecondary, 0)
+                .SetProperty(x => x.TitlePrimary, 0)
+                .SetProperty(x => x.TitleSecondary, 0));
+    }
+
     public static async Task SaveGesturesAsync(this IDbContextFactory<PersistenceContext> factory, int person, int[] gestures)
     {
         await using var database = await factory.CreateDbContextAsync();
