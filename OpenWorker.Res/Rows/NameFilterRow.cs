@@ -10,5 +10,5 @@ namespace OpenWorker.UpdateContent.Res.Rows;
 public readonly partial struct NameFilterRow(BinaryReader reader)
 {
     public int Id { get; } = reader.ReadInt32();
-    public string Field1 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
+    public string Word { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
 }

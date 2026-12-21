@@ -12,6 +12,7 @@ public static class DependencyInjection
 
         services.AddSingleton<LoginGameplay>();
         services.AddSingleton<PersonCreationCatalog>();
+        services.AddSingleton<NameFilter>();
         services.AddSingleton<PersonGameplay>();
         services.AddSingleton<OptionGameplay>();
         services.AddSingleton<SecondPasswordGameplay>();
