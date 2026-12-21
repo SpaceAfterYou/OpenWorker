@@ -42,11 +42,11 @@ public sealed class MazeObjectsTest
         $"""<VInterActionBox boxtype="eEventBoxType_InteractionObjectBox"> <m_ID type="0" value="{id}" /> <m_iGenerateID type="0" value="{id}" /> <iLayerBitmask type="4" value="Common" /> <m_vPosTopLeft type="7" value="0.000,0.000,0.000" /> <m_vPosBottomRight type="7" value="100.000,100.000,100.000" /> <m_fRotation type="2" value="0.0000" /> <m_vSize type="7" value="100.000,100.000,100.000" /> <m_bShowCustomEntity type="5" value="TRUE" /> <m_ColorLDR type="132" value="0,0,0,255" /> <m_iInteractionID type="0" value="{interaction}" /> <m_sObjectKey type="12" value="Laptop" /> </VInterActionBox>""");
 
     /// <summary>
-    /// A row of an object with one use that is shown and used only for the condition: on from the start when
-    /// <paramref name="enabled"/>, private to each player when <paramref name="isPrivate"/>, and in sight after its use when
-    /// <paramref name="staysInSight"/>.
+    /// A row of an object with <paramref name="mostUses"/> uses that is shown and used only for the condition: on from the
+    /// start when <paramref name="enabled"/>, private to each player when <paramref name="isPrivate"/>, and in sight after its
+    /// use when <paramref name="staysInSight"/>.
     /// </summary>
-    private static InteractionObjectRow Row(int id, bool isPrivate, bool enabled, bool staysInSight = false)
+    private static InteractionObjectRow Row(int id, bool isPrivate, bool enabled, bool staysInSight = false, short mostUses = 1)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode);
@@ -72,7 +72,7 @@ public sealed class MazeObjectsTest
 
         // The fewest and the most uses, then the columns of the row that follow.
         writer.Write((short)0);
-        writer.Write((short)1);
+        writer.Write(mostUses);
         writer.Write(new byte[66]);
         writer.Flush();
 
@@ -97,10 +97,10 @@ public sealed class MazeObjectsTest
     private static void DropQuest(World world, Entity player) =>
         world.Get<QuestComponent>(player).Book!.Episodes.Clear();
 
-    private static LuaMaze Maze(World world, Entity first, Entity second, ReadOnlyCollection<InteractionObjectRow> rows)
+    private static LuaMaze Maze(World world, Entity first, Entity second, ReadOnlyCollection<InteractionObjectRow> rows, byte channel = 0)
     {
         var quests = new QuestManager(world, null!, Catalog, null!, null!, null!, null!, NullLogger<QuestManager>.Instance);
-        var maze = TestMazes.Create(world, first, map: Map, quests: quests, interactions: rows);
+        var maze = TestMazes.Create(world, first, map: Map, quests: quests, interactions: rows, channel: channel);
 
         Assert.IsTrue(maze.Join(second));
 
@@ -263,6 +263,86 @@ public sealed class MazeObjectsTest
             maze.EnableInteractionBox(PublicBox, true);
 
             Assert.AreEqual(new MazeInteractionValue(false, true, PublicBox, 1), Of(maze, other, PublicBox), "on already, it stays out of sight");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// What the table says about the number of uses reaches the use: in a maze an object with none is off after its use and
+    /// one with a negative number is off after each use, in the open world both stay on; the count told is the table's.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectWithoutANumberOfUsesIsOffAfterTheUseOnlyInAMaze()
+    {
+        var world = World.Create();
+
+        try
+        {
+            foreach (var channel in new byte[] { 0, 1 })
+            {
+                var user = Player(world, 1);
+                var other = Player(world, 2);
+
+                TakeQuest(world, user);
+                TakeQuest(world, other);
+
+                var maze = Maze(world, user, other, new([Row(PrivateRow, true, true, mostUses: 0), Row(PublicRow, false, true, mostUses: -1)]), channel);
+                var isMaze = channel == 0;
+
+                maze.ObjectsFor(user);
+                maze.ObjectsFor(other);
+
+                var single = maze.UseObject(user, Of(maze, user, PrivateBox));
+                var repeated = maze.UseObject(user, Of(maze, user, PublicBox));
+
+                Assert.AreEqual(!isMaze, single.Enable, $"no number of uses, channel {channel}");
+                Assert.AreEqual(!isMaze, repeated.Enable, $"a negative number, channel {channel}");
+                Assert.AreEqual(0, single.CallCount);
+                Assert.AreEqual(-1, repeated.CallCount);
+                Assert.IsTrue(Of(maze, other, PrivateBox).Enable, "the object of the other player is as it was");
+                Assert.AreEqual(!isMaze, Of(maze, other, PublicBox).Enable, "an object of the maze is off for everyone");
+            }
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// An object the script turned on again after its uses were spent has no use left; one whose row gives no number of uses
+    /// has none to count.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectTurnedOnAgainAfterItsLastUseHasNoUseLeft()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var user = Player(world, 1);
+            var other = Player(world, 2);
+            var maze = Maze(world, user, other, new([Row(PrivateRow, true, true, mostUses: 0), Row(PublicRow, false, true)]));
+
+            maze.ObjectsFor(user);
+            maze.ObjectsFor(other);
+
+            Assert.IsTrue(maze.HasUseLeft(Of(maze, user, PublicBox)), "unused");
+
+            maze.UseObject(user, Of(maze, user, PublicBox));
+            maze.EnableInteractionBox(PublicBox, true);
+
+            Assert.IsTrue(Of(maze, user, PublicBox).Enable, "the script turned it on again");
+            Assert.IsFalse(maze.HasUseLeft(Of(maze, user, PublicBox)), "but its one use is spent");
+
+            maze.UseObject(user, Of(maze, user, PrivateBox));
+
+            Assert.IsTrue(maze.HasUseLeft(Of(maze, user, PrivateBox)), "no number of uses");
         }
 
         finally

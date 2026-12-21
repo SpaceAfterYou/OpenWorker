@@ -43,12 +43,31 @@ public static class MazeObjectRules
     }
 
     /// <summary>
-    /// The object after one use: one with a limited number of uses turns off after the last, and then leaves the sight unless
-    /// the table keeps it in sight.
+    /// Whether the object has a use left: one whose table gives a number of uses is refused once they are spent, also when a
+    /// script turned it on again. Any other can be used while it is on.
     /// </summary>
-    public static MazeInteractionValue AfterUse(MazeInteractionValue value, bool staysInSight)
+    public static bool HasUseLeft(MazeInteractionValue value, int mostUses)
     {
-        if (value.CallCount > 0)
+        return mostUses <= 0 || value.CallCount > 0;
+    }
+
+    /// <summary>
+    /// The object after one use. One with a number of uses turns off after the last. In a maze one without a number has a
+    /// single use and one with a negative number turns off after each use (a script turns it on again); in the open world
+    /// such an object can be used again at once. An object that turned off leaves the sight unless the table keeps it in
+    /// sight.
+    /// </summary>
+    public static MazeInteractionValue AfterUse(MazeInteractionValue value, bool staysInSight, int mostUses, bool inWorld)
+    {
+        if (mostUses <= 0)
+        {
+            if (!inWorld)
+            {
+                value = value with { Enable = false };
+            }
+        }
+
+        else if (value.CallCount > 0)
         {
             var left = value.CallCount - 1;
 

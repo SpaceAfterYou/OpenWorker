@@ -107,6 +107,7 @@ public sealed partial class MazeService(
     private const ushort SectorWrongMap = 55005;
     private const ushort SectorNotFound = 55006;
     private const ushort InteractionFailed = 54007;
+    private const ushort InteractionUsedUp = 54015;
 
     /// <summary>
     /// The answer to a request that names a box the map of the maze does not have: the code the world gives for the box
@@ -905,6 +906,12 @@ public sealed partial class MazeService(
         if (!maze.TryGetObject(context.Player, request.Box, out var interaction) || !interaction.Enable)
         {
             SendError(context.Player, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ, InteractionFailed);
+            return;
+        }
+
+        if (!maze.HasUseLeft(interaction))
+        {
+            SendError(context.Player, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ, InteractionUsedUp);
             return;
         }
 
