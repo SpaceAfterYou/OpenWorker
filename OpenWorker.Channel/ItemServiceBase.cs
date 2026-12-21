@@ -19,7 +19,7 @@ namespace OpenWorker.Channel;
 /// <summary>
 /// The requests of the client about its inventory. A district and a maze answer them the same way.
 /// </summary>
-public abstract class ItemServiceBase(World world, InventoryService inventory, ItemUseService use, AppearanceManager? appearances = null) :
+public abstract class ItemServiceBase(World world, InventoryService inventory, ItemUseService use, AppearanceManager appearances) :
     IHotspotHandler<ItemInventoryInfoRequest>,
     IHotspotHandler<ItemBankInfoRequest>,
     IHotspotHandler<ItemMoveRequest>,
@@ -264,11 +264,11 @@ public abstract class ItemServiceBase(World world, InventoryService inventory, I
 
     /// <summary>
     /// The player picks the look it wears: what it owns of the four appearances it asks for is put on, and the player and
-    /// everybody who sees it are told the look. A server that keeps no appearances refuses.
+    /// everybody who sees it are told the look. A player whose appearances are not loaded is refused.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemAppearanceEquipRequest request)
     {
-        if (appearances?.Equip(context.Player, request.HairStyle, request.HairColor, request.EyeColor, request.SkinColor) != true &&
+        if (!appearances.Equip(context.Player, request.HairStyle, request.HairColor, request.EyeColor, request.SkinColor) &&
             world.TryGet<ServerSessionComponent>(context.Player, out var session))
         {
             session.Send(new ErrorMessageResponse(MessageOpcode.From(GroupOpcode.Item, ItemOpcode.AppearanceEquip), InventoryService.Refused));

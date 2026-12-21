@@ -20,10 +20,10 @@ public sealed class ItemService(
     InventoryService inventory,
     ItemUseService use,
     IPlayerAudience audience,
+    AppearanceManager appearances,
     HiddenEventCounter? hiddenEvents = null,
     SocialItems? socialItems = null,
-    OpenTitleManager? openTitles = null,
-    AppearanceManager? appearances = null)
+    OpenTitleManager? openTitles = null)
     : ItemServiceBase(world, inventory, use, appearances)
 {
     protected override ushort MoveHeldBack(Entity player, MoveItemValue src, MoveItemValue dest)

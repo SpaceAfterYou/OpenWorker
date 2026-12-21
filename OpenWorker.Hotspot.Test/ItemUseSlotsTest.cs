@@ -25,7 +25,7 @@ public sealed class ItemUseSlotsTest
     /// <summary>
     /// The requests of the bag as a server answers them, with nobody around to see a change of gear.
     /// </summary>
-    private sealed class Items(World world, InventoryService inventory, ItemUseService use) : ItemServiceBase(world, inventory, use)
+    private sealed class Items(World world, InventoryService inventory, ItemUseService use) : ItemServiceBase(world, inventory, use, null!)
     {
         protected override void WornChanged(Entity player, ItemMoveBtResponse notice)
         {
