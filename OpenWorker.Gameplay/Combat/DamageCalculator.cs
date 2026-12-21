@@ -46,6 +46,7 @@ public static class DamageCalculator
     private const float GuardedDamage = 0.2f;
     private const float Percent = 0.01f;
     private const float BrokenSuperArmorDamage = 1.5f;
+    private const float FlyingTargetDamage = 1.5f;
 
     public static DamageResult Calculate(
         in CombatStats attacker,
@@ -113,6 +114,12 @@ public static class DamageCalculator
         result -= result * ((own.ClassDamageReduction + other.DamageReduction) * Percent);
 
         var afterDefense = ApplyDefense((int)result, other.Defense, target.Level, defense);
+
+        // A player's blow on a monster in the air deals half as much again.
+        if (context.Flying && context.PlayerAttacks)
+        {
+            afterDefense = (int)(afterDefense * FlyingTargetDamage);
+        }
 
         // A monster whose super armor is broken takes half as much again.
         if (superArmorBroken)

@@ -21,7 +21,7 @@ public readonly record struct DamageContext
     /// <summary>
     /// A player hits a monster: the damage effects of the player count, by the kind of the monster.
     /// </summary>
-    public static DamageContext PlayerHits(Opponent monster, bool flying, bool down) => new() { Monster = monster, MonsterIsTarget = true, Flying = flying, Down = down };
+    public static DamageContext PlayerHits(Opponent monster, bool flying, bool down) => new() { Monster = monster, MonsterIsTarget = true, PlayerAttacks = true, Flying = flying, Down = down };
 
     /// <summary>
     /// A monster hits a player: the effects of the player that take damage away count, by the kind of the monster and by whether
@@ -32,6 +32,11 @@ public readonly record struct DamageContext
     public Opponent? Monster { get; init; }
 
     public bool MonsterIsTarget { get; init; }
+
+    /// <summary>
+    /// The blow is a player's own; a helper or an escorted fighter that hits the same monster is not.
+    /// </summary>
+    public bool PlayerAttacks { get; init; }
 
     public bool Flying { get; init; }
 
