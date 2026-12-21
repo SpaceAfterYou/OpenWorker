@@ -28,7 +28,7 @@ internal sealed class MonsterHiding
     private double _left;
     private double _nextLook;
 
-    // The monsters it brought in that have died since it went.
+    // The monsters it brought in that have died since the hiding began.
     private int _summonDeaths;
 
     public InvisibleEvent? Event { get; private set; }
@@ -52,14 +52,11 @@ internal sealed class MonsterHiding
     }
 
     /// <summary>
-    /// A monster this one brought in has died. Only the deaths while it is gone count.
+    /// A monster this one brought in has died. Each hiding counts from zero, so only the deaths after it began count.
     /// </summary>
     public void NoteSummonDeath()
     {
-        if (Event?.ConditionType == InvisibleEvent.UntilSummonsDie)
-        {
-            _summonDeaths++;
-        }
+        _summonDeaths++;
     }
 
     /// <summary>

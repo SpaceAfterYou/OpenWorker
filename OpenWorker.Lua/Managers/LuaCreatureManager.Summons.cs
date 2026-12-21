@@ -5,11 +5,10 @@ namespace OpenWorker.Lua.Managers;
 public sealed partial class LuaCreatureManager
 {
     /// <summary>
-    /// Whom each monster that another monster brought in answers to, for as long as both are in the maze.
+    /// Whom each monster that another monster brought in answers to. The link of a summoner that has left is never taken for a
+    /// monster that has the same number now: an entity is told apart by its version.
     /// </summary>
     private Dictionary<Entity, Entity> Summoners { get; } = [];
-
-    private readonly List<Entity> _orphans = [];
 
     /// <summary>
     /// A monster has brought in others: they answer to it from now on.
@@ -31,33 +30,5 @@ public sealed partial class LuaCreatureManager
         {
             body.SummonDied();
         }
-    }
-
-    /// <summary>
-    /// A monster is gone: it answers to nobody, and what it brought in answers to nobody.
-    /// </summary>
-    private void ForgetSummons(Entity creature)
-    {
-        if (Summoners.Count == 0)
-        {
-            return;
-        }
-
-        Summoners.Remove(creature);
-
-        foreach (var (summon, summoner) in Summoners)
-        {
-            if (summoner == creature)
-            {
-                _orphans.Add(summon);
-            }
-        }
-
-        foreach (var summon in _orphans)
-        {
-            Summoners.Remove(summon);
-        }
-
-        _orphans.Clear();
     }
 }

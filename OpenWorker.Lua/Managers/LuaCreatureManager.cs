@@ -912,7 +912,7 @@ public sealed partial class LuaCreatureManager
 
         Defenses.Remove(creature);
         ForgetParts(creature);
-        ForgetSummons(creature);
+        Summoners.Remove(creature);
         Creatures.Remove(creature);
         Sight?.Remove(creature);
         Crossed.Remove(creature);
