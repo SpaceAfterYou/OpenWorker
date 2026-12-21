@@ -21,10 +21,10 @@ public sealed class ItemService(
     InventoryService inventory,
     ItemUseService use,
     IPlayerAudience audience,
+    AppearanceManager appearances,
     HiddenEventCounter? hiddenEvents = null,
     SocialItems? socialItems = null,
     OpenTitleManager? openTitles = null,
-    AppearanceManager? appearances = null,
     QuickSlots? quickSlots = null,
     HandlerExecutor? errors = null)
     : ItemServiceBase(world, inventory, use, appearances, quickSlots, errors)

@@ -26,13 +26,11 @@ internal sealed partial class ItemCommand : ICommand
     {
         if (!int.TryParse(tokens.ElementAtOrDefault(0), out var prototype))
         {
-            // TODO: Failed parser message
             return ValueTask.FromResult(false);
         }
 
         if (ItemCollection.All(e => e.Id != prototype))
         {
-            // TODO: Not found message
             return ValueTask.FromResult(false);
         }
 

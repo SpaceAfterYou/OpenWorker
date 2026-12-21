@@ -16,7 +16,6 @@ internal sealed partial class WarpCommand : ICommand
     {
         if (!short.TryParse(tokens.ElementAtOrDefault(0), out var id))
         {
-            // TODO: Failed parser message
             return false;
         }
 

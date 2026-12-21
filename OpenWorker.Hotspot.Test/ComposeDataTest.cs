@@ -6,6 +6,7 @@ using OpenWorker.Extensions.Data;
 using OpenWorker.GateServer;
 using OpenWorker.MazeServer;
 using OpenWorker.RelayServer;
+using OpenWorker.SourceGenerator.ResourceStructures;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -31,7 +32,7 @@ public sealed partial class ComposeDataTest
     [TestMethod]
     public void EveryServerOfTheComposeFileMountsTheDataItsKindReads()
     {
-        var compose = Path.Join(Root(), "compose.yaml");
+        var compose = Path.Join(RowWriter.FindRoot(AppContext.BaseDirectory), "compose.yaml");
 
         if (!File.Exists(compose))
         {
@@ -143,7 +144,7 @@ public sealed partial class ComposeDataTest
 
     private static IEnumerable<string> SourceFiles()
     {
-        var root = Root();
+        var root = RowWriter.FindRoot(AppContext.BaseDirectory);
 
         return XDocument.Load(Path.Join(root, "OpenWorker.slnx"))
             .Descendants("Project")
@@ -153,20 +154,6 @@ public sealed partial class ComposeDataTest
             .SelectMany(e => Directory.EnumerateFiles(Path.Join(root, e), "*.cs", SearchOption.AllDirectories))
             .Where(e => !e.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !e.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
-    }
-
-    private static string Root()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (root is not null && !File.Exists(Path.Join(root.FullName, "OpenWorker.slnx")))
-        {
-            root = root.Parent;
-        }
-
-        Assert.IsNotNull(root, "The checkout of the test is not found.");
-
-        return root.FullName;
     }
 
     [GeneratedRegex(@"^  ([\w.-]+):\s*$")]

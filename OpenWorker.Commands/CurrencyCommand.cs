@@ -31,14 +31,12 @@ internal sealed partial class CurrencyCommand : ICommand
     {
         if (!long.TryParse(tokens.ElementAtOrDefault(0), NumberStyles.None, CultureInfo.InvariantCulture, out var total))
         {
-            // TODO: Failed parser message
             return ValueTask.FromResult(false);
         }
         
         if (!Enum.TryParse<ShopCurrency>(tokens.ElementAtOrDefault(1), out var type) || !Enum.IsDefined(type) ||
             type is ShopCurrency.None or ShopCurrency.Max || total > InventoryService.LimitOf(type))
         {
-            // TODO: Failed parser message
             return ValueTask.FromResult(false);
         }
 

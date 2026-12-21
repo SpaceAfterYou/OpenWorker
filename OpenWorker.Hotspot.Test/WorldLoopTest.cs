@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenWorker.SourceGenerator.ResourceStructures;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -94,14 +95,7 @@ public sealed class WorldLoopTest
     [TestMethod]
     public void ServerCodeDoesNotLeaveTheLoop()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (root is not null && !File.Exists(Path.Join(root.FullName, "OpenWorker.slnx")))
-        {
-            root = root.Parent;
-        }
-
-        Assert.IsNotNull(root, "The solution folder was not found.");
+        var root = RowWriter.FindRoot(AppContext.BaseDirectory);
 
         string[] projects =
         [
@@ -126,7 +120,7 @@ public sealed class WorldLoopTest
         ];
 
         var found = projects
-            .SelectMany(project => Directory.EnumerateFiles(Path.Join(root.FullName, project), "*.cs", SearchOption.AllDirectories))
+            .SelectMany(project => Directory.EnumerateFiles(Path.Join(root, project), "*.cs", SearchOption.AllDirectories))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
                            !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(file => File.ReadAllText(file) is var text && (text.Contains(".ConfigureAwait(false)") || text.Contains(".ContinueWith(")))

@@ -91,7 +91,7 @@ public sealed class AppearanceTest
     /// <summary>
     /// The request of the appearance window as a server answers it.
     /// </summary>
-    private sealed class Items(World world, AppearanceManager? appearances) : ItemServiceBase(world, null!, null!, appearances)
+    private sealed class Items(World world, AppearanceManager appearances) : ItemServiceBase(world, null!, null!, appearances)
     {
         protected override void WornChanged(Entity player, ItemMoveBtResponse notice) { }
 
@@ -228,13 +228,15 @@ public sealed class AppearanceTest
     }
 
     [TestMethod]
-    public async Task ARequestOfAServerThatKeepsNoAppearancesIsRefusedWithTheCodeOfTheClient()
+    public async Task ARequestOfAPlayerWhoseAppearancesAreNotLoadedIsRefusedWithTheCodeOfTheClient()
     {
         using var rig = new Rig();
 
+        rig.World.Set(rig.Player, new OwnedAppearanceComponent { Person = 7, Book = null });
+
         var stream = new MemoryStream(new byte[8]);
 
-        await new Items(rig.World, null).OnHandleAsync(new ServiceHandleContext(rig.Player, CancellationToken.None), new ItemAppearanceEquipRequest(new BinaryReader(stream)));
+        await rig.Handler.OnHandleAsync(new ServiceHandleContext(rig.Player, CancellationToken.None), new ItemAppearanceEquipRequest(new BinaryReader(stream)));
 
         await MetricAssertions.UntilAsync(() => Told(rig.Connection).Length >= 1, "The player is told it is refused.");
 
