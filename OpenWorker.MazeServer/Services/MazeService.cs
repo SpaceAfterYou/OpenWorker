@@ -109,7 +109,11 @@ public sealed partial class MazeService(
     private const ushort SectorWrongMap = 55005;
     private const ushort SectorNotFound = 55006;
     private const ushort InteractionFailed = 54007;
-    private const ushort InteractionUsedUp = 54015;
+
+    /// <summary>
+    /// The object cannot be used now: its uses are spent, or it is cooling down after the last.
+    /// </summary>
+    private const ushort InteractionBusy = 54015;
 
     /// <summary>
     /// The answer to a request that names a box the map of the maze does not have: the code the world gives for the box
@@ -928,9 +932,9 @@ public sealed partial class MazeService(
             return;
         }
 
-        if (!maze.HasUseLeft(interaction))
+        if (maze.IsCooling(interaction) || !maze.HasUseLeft(interaction))
         {
-            SendError(context.Player, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ, InteractionUsedUp);
+            SendError(context.Player, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_CLICK_REQ, InteractionBusy);
             return;
         }
 

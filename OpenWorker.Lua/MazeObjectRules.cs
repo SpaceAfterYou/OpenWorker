@@ -97,6 +97,19 @@ public static class MazeObjectRules
     }
 
     /// <summary>
+    /// How long the object cannot be used again after the use that left it as <paramref name="used"/>: the time its table
+    /// gives, while it has uses left. An object with a negative number of uses turns off after each use and cools for when a
+    /// script turns it on again. One without a number has a single use and is spent by it, as one whose last use is gone.
+    /// The open world has no cooling: its objects stay on.
+    /// </summary>
+    public static TimeSpan CoolingAfter(MazeInteractionValue used, int mostUses, int coolMilliseconds, bool inWorld)
+    {
+        var cools = mostUses < 0 || (mostUses > 0 && used.CallCount > 0);
+
+        return inWorld || coolMilliseconds <= 0 || !cools ? TimeSpan.Zero : TimeSpan.FromMilliseconds(coolMilliseconds);
+    }
+
+    /// <summary>
     /// The object after one use. One with a number of uses turns off after the last. In a maze one without a number has a
     /// single use and one with a negative number turns off after each use (a script turns it on again); in the open world
     /// such an object can be used again at once. An object that turned off leaves the sight unless the table keeps it in
