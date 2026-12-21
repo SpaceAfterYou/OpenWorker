@@ -42,7 +42,6 @@ using OpenWorker.Hotspot.Modules.Skill.Types;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Gameplay.Modules.Attendance;
 using OpenWorker.Gameplay.Modules.Boosters;
-using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.CashShop;
 using OpenWorker.Hotspot.Modules.Boosters.Enums;
 using OpenWorker.Gameplay.Modules.DailyMissions;
