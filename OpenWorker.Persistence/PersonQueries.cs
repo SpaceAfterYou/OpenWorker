@@ -7,9 +7,16 @@ namespace OpenWorker.Persistence;
 
 /// <summary>
 /// A person as a district or a maze loads it when the person enters, with what its account keeps for every person: the
-/// options, the access level and the hash of the trade password.
+/// options, the access level, the hash of the trade password and how far it has come in the echelon.
 /// </summary>
-public sealed record PersonAtEntry(PersonPersistent Person, byte[] AccountOptions, byte AccessLevel, string TradePassword, short TradePasswordFailed);
+public sealed record PersonAtEntry(
+    PersonPersistent Person,
+    byte[] AccountOptions,
+    byte AccessLevel,
+    string TradePassword,
+    short TradePasswordFailed,
+    byte EchelonLevel,
+    int EchelonExperience);
 
 /// <summary>
 /// The queries every entry runs, compiled once: EF Core does not translate them again for each player.
@@ -20,7 +27,14 @@ public static class PersonQueries
         EF.CompileAsyncQuery((PersistenceContext database, int account, int person, CancellationToken _) => database.Persons
             .AsNoTracking()
             .Where(e => e.Id == person && e.Account.Id == account)
-            .Select(e => new PersonAtEntry(e, e.Account.OptionList, e.Account.AccessLevel, e.Account.TradePassword, e.Account.TradePasswordFailed))
+            .Select(e => new PersonAtEntry(
+                e,
+                e.Account.OptionList,
+                e.Account.AccessLevel,
+                e.Account.TradePassword,
+                e.Account.TradePasswordFailed,
+                e.Account.EchelonLevel,
+                e.Account.EchelonExperience))
             .FirstOrDefault()));
 
     private static readonly Compiled<Func<PersistenceContext, string, CancellationToken, Task<AccountPersistent?>>> AccountByName = new(() =>

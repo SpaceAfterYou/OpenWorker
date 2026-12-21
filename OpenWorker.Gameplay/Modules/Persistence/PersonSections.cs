@@ -49,6 +49,11 @@ public enum PersonSections : ushort
     Progress = 1 << 8,
 
     /// <summary>
+    /// The echelon of the account of the person.
+    /// </summary>
+    Echelon = 1 << 9,
+
+    /// <summary>
     /// The parts kept in the row of the person.
     /// </summary>
     Row = Currencies | Level | Inventory

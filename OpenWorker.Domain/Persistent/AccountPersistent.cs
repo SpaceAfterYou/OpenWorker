@@ -47,5 +47,16 @@ public sealed class AccountPersistent : BasicPersistent
     /// </summary>
     public byte[] OptionList { get; set; } = [];
 
+    /// <summary>
+    /// How far up the echelon the account has come: the rank that experience gained on the highest levels fills. Zero until a
+    /// character of the account has reached the level that starts it. The characters of the account share it.
+    /// </summary>
+    public byte EchelonLevel { get; set; }
+
+    /// <summary>
+    /// The experience gathered towards the next echelon level.
+    /// </summary>
+    public int EchelonExperience { get; set; }
+
     public List<PersonPersistent> Persons { get; init; } = [];
 }

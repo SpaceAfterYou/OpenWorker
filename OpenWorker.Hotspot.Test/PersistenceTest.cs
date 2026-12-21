@@ -16,6 +16,7 @@ using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
 using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Messages.Response.Person;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Maze.Components;
@@ -174,6 +175,7 @@ public sealed class PersistenceTest
                 Component.GetComponentType(typeof(WorldComponent)),
                 Component.GetComponentType(typeof(InventoryComponent)),
                 Component.GetComponentType(typeof(LevelComponent)),
+                Component.GetComponentType(typeof(RankComponent)),
                 Component.GetComponentType(typeof(CurrencyComponent)),
                 Component.GetComponentType(typeof(DirtyComponent)),
                 Component.GetComponentType(typeof(QuestComponent)),
@@ -188,6 +190,7 @@ public sealed class PersistenceTest
                 Component.GetComponentType(typeof(FatiguePointsComponent)));
 
             World.Set(player, new ActorComponent(person, ActorType.User));
+            World.Set(player, new RankComponent(entry.EchelonLevel, entry.EchelonExperience));
             World.Set(player, entry.Person.ToFatiguePointsComponent());
             World.Set(player, new WorldComponent
             {
@@ -425,6 +428,9 @@ public sealed class PersistenceTest
                 first.World.Set(player, new LevelComponent(12, 3_400));
                 first.World.MarkDirty(player, PersonSections.Level);
 
+                first.World.Set(player, new RankComponent(4, 1_234));
+                first.World.MarkDirty(player, PersonSections.Echelon);
+
                 var learned = first.World.Get<SkillLearnedComponent>(player);
                 first.World.Set(player, learned with { Values = [.. learned.Values, new SkillInfoValue { Skill = 4242, Divergence = 2 }] });
                 first.World.Set(player, new SkillPointComponent { TotalSkillPoint = 40, FreeSkillPoint = 3 });
@@ -476,6 +482,7 @@ public sealed class PersistenceTest
             Assert.AreEqual(25, wallet.Cash, "a currency of the wallet without a column of its own");
 
             Assert.AreEqual(new LevelComponent(12, 3_400), world.Get<LevelComponent>(back));
+            Assert.AreEqual(new RankComponent(4, 1_234), world.Get<RankComponent>(back), "the echelon of the account");
 
             Assert.AreEqual((short)3, world.Get<SkillPointComponent>(back).FreeSkillPoint);
             Assert.IsTrue(world.Get<SkillLearnedComponent>(back).Values.Any(e => e is { Skill: 4242, Divergence: 2 }));

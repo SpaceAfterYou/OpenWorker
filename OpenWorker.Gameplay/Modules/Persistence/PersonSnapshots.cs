@@ -1,5 +1,6 @@
 using Arch.Core;
 using OpenWorker.Domain.Stores;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Maze.Components;
@@ -60,6 +61,10 @@ public sealed class PersonSnapshots(World world, IEnumerable<IPersonDocumentSour
         var items = (sections & PersonSections.Inventory) != 0 ? inventory?.TakeChanges() : null;
         var state = (sections & PersonSections.Row) != 0 && inventory is not null ? TakeRow(player, inventory) : null;
 
+        PersonEchelon? echelon = (sections & PersonSections.Echelon) != 0 && world.TryGet<RankComponent>(player, out var rank)
+            ? new PersonEchelon(rank.Level, rank.Experience)
+            : null;
+
         var taken = new List<PersonDocument>();
 
         foreach (var source in _documents)
@@ -78,6 +83,7 @@ public sealed class PersonSnapshots(World world, IEnumerable<IPersonDocumentSour
             Removed = items?.Removed ?? [],
             State = state,
             Place = place,
+            Echelon = echelon,
             Documents = taken
         };
 

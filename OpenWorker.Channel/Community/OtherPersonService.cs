@@ -227,6 +227,8 @@ public sealed partial class OtherPersonService(
             BaseStats = [],
             Stats = [],
             Equipment = EquipmentOf(profile),
+            EchelonLevel = profile.EchelonLevel,
+            EchelonExperience = profile.EchelonExperience,
             Memo = profile.CommunityMemo,
             Class = profile.Hero,
             Name = profile.Name,

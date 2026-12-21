@@ -22,10 +22,11 @@ public sealed class PersonChanges
     public IReadOnlyList<long> Removed { get; init; } = [];
     public PersonStateChanges? State { get; init; }
     public PersonPlace? Place { get; init; }
+    public PersonEchelon? Echelon { get; init; }
     public IReadOnlyList<PersonDocument> Documents { get; init; } = [];
 
     public bool IsEmpty => Added.Count == 0 && Changed.Count == 0 && Removed.Count == 0 && State is null && Place is null &&
-                           Documents.Count == 0;
+                           Echelon is null && Documents.Count == 0;
 }
 
 /// <summary>
@@ -53,6 +54,11 @@ public readonly record struct PersonFatigue(short Common, short Bonus, DateTime?
 /// Where a person stands in a district, kept so that the next entry from the gate starts there.
 /// </summary>
 public readonly record struct PersonPlace(short Location, float X, float Y, float Z, float Rotation);
+
+/// <summary>
+/// How far the account of a person has come in the echelon, kept on the account and not on the person.
+/// </summary>
+public readonly record struct PersonEchelon(byte Level, int Experience);
 
 /// <summary>
 /// The progress document of one feature of a person (<see cref="PersonStatePersistent"/>), already serialized.
