@@ -2,6 +2,7 @@ using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using OpenWorker.Gameplay.Modules.Gestures;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Quests;
@@ -27,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IAppearanceAudience, AppearanceAudience>());
 
         return services
+            .AddSingleton<GestureOwnership>()
             .AddSingleton<PersonRegistry>()
             .AddSingleton<HelperSupports>()
             .AddSingleton<CommandAccess>()

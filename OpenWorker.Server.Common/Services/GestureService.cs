@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
 using OpenWorker.Domain.Components;
@@ -16,7 +15,6 @@ using OpenWorker.Hotspot.Modules.Gestures.Responses;
 using OpenWorker.Hotspot.Modules.Gestures.Types;
 using OpenWorker.Hotspot.Modules.System.Responses;
 using OpenWorker.Persistence;
-using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Server.Common.Services;
 
@@ -27,14 +25,11 @@ public sealed class GestureService(
     World world,
     IPlayerAudience audience,
     IDbContextFactory<PersistenceContext> factory,
-    ReadOnlyCollection<GestureRow> table,
-    ReadOnlyCollection<GestureGainRow> gains
+    GestureOwnership owned
 ) :
     IHotspotHandler<GestureShowRequest>,
     IHotspotHandler<GestureSlotUpdateRequest>
 {
-    private GestureOwnership Owned { get; } = new(table, gains);
-
     /// <summary>
     /// Everybody who sees the player sees the gesture, the one who makes it too: in a district those around it, in a maze the
     /// others of a shared maze. A gesture the player does not own is refused with the error of the request and shown to nobody.
@@ -43,7 +38,7 @@ public sealed class GestureService(
     {
         var session = world.Get<ServerSessionComponent>(context.Player);
 
-        if (!Owned.CanPlay(request.Identifier))
+        if (!owned.CanPlay(request.Identifier))
         {
             session.Send(Refusal(GestureOpcode.Show));
             return ValueTask.CompletedTask;
@@ -77,7 +72,7 @@ public sealed class GestureService(
 
         var kept = request.GestureList.Where(e => e != 0).ToArray();
 
-        if (!kept.All(e => Owned.CanKeep(e, hero)))
+        if (!kept.All(e => owned.CanKeep(e, hero)))
         {
             session.Send(Refusal(GestureOpcode.SlotUpdate));
             return;

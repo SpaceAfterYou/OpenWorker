@@ -23,11 +23,11 @@ namespace OpenWorker.Hotspot.Test;
 [DoNotParallelize]
 public sealed class GestureOwnershipTest
 {
-    private const int LilyGesture = 3000;
-    private const int ErwinGesture = 2000;
-    private const int LilyCostumeGesture = 3200;
-    private const int LilyUnlisted = 3001;
-    private const int NotInTheTable = 9999;
+    internal const int LilyGesture = 3000;
+    internal const int ErwinGesture = 2000;
+    internal const int LilyCostumeGesture = 3200;
+    internal const int LilyUnlisted = 3001;
+    internal const int NotInTheTable = 9999;
     private const byte ErrorFlag = 0x80;
 
     private static GestureRow Shown(int id, Hero hero) =>
@@ -53,7 +53,7 @@ public sealed class GestureOwnershipTest
         Gain(LilyGesture, GestureGainRow.Free), Gain(ErwinGesture, GestureGainRow.Free), Gain(LilyCostumeGesture, 1)
     ]);
 
-    private static GestureOwnership Ownership() => new(ClientTable(), ServerTable());
+    internal static GestureOwnership Ownership() => new(ClientTable(), ServerTable());
 
     /// <summary>
     /// A gesture of the client's table that no costume is needed for is played by any hero, even one of another class; one a
@@ -91,6 +91,22 @@ public sealed class GestureOwnershipTest
     }
 
     /// <summary>
+    /// A hero comes in with the slots it had, less the gestures it may no longer play: one the table does not know, one a costume
+    /// gives and one the server's table does not list are emptied, the rest stay where they are, a repeat and a gesture of
+    /// another class too, and what was stored is not touched.
+    /// </summary>
+    [TestMethod]
+    public void ASlotWithAGestureTheHeroMayNotPlayIsEmptiedWhenTheHeroComesIn()
+    {
+        var stored = new[] { LilyGesture, NotInTheTable, LilyCostumeGesture, ErwinGesture, LilyUnlisted, LilyGesture };
+
+        var cleaned = Ownership().Clean(stored);
+
+        CollectionAssert.AreEqual(new[] { LilyGesture, 0, 0, ErwinGesture, 0, LilyGesture }, cleaned);
+        CollectionAssert.AreEqual(new[] { LilyGesture, NotInTheTable, LilyCostumeGesture, ErwinGesture, LilyUnlisted, LilyGesture }, stored);
+    }
+
+    /// <summary>
     /// The refusals never reach the database.
     /// </summary>
     private sealed class NoDatabase : IDbContextFactory<PersistenceContext>
@@ -102,8 +118,7 @@ public sealed class GestureOwnershipTest
         district.Ecs,
         new ChannelAudience(district.Ecs, district.Channels),
         new NoDatabase(),
-        ClientTable(),
-        ServerTable());
+        Ownership());
 
     private static GestureShowRequest Show(int gesture)
     {

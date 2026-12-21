@@ -43,6 +43,17 @@ public sealed class GestureOwnership
         return _shown.TryGet(gesture, out var row) && row.Class == (byte)hero && IsFree(gesture);
     }
 
+    /// <summary>
+    /// The slots a hero comes in with: a gesture the hero may no longer play is emptied, the others stay where they are.
+    /// The class is not looked at (the original does not either) and a repeat stays; the list keeps its length.
+    /// </summary>
+    public int[] Clean(int[] slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+
+        return slots.Select(e => e == 0 || CanPlay(e) ? e : 0).ToArray();
+    }
+
     private bool IsFree(int gesture)
     {
         return _gain.Count == 0 || (_gain.TryGet(gesture, out var row) && row.Gain == GestureGainRow.Free);

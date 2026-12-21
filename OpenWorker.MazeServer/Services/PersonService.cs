@@ -248,6 +248,14 @@ public sealed partial class PersonService(
 
         registry.PullPerson(context.Player, entry);
 
+        // The slots of gestures the person does not own are written back without them.
+        await registry.WriteCleanedGesturesAsync(context.Player, entry);
+
+        if (!world.IsAlive(context.Player))
+        {
+            return;
+        }
+
         // What the login did with the trade password on the server it came from holds here.
         await passwords.EnterAsync(context.Player, context.CancellationToken);
 

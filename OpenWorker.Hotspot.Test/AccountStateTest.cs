@@ -7,6 +7,7 @@ using OpenWorker.Channel.Community;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Domain.Persistent;
 using OpenWorker.Domain.Stores;
+using OpenWorker.Gameplay.Modules.Gestures.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Modules.Login;
 using OpenWorker.Gameplay.Modules.Login.Components;
@@ -17,6 +18,7 @@ using OpenWorker.Wire;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Modules.System.Requests;
 using OpenWorker.Persistence;
+using OpenWorker.Server.Common;
 using OpenWorker.Server.Common.Services;
 
 namespace OpenWorker.Hotspot.Test;
@@ -329,6 +331,39 @@ public sealed class AccountStateTest
         Assert.AreEqual(string.Empty, entry!.TradePassword);
         Assert.AreEqual(PasswordProtectionState.None, TradePasswordRules.StateAtEntry(false, entry.TradePasswordFailed));
         Assert.AreEqual(0, await FailedAsync());
+    }
+
+    /// <summary>
+    /// The slots of gestures are cleaned at entry: a gesture the person does not own is taken out of the slots it plays with and of
+    /// the stored list, and the ones it owns stay where they were.
+    /// </summary>
+    [TestMethod]
+    public async Task GestureSlotsOfGesturesThePersonDoesNotOwnAreEmptiedAtEntryAndStoredWithoutThem()
+    {
+        var (person, account) = await PersonAsync("slotter");
+
+        await Factory.SaveGesturesAsync(
+            person,
+            [GestureOwnershipTest.LilyGesture, GestureOwnershipTest.NotInTheTable, GestureOwnershipTest.LilyCostumeGesture, GestureOwnershipTest.ErwinGesture, 0, 0]);
+
+        var entry = (await Factory.LoadPersonAtEntryAsync(account, person, CancellationToken.None))!;
+
+        using var world = World.Create();
+
+        var entity = ChannelMembers.Provider().CreateEntity(world);
+        var registry = new PersonRegistry(world, TimeProvider.System, GestureOwnershipTest.Ownership(), Factory);
+
+        registry.PullPerson(entity, entry);
+
+        await registry.WriteCleanedGesturesAsync(entity, entry);
+
+        var cleaned = new[] { GestureOwnershipTest.LilyGesture, 0, 0, GestureOwnershipTest.ErwinGesture, 0, 0 };
+
+        CollectionAssert.AreEqual(cleaned, world.Get<GestureComponent>(entity).Collection);
+
+        entry = (await Factory.LoadPersonAtEntryAsync(account, person, CancellationToken.None))!;
+
+        CollectionAssert.AreEqual(cleaned, entry.Person.GestureList);
     }
 
     /// <summary>

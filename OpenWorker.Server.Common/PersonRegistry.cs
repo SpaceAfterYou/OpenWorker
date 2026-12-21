@@ -1,4 +1,5 @@
 ﻿using Arch.Core;
+using Microsoft.EntityFrameworkCore;
 using OpenWorker.Gameplay.Modules.Persons.Extensions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
@@ -17,12 +18,13 @@ using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Hotspot.Enums;
 using OpenWorker.Hotspot.Messages.Response.Person.Enums;
 using OpenWorker.Persistence;
+using OpenWorker.Gameplay.Modules.Gestures;
 using OpenWorker.Gameplay.Modules.Gestures.Components;
 using OpenWorker.Hotspot.Modules.Gestures.Types;
 
 namespace OpenWorker.Server.Common;
 
-public sealed class PersonRegistry(World world, TimeProvider time)
+public sealed class PersonRegistry(World world, TimeProvider time, GestureOwnership gestures, IDbContextFactory<PersistenceContext> factory)
 {
     /// <summary>
     /// Sets what the person is from its row, and what its account keeps for it.
@@ -134,10 +136,10 @@ public sealed class PersonRegistry(World world, TimeProvider time)
         // The echelon belongs to the account: every character of it comes in with the same.
         world.Set(entity, new RankComponent(entry.EchelonLevel, entry.EchelonExperience));
 
-        // The six gestures kept ready, in a district and in a maze.
+        // The six gestures kept ready, in a district and in a maze; one the person does not own any more is taken out.
         world.Set(entity, new GestureComponent
         {
-            Collection = persistent.GestureList.Length switch
+            Collection = gestures.Clean(persistent.GestureList.Length switch
             {
                 < GesturesModuleDefines.MaxGestureCount => persistent.GestureList
                     .Concat(Enumerable.Repeat(0, GesturesModuleDefines.MaxGestureCount - persistent.GestureList.Length))
@@ -146,7 +148,7 @@ public sealed class PersonRegistry(World world, TimeProvider time)
                 > GesturesModuleDefines.MaxGestureCount => persistent.GestureList.Take(GesturesModuleDefines.MaxGestureCount).ToArray(),
 
                 _ => persistent.GestureList
-            }
+            })
         });
 
         world.Set(entity, new AccessComponent(Enum.IsDefined((AccessLevel)entry.AccessLevel) ? (AccessLevel)entry.AccessLevel : AccessLevel.None));
@@ -161,5 +163,19 @@ public sealed class PersonRegistry(World world, TimeProvider time)
 
         // Entering counts as the first answer to the keep-alive.
         world.Set(entity, KeepAliveComponent.Start(time.GetTimestamp()));
+    }
+
+    /// <summary>
+    /// Writes the gesture slots back when entry changed them, so that the stored list is the one the person plays with. The
+    /// entity can be gone when this ends: the caller looks.
+    /// </summary>
+    public async ValueTask WriteCleanedGesturesAsync(Entity entity, PersonAtEntry entry)
+    {
+        var slots = world.Get<GestureComponent>(entity).Collection;
+
+        if (!slots.AsSpan().SequenceEqual(entry.Person.GestureList))
+        {
+            await factory.SaveGesturesAsync(entry.Person.Id, slots);
+        }
     }
 }
