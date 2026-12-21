@@ -170,6 +170,16 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
         return AddToAccountAsync(draft, PostState.Pending, cancellationToken);
     }
 
+    public Task<PostPersistent> SendToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default)
+    {
+        return AddToPersonAsync(draft, PostState.None, cancellationToken);
+    }
+
+    public Task<PostPersistent> SendPendingToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default)
+    {
+        return AddToPersonAsync(draft, PostState.Pending, cancellationToken);
+    }
+
     public async Task<List<PostPersistent>> ListPendingAsync(DateTime writtenBefore, int limit, CancellationToken cancellationToken = default)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
@@ -197,12 +207,7 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
             return null;
         }
 
-        var letter = AccountLetter(
-            new PostAccountDraft(pending.ReceiverAccountId ?? 0, pending.SenderName, pending.Title, pending.Body, pending.Money, items, pending.MainType, pending.SubType)
-            {
-                Serial = serial
-            },
-            PostState.None);
+        var letter = Delivered(pending, items);
 
         database.Posts.Add(letter);
 
@@ -212,10 +217,26 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
         return letter;
     }
 
-    private async Task<PostPersistent> AddToAccountAsync(PostAccountDraft draft, PostState state, CancellationToken cancellationToken)
+    private Task<PostPersistent> AddToAccountAsync(PostAccountDraft draft, PostState state, CancellationToken cancellationToken)
     {
-        var letter = AccountLetter(draft, state);
+        return AddAsync(AccountLetter(draft, state), draft.Serial, cancellationToken);
+    }
 
+    private async Task<PostPersistent> AddToPersonAsync(PostPersonDraft draft, PostState state, CancellationToken cancellationToken)
+    {
+        // The receiver is kept on the letter by name and class, as on every letter of a person.
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+
+        var receiver = await database.Persons
+            .Where(e => e.Id == draft.Person)
+            .Select(e => new { e.Name, e.Hero })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return await AddAsync(PersonLetter(draft, state, receiver?.Name ?? string.Empty, (byte)(receiver?.Hero ?? 0)), draft.Serial, cancellationToken);
+    }
+
+    private async Task<PostPersistent> AddAsync(PostPersistent letter, long serial, CancellationToken cancellationToken)
+    {
         try
         {
             await using var database = await factory.CreateDbContextAsync(cancellationToken);
@@ -227,12 +248,12 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
             return letter;
         }
 
-        catch (DbUpdateException e) when (draft.Serial != 0 && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_Posts" })
+        catch (DbUpdateException e) when (serial != 0 && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_Posts" })
         {
             // Written before under this serial: the answer of that write was lost.
             await using var database = await factory.CreateDbContextAsync(cancellationToken);
 
-            return await database.Posts.FirstAsync(e => e.Id == draft.Serial, cancellationToken);
+            return await database.Posts.FirstAsync(e => e.Id == serial, cancellationToken);
         }
     }
 
@@ -253,6 +274,62 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
             MainType = draft.MainType,
             SubType = draft.SubType,
             State = state | Nothing(draft.Money, draft.Items),
+            CreatedAt = now,
+            UpdatedAt = now,
+            ExpiresAt = now + PostLimits.Lifetime
+        };
+    }
+
+    private PostPersistent PersonLetter(PostPersonDraft draft, PostState state, string receiverName, byte receiverHero)
+    {
+        var now = Now;
+
+        return new PostPersistent
+        {
+            Id = draft.Serial,
+            Kind = PostKind.Person,
+            SenderName = draft.SenderName,
+            ReceiverId = draft.Person,
+            ReceiverName = receiverName,
+            ReceiverHero = receiverHero,
+            Title = draft.Title,
+            Body = draft.Body,
+            Money = draft.Money,
+            Items = draft.Items.ToList(),
+            MainType = draft.MainType,
+            SubType = draft.SubType,
+            State = state | Nothing(draft.Money, draft.Items),
+            CreatedAt = now,
+            UpdatedAt = now,
+            ExpiresAt = now + PostLimits.Lifetime
+        };
+    }
+
+    /// <summary>
+    /// The letter a pending one becomes: for the same receiver, a person or an account, with the items made for it.
+    /// </summary>
+    private PostPersistent Delivered(PostPersistent pending, IReadOnlyList<PostItemPersistent> items)
+    {
+        var now = Now;
+
+        return new PostPersistent
+        {
+            Id = pending.Id,
+            Kind = pending.Kind,
+            SenderId = pending.SenderId,
+            SenderName = pending.SenderName,
+            SenderHero = pending.SenderHero,
+            ReceiverId = pending.ReceiverId,
+            ReceiverName = pending.ReceiverName,
+            ReceiverHero = pending.ReceiverHero,
+            ReceiverAccountId = pending.ReceiverAccountId,
+            Title = pending.Title,
+            Body = pending.Body,
+            Money = pending.Money,
+            Items = items.ToList(),
+            MainType = pending.MainType,
+            SubType = pending.SubType,
+            State = Nothing(pending.Money, items),
             CreatedAt = now,
             UpdatedAt = now,
             ExpiresAt = now + PostLimits.Lifetime
@@ -489,12 +566,13 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
     }
 
     /// <summary>
-    /// The letters a person keeps, received and kept. A received letter whose time is up is gone for its receiver, whether
-    /// the sweep has removed it yet or not; a kept one stays until the receiver deletes it.
+    /// The letters a person keeps, received and kept, from a person or from the game. A received letter whose time is up is
+    /// gone for its receiver, whether the sweep has removed it yet or not; a kept one stays until the receiver deletes it. A
+    /// pending letter is nobody's yet.
     /// </summary>
     private static IQueryable<PostPersistent> Box(IQueryable<PostPersistent> posts, int person, DateTime now)
     {
-        return posts.Where(e => e.Kind == PostKind.Person && e.ReceiverId == person && (e.State & PostState.GoneForReceiver) == 0 &&
+        return posts.Where(e => e.Kind == PostKind.Person && e.ReceiverId == person && (e.State & (PostState.GoneForReceiver | PostState.Pending)) == 0 &&
                                 ((e.State & PostState.Saved) != 0 || e.ExpiresAt > now));
     }
 

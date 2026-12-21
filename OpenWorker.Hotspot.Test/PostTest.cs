@@ -662,6 +662,79 @@ public sealed class PostTest
         Assert.AreEqual(clock.GetUtcNow().UtcDateTime + PostLimits.Lifetime, letter.ExpiresAt, "it lives from its delivery");
         Assert.IsFalse((await store.ListPendingAsync(DateTime.MaxValue, 100)).Any(e => e.ReceiverAccountId == account));
     }
+
+    /// <summary>
+    /// A letter of the game to a person has no sender and lies in the box of the person, not of its account: it is listed,
+    /// counted and taken once, it cannot be sent back, and the sweep deletes it when its time is up.
+    /// </summary>
+    [TestMethod]
+    public async Task ALetterOfTheGameToAPersonHasNoSenderAndLiesInItsBox()
+    {
+        var clock = Clock(2006);
+        var store = new PostStore(Factory, clock);
+
+        var (account, person) = await CreatePersonAsync("gameto");
+
+        // What the tests before this one left to the sweep goes first.
+        await store.SweepAsync(int.MaxValue);
+
+        var letter = await store.SendToPersonAsync(new PostPersonDraft(person, "game", "Title", "Body", 10, [new PostItemPersistent { Item = Sword, Count = 1 }], 1, 12));
+
+        Assert.AreEqual(PostKind.Person, letter.Kind);
+        Assert.IsNull(letter.SenderId);
+        Assert.AreEqual(person, letter.ReceiverId);
+        Assert.IsNull(letter.ReceiverAccountId);
+        Assert.AreEqual("gameto", letter.ReceiverName);
+
+        Assert.AreEqual(letter.Id, (await store.ListReceivedAsync(person, saved: false)).Single().Id);
+        Assert.IsEmpty(await store.ListAccountAsync(account));
+        Assert.AreEqual((1, 0), await store.CountUnreadAsync(person, account));
+
+        Assert.AreEqual(PostReturnOutcome.FromTheGame, (await store.SendBackAsync(letter.Id, person)).Outcome);
+        Assert.IsNotNull(await store.ClaimAsync(letter.Id, person));
+        Assert.IsNull(await store.ClaimAsync(letter.Id, person), "what it carries is taken once");
+
+        clock.Advance(PostLimits.Lifetime + TimeSpan.FromSeconds(1));
+
+        await using var database = await Factory.CreateDbContextAsync();
+
+        Assert.IsTrue(await database.Posts.AnyAsync(e => e.Id == letter.Id), "it stays until the sweep");
+
+        await store.SweepAsync(int.MaxValue);
+
+        Assert.IsFalse(await database.Posts.AnyAsync(e => e.Id == letter.Id), "the sweep deletes it");
+    }
+
+    /// <summary>
+    /// A pending letter of the game to a person is seen by nobody, not even its person, and delivered to the person.
+    /// </summary>
+    [TestMethod]
+    public async Task APendingLetterOfTheGameToAPersonIsDeliveredToThePerson()
+    {
+        var clock = Clock(2007);
+        var store = new PostStore(Factory, clock);
+
+        var (account, person) = await CreatePersonAsync("pendingto");
+
+        var pending = await store.SendPendingToPersonAsync(new PostPersonDraft(person, "game", "Title", "Body", 10, [new PostItemPersistent { Item = Sword, Count = 1 }], 1, 12));
+
+        Assert.IsEmpty(await store.ListReceivedAsync(person, saved: false));
+        Assert.AreEqual((0, 0), await store.CountUnreadAsync(person, account));
+        Assert.IsNull(await store.ClaimAsync(pending.Id, person));
+
+        var delivered = await store.DeliverPendingAsync(pending.Id, [new PostItemPersistent { Item = Sword, Count = 1, Endurance = 50 }]);
+
+        Assert.AreEqual(PostKind.Person, delivered!.Kind);
+        Assert.AreEqual(person, delivered.ReceiverId);
+        Assert.IsNull(delivered.ReceiverAccountId);
+        Assert.AreEqual((1, 0), await store.CountUnreadAsync(person, account));
+
+        var letter = (await store.ListReceivedAsync(person, saved: false)).Single();
+
+        Assert.AreEqual(pending.Id, letter.Id);
+        Assert.AreEqual(50, letter.Items.Single().Endurance, "with the items made for it");
+        Assert.IsEmpty(await store.ListAccountAsync(account));
+    }
     /// <summary>
     /// A commit whose answer is lost after the database took it, or before it did, as the test says.
     /// </summary>

@@ -36,6 +36,26 @@ public sealed record PostAccountDraft(
     public long Serial { get; init; }
 }
 
+/// <summary>
+/// A letter of the game for the box of one person.
+/// </summary>
+public sealed record PostPersonDraft(
+    int Person,
+    string SenderName,
+    string Title,
+    string Body,
+    long Money,
+    IReadOnlyList<PostItemPersistent> Items,
+    byte MainType = 0,
+    byte SubType = 0)
+{
+    /// <summary>
+    /// The serial the letter is written under (<see cref="IPostStore.ReserveSerialAsync"/>), or 0 for a new one. A letter
+    /// written again under its serial is written once: the store gives back the letter already there.
+    /// </summary>
+    public long Serial { get; init; }
+}
+
 public enum PostSendOutcome
 {
     Sent,
@@ -132,8 +152,8 @@ public interface IPostStore
     Task<PostSendResult> SendAsync(PostDraft draft, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// A serial for a letter of the game that is written under it (<see cref="PostAccountDraft.Serial"/>), so that its
-    /// writes after a failure land once.
+    /// A serial for a letter of the game that is written under it (<see cref="PostAccountDraft.Serial"/>,
+    /// <see cref="PostPersonDraft.Serial"/>), so that its writes after a failure land once.
     /// </summary>
     Task<long> ReserveSerialAsync(CancellationToken cancellationToken = default);
 
@@ -150,14 +170,25 @@ public interface IPostStore
     Task<PostPersistent> SendPendingToAccountAsync(PostAccountDraft draft, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The pending letters written before a moment, oldest first.
+    /// Stores a letter of the game for a person, with no sender to send it back to, no postage and no limit on the box.
+    /// Under a serial that is taken already, the letter there comes back.
+    /// </summary>
+    Task<PostPersistent> SendToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As <see cref="SendPendingToAccountAsync"/>, for a letter of the game to a person.
+    /// </summary>
+    Task<PostPersistent> SendPendingToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The pending letters written before a moment, oldest first, for an account or a person.
     /// </summary>
     Task<List<PostPersistent>> ListPendingAsync(DateTime writtenBefore, int limit, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Replaces a pending letter with the letter itself, under the same serial, with the items made for it and a lifetime
-    /// from now, once: the letter comes back to the call that delivered it and <see langword="null"/> to every other, from any
-    /// server.
+    /// Replaces a pending letter with the letter itself, for the same receiver, under the same serial, with the items made
+    /// for it and a lifetime from now, once: the letter comes back to the call that delivered it and <see langword="null"/>
+    /// to every other, from any server.
     /// </summary>
     Task<PostPersistent?> DeliverPendingAsync(long serial, IReadOnlyList<PostItemPersistent> items, CancellationToken cancellationToken = default);
 

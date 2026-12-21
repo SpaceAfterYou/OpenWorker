@@ -387,6 +387,8 @@ public sealed class RewardLetterTest
             return Task.FromResult((0, Letters.Count(e => e.Account == account)));
         }
 
+        public Task<PostPersistent> SendToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PostPersistent> SendPendingToPersonAsync(PostPersonDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PostSendResult> SendAsync(PostDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<PostPersistent>> ListReceivedAsync(int person, bool saved, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<PostPersistent>> ListSentAsync(int person, CancellationToken cancellationToken = default) => throw new NotSupportedException();
