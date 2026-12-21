@@ -128,7 +128,7 @@ public sealed class TestServerOptions
     /// </summary>
     private static void Validate(IHost host)
     {
-        host.Services.GetRequiredService<IStartupValidator>().Validate();
+        host.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None).GetAwaiter().GetResult();
     }
 
     private static OptionsValidationException Fails(string server, Dictionary<string, string?> changes)

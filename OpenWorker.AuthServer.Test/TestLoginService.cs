@@ -1,3 +1,4 @@
+using OpenWorker.Gameplay.Modules.Login.Components;
 ﻿using System.Net;
 using Arch.Core;
 using Microsoft.EntityFrameworkCore;
@@ -83,7 +84,7 @@ public sealed class TestLoginService
             .CreateIndexAsync(typeof(SessionCache));
 
         var world = provider.GetRequiredService<World>();
-        var entity = world.Create<ServerSessionComponent>();
+        var entity = world.Create<ServerSessionComponent, ClaimsComponent>();
 
         var server = provider.GetRequiredService<TestServer>();
         server.Start();
