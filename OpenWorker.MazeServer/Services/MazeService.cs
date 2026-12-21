@@ -318,11 +318,13 @@ public sealed partial class MazeService(
     }
 
     /// <summary>
-    /// The level and divergence the player plays the skill with.
+    /// The level, divergence and combat type the player plays the skill with.
     /// </summary>
     private SkillMode? ModeOf(Entity player, ActiveSkillValue skill)
     {
-        return skillUse.TryGetSkill(skill.Skill, out var row) ? new SkillMode(row.Level, skillUse.DivergenceModeOf(player, skill.Skill, skill.ParentSkill)) : null;
+        return skillUse.TryGetSkill(skill.Skill, out var row)
+            ? new SkillMode(row.Level, skillUse.DivergenceModeOf(player, skill.Skill, skill.ParentSkill), PlayerCombatType.Of(ecs, player))
+            : null;
     }
 
     /// <summary>
@@ -442,7 +444,8 @@ public sealed partial class MazeService(
     /// The player evades, rolls, dashes or gets up: as the original server, the move must be the player's own, its cooldown over
     /// and its stamina payable, and it is paid; a refusal is the answer 06/07 with the code. A move (a passive skill whose
     /// animation attacks nothing) cuts the skill the player plays, as on the client, which allows it only when the skill gives way
-    /// to it no harder than the move does (its skip priority); otherwise it is refused and the skill goes on.
+    /// to it no harder than the move does (its skip priority); otherwise it is refused and the skill goes on. A skill that swaps
+    /// the combat type of the player does it once it is allowed.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, SkillPassiveRequest request)
     {
@@ -470,6 +473,11 @@ public sealed partial class MazeService(
         }
 
         skillUse.Use(player, skill, now);
+
+        if (skillUse.TryGetSkill(skill, out var passive))
+        {
+            PlayerCombatType.OnPassiveSkill(ecs, player, passive);
+        }
 
         session.Send(new SkillPassiveResponse());
 

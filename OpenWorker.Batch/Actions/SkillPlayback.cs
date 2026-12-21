@@ -36,12 +36,13 @@ public enum SkillStep
 /// </summary>
 /// <param name="Level">The level of the skill, from 1.</param>
 /// <param name="Divergence">Zero for none, <see cref="ActionFilter.FirstGroup"/> or <see cref="ActionFilter.SecondGroup"/> plus its level otherwise.</param>
-public readonly record struct SkillMode(int Level, int Divergence)
+/// <param name="CombatType">The combat type of the player, from 0; <see cref="ActionFilter.Any"/> for a hero that has none, for which every event counts.</param>
+public readonly record struct SkillMode(int Level, int Divergence, int CombatType = ActionFilter.Any)
 {
     /// <summary>
-    /// The filter of the mode at a step of the charge. The combat type of a player is not followed: every one matches.
+    /// The filter of the mode at a step of the charge.
     /// </summary>
-    public ActionFilter At(int charge) => ActionFilter.Of(Level, charge, ActionFilter.Any, Divergence);
+    public ActionFilter At(int charge) => ActionFilter.Of(Level, charge, CombatType, Divergence);
 }
 
 /// <summary>

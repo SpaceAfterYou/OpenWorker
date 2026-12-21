@@ -1,5 +1,6 @@
 using System.Numerics;
 using OpenWorker.Batch.Actions;
+using OpenWorker.Gameplay.Combat;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -505,6 +506,24 @@ public sealed class SkillPlaybackTest
         Assert.AreSequenceEqual([2, 5], Ids(new SkillMode(1, ActionFilter.FirstGroup + 2)), "the first group");
         Assert.AreSequenceEqual([3, 4, 5], Ids(new SkillMode(3, ActionFilter.SecondGroup + 1)), "the second group at level 3");
         Assert.AreSequenceEqual([1, 2, 3, 4, 5], Play(new SkillPlayback(Skill(null, null, null, clip))).Select(e => e.Id).ToArray(), "no mode: every event");
+    }
+
+    /// <summary>
+    /// An event for a combat type counts only for a player in it; a player with no combat type has every event.
+    /// </summary>
+    [TestMethod]
+    public void EventsForACombatTypeCountOnlyForAPlayerInIt()
+    {
+        var clip = Clip("end", 1f, false,
+            Attack(1, 0.1f) with { Filter = new ActionFilter(1 << 16, 0, 0) },
+            Attack(2, 0.2f) with { Filter = new ActionFilter(1 << 17, 0, 0) },
+            Attack(3, 0.3f));
+
+        int[] Ids(int combatType) => Play(new SkillPlayback(Skill(null, null, null, clip), mode: new SkillMode(1, 0, combatType))).Select(e => e.Id).ToArray();
+
+        Assert.AreSequenceEqual([1, 3], Ids(PlayerCombatType.First), "the first combat type");
+        Assert.AreSequenceEqual([2, 3], Ids(PlayerCombatType.Second), "the second combat type");
+        Assert.AreSequenceEqual([1, 2, 3], Ids(ActionFilter.Any), "no combat type: every event");
     }
 }
 
