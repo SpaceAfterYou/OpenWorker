@@ -3,9 +3,11 @@ using OpenWorker.Gameplay.Combat;
 using Microsoft.EntityFrameworkCore;
 using OpenWorker.Domain.Components;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
+using OpenWorker.Gameplay.Modules.Channels.Components;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Hotspot;
+using OpenWorker.Hotspot.Messages.Response.Person.Values;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Persistence;
 
@@ -31,7 +33,8 @@ public sealed class TitleBook(
     TitleCatalog catalog,
     IDbContextFactory<PersistenceContext> factory,
     PlayerStatsService? stats = null,
-    OpenTitleManager? openTitles = null)
+    OpenTitleManager? openTitles = null,
+    ServiceChannels? channels = null)
 {
     public TitleCatalog Catalog => catalog;
 
@@ -119,6 +122,71 @@ public sealed class TitleBook(
     }
 
     /// <summary>
+    /// Takes a title the person has away: the client is told and the list is kept. A title that is worn stays until the
+    /// person takes it off. Returns whether it was taken.
+    /// </summary>
+    public async ValueTask<bool> RemoveAsync(Entity player, int title)
+    {
+        var current = world.Get<TitleComponent>(player);
+
+        if (current.Owned is not { } had || !had.Contains(title) || Wears(current, title))
+        {
+            return false;
+        }
+
+        int[] owned = [.. had.Where(e => e != title)];
+
+        world.Set(player, current with { Owned = owned });
+        world.Get<ServerSessionComponent>(player).Send(new PersonDeleteTitleResponse { Title = title });
+
+        await factory.SaveTitleListAsync(world.Get<ActorComponent>(player).Identifier, owned);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes every title the person has away, the ones they wear too. The client forgets its list, gets the open titles
+    /// again and is told that none is chosen; those who see the person in the channel are told the title over its head is
+    /// gone. Returns whether the person had anything to lose.
+    /// </summary>
+    public async ValueTask<bool> ClearAsync(Entity player)
+    {
+        var current = world.Get<TitleComponent>(player);
+        var abilities = current.AbilityPrimary != 0 || current.AbilitySecondary != 0;
+        var represented = current.Primary != 0 || current.Secondary != 0;
+
+        if (current.Owned is not { Length: > 0 } && !abilities && !represented)
+        {
+            return false;
+        }
+
+        var session = world.Get<ServerSessionComponent>(player);
+        var actor = world.Get<ActorComponent>(player);
+
+        world.Set(player, new TitleComponent { Primary = 0, Secondary = 0 });
+
+        // The client forgets every title it knows, the open ones too: they are told again with the list.
+        session.Send(new PersonClearTitleResponse());
+        Send(player);
+        session.Send(new PersonUpdateTitleResponse { Ability = default, Represent = default, Result = true });
+
+        if (abilities)
+        {
+            AbilitiesChanged(player);
+        }
+
+        // A maze has no channels, and there those who see the person are not told.
+        if (represented && channels is { Count: > 0 } && world.Has<ChannelMemberComponent>(player))
+        {
+            channels.Get(player).BroadcastNearbyToOthers(player, new PersonUpdateTitleBroadcastResponse { Title = default, Actor = actor });
+        }
+
+        await factory.ClearTitlesAsync(actor.Identifier);
+
+        return true;
+    }
+
+    /// <summary>
     /// Tells the client which titles the person has and which are open. A list longer than the client can take comes in
     /// pieces, each adding to what it already knows.
     /// </summary>
@@ -130,6 +198,11 @@ public sealed class TitleBook(
         {
             session.Send(message);
         }
+    }
+
+    private static bool Wears(in TitleComponent current, int title)
+    {
+        return title == current.AbilityPrimary || title == current.AbilitySecondary || title == current.Primary || title == current.Secondary;
     }
 
     public static IEnumerable<PersonLoadTitleResponse> Messages(IReadOnlyList<int> owned, IReadOnlyList<int>? open = null)
