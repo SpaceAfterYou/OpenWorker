@@ -13,8 +13,8 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// What the district and the maze share: the person of a player read from its row, the audience of the server, which
     /// the shared handlers tell what a player does, and the titles of a person for the quests that reward them. The handlers
-    /// themselves are found with the other handlers of the process (<c>AddHotspot</c>); calling this loads the assembly they
-    /// are in.
+    /// themselves are found with the other handlers of the server (<c>AddHotspot</c>): calling this is what makes the
+    /// server's own assembly reach this one.
     /// </summary>
     public static IServiceCollection AddServerCommon<TAudience>(this IServiceCollection services)
         where TAudience : class, IPlayerAudience
