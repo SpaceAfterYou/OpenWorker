@@ -37,12 +37,15 @@ public sealed class MazeObjectRulesTest
     }
 
     /// <summary>
-    /// The last use of an object with a limited number of uses turns it off.
+    /// The last use of an object with a limited number of uses turns it off and takes it out of sight, unless the table
+    /// keeps it in sight; one without a limit stays as it is.
     /// </summary>
     [TestMethod]
-    public void TheLastUseTurnsAnObjectOff()
+    public void TheLastUseTurnsAnObjectOffAndHidesItUnlessItStaysInSight()
     {
-        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready));
-        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.AfterUse(Ready with { CallCount = 0 }), "no limit, no change");
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false, Show = false }, MazeObjectRules.AfterUse(Ready, false));
+        Assert.AreEqual(Ready with { CallCount = 0, Enable = false }, MazeObjectRules.AfterUse(Ready, true), "kept in sight");
+        Assert.AreEqual(Ready with { CallCount = 1 }, MazeObjectRules.AfterUse(Ready with { CallCount = 2 }, false), "one more use left");
+        Assert.AreEqual(Ready with { CallCount = 0 }, MazeObjectRules.AfterUse(Ready with { CallCount = 0 }, false), "no limit, no change");
     }
 }

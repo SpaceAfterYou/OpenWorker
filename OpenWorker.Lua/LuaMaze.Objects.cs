@@ -179,11 +179,12 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// The player used the object: it has one use less, for the player alone or for the maze.
+    /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
+    /// sight unless its row keeps it there.
     /// </summary>
     public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
     {
-        return Put(Find(player), MazeObjectRules.AfterUse(value));
+        return Put(Find(player), MazeObjectRules.AfterUse(value, RowOf(value.Box) is { ChangeShowSights: 1 }));
     }
 
     /// <summary>

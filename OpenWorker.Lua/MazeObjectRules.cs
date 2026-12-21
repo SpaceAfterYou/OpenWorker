@@ -41,17 +41,18 @@ public static class MazeObjectRules
     }
 
     /// <summary>
-    /// The object after one use: one with a limited number of uses turns off after the last.
+    /// The object after one use: one with a limited number of uses turns off after the last, and then leaves the sight unless
+    /// the table keeps it in sight.
     /// </summary>
-    public static MazeInteractionValue AfterUse(MazeInteractionValue value)
+    public static MazeInteractionValue AfterUse(MazeInteractionValue value, bool staysInSight)
     {
-        if (value.CallCount <= 0)
+        if (value.CallCount > 0)
         {
-            return value;
+            var left = value.CallCount - 1;
+
+            value = value with { CallCount = left, Enable = left > 0 };
         }
 
-        var left = value.CallCount - 1;
-
-        return value with { CallCount = left, Enable = left > 0 };
+        return value with { Show = staysInSight || (value.Enable && value.Show) };
     }
 }
