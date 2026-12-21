@@ -141,10 +141,16 @@ public sealed class WorldService(
     }
 
     /// <summary>
-    /// A member answers the call of the party to enter a maze, or the master calls it off.
+    /// A member answers the call of the party to enter a maze, or the master calls it off. A player already told where to go
+    /// is answered nothing: its question ends when it leaves the district.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, MazeEnterPartyAnswerRequest request)
     {
+        if (changes.IsLeaving(context.Player))
+        {
+            return;
+        }
+
         await party.AnswerAsync(context.Player, request);
     }
 }

@@ -3,6 +3,7 @@ using System.Numerics;
 using Arch.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using OpenWorker.DistrictServer.Services;
 using OpenWorker.Domain.Components;
@@ -166,6 +167,53 @@ public sealed class PartyMazeEntryTest
         Assert.IsEmpty(routes.Sent);
         Assert.IsFalse(entry.IsAsked(1));
         Assert.IsFalse(entry.IsAsked(2));
+    }
+
+    /// <summary>
+    /// A member who was told to change servers is sent into the maze no second time: not when the others say yes, not when
+    /// the member takes the portal of the maze the party plays, not when the auto matching sends the party in.
+    /// </summary>
+    [TestMethod]
+    public void AMemberAlreadyChangingServersIsNotSentIntoTheMazeAgain()
+    {
+        const short maze = 21311;
+
+        var community = new MemoryCommunity();
+        using var server = new TestServer(community);
+        using var master = server.Join(1, "Master");
+        using var leaving = server.Join(2, "Leaving");
+        using var staying = server.Join(3, "Staying");
+
+        foreach (var player in new[] { master, leaving, staying })
+        {
+            server.World.Add(player.Entity, new ChannelMemberComponent(1));
+        }
+
+        var changes = new ServerChanges(server.World, TimeProvider.System);
+        var routes = new Routes();
+        var entry = new PartyMazeEntry(server.World, new Party(10, 1, 2, 3), server.Network, routes, NullLogger<PartyMazeEntry>.Instance, changes: changes);
+        var handled = false;
+
+        entry.Attach(server.Network);
+
+        server.Run(() => entry.TryEnterAsync(master.Entity, maze, 0, Enter).AsTask());
+        server.Run(() => entry.AnswerAsync(leaving.Entity, Answer(maze, true)).AsTask());
+
+        changes.Begin(leaving.Entity);
+
+        server.Run(() => entry.AnswerAsync(staying.Entity, Answer(maze, true)).AsTask());
+
+        CollectionAssert.AreEquivalent(new[] { master.Entity, staying.Entity }, routes.Sent.Select(e => e.Player).ToArray(), "The question sends the others only");
+
+        server.Run(async () => handled = await entry.TryEnterAsync(leaving.Entity, maze, 0, Enter));
+
+        Assert.IsTrue(handled);
+        Assert.HasCount(2, routes.Sent, "The portal of the running maze sends nobody");
+
+        server.Run(() => entry.OnMatchedAsync(10, maze, [2, 3]).AsTask());
+
+        Assert.HasCount(3, routes.Sent, "The matching sends the other member only");
+        Assert.AreEqual(staying.Entity, routes.Sent[^1].Player);
     }
 
     /// <summary>
