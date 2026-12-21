@@ -91,7 +91,7 @@ public sealed class CashShopOrders(CashShopCatalog catalog, ItemCatalog items)
                 return (null, gift ? CashShopCodes.ReceiverClass : CashShopCodes.OtherClass);
             }
 
-            // Appearances are not kept by this server; anything else goes to the cash bag or the cube.
+            // An appearance is not given by a purchase yet; anything else goes to the cash bag or the cube.
             if (classify.Group == Appearance || classify.StorageKind is not (CashBag or Cube))
             {
                 return (null, refused);
