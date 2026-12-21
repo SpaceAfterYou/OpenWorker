@@ -571,7 +571,7 @@ public sealed class TradeTest
 
     /// <summary>
     /// A shop opens only in a shop area, and that is asked before anything else: a player outside it is refused with the
-    /// code of the original whatever else is wrong, gets no sign over its head and has no shop; the same player inside one
+    /// client's own code whatever else is wrong, gets no sign over its head and has no shop; the same player inside one
     /// opens the shop.
     /// </summary>
     [TestMethod]

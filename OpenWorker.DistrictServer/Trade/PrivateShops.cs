@@ -48,10 +48,11 @@ public sealed class PrivateShop(Entity owner, ActorValue actor, string title)
 }
 
 /// <summary>
-/// The private shops of this district. A player opens a shop, in a place of the map marked for it, with up to five items of
-/// its bags and their prices; the players of its channel see the sign over its head (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop
-/// closes when its owner closes it, sells the last item or leaves. Everything runs on the world loop, and a sale is one
-/// synchronous block that checks the item, the gold and the room and then moves them.
+/// The private shops of this district. A player opens a shop, in a place of the map marked for it, with up to five items
+/// of its bags and their prices; the players of its channel see the sign over its head
+/// (<see cref="ShopPrivateComponent"/>), open the shop and buy. The shop closes when its owner closes it, sells the last
+/// item or leaves. Everything runs on the world loop, and a sale is one synchronous block that checks the item, the gold
+/// and the room and then moves them.
 /// </summary>
 public sealed partial class PrivateShops(
     World world,
@@ -91,7 +92,7 @@ public sealed partial class PrivateShops(
 
     /// <summary>
     /// The player opens its shop with the title and the items of its bags, each with its price, and uses up the permit it
-    /// names. The checks are the original's, in its order, and nothing is changed until every one has passed.
+    /// names. Every refusal answers with the client's own code, and nothing is changed until every check has passed.
     /// </summary>
     public void Start(Entity player, StorageSlot permit, string title, IReadOnlyList<PrivateShopItemValue> items)
     {
@@ -115,7 +116,7 @@ public sealed partial class PrivateShops(
             return;
         }
 
-        // The password of the account must be given on this login, or the shop is refused with the code the original gives.
+        // The password of the account must be given on this login, or the shop is refused with the client's own code.
         if (!trades.MayTrade(player))
         {
             Refuse(player, TradeOpcode.PrivateShopStart, TradeCodes.ShopItemRefused);
