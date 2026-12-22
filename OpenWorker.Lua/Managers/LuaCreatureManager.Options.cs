@@ -2,7 +2,11 @@ using Arch.Core;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Combat;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
+using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Modules.Items.Types;
+using OpenWorker.Hotspot.Modules.Monster.Responses;
+using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Hotspot.Modules.Skill.Enums;
@@ -31,7 +35,7 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        ApplyOptions(player, options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage));
+        ApplyOptions(player, options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage), attacker);
     }
 
     /// <summary>
@@ -47,7 +51,7 @@ public sealed partial class LuaCreatureManager
 
         var other = FindPlayerEntity(owner) ?? FindMonster(owner) ?? Entity.Null;
 
-        ApplyOptions(player, options.AnswerBlowTaken(player, default, other, Time, () => tables.GetPlayer(ecs, player), damage));
+        ApplyOptions(player, options.AnswerBlowTaken(player, default, other, Time, () => tables.GetPlayer(ecs, player), damage), other);
     }
 
     /// <summary>
@@ -78,6 +82,30 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// A monster gets damage back: it keeps at least one point of life, and nothing happens to one that nothing can hurt or
+    /// whose life is that of its parts.
+    /// </summary>
+    private void Reflect(Entity monster, int amount)
+    {
+        if (amount <= 0 || !ecs.IsAlive(monster) || !ecs.TryGet<CreatureComponent>(monster, out var creature) || creature.Health <= 0 || PartsOf(monster).Any)
+        {
+            return;
+        }
+
+        var defense = FrameDefenseOf(monster, ecs.Get<MonsterCombatComponent>(monster).Defense);
+
+        if ((Buffs?.DefenseOf(monster, defense) ?? defense) == DefenseType.Invincible)
+        {
+            return;
+        }
+
+        var left = Math.Max(1, creature.Health - amount);
+
+        ecs.Set(monster, creature with { Health = left });
+        BroadcastAround(monster, new MonsterUpdateStatListResponse { Actor = ecs.Get<ActorComponent>(monster), Stats = [new StatKeyValuePair { byIndex = STAT_TYPE.STAT_HP_CUR, statValue = left }] });
+    }
+
+    /// <summary>
     /// The defence of a player with what the options of its gear hold on it: super armour over a player that has no better.
     /// </summary>
     private DefenseType WithOptions(Entity player, DefenseType defense)
@@ -91,7 +119,8 @@ public sealed partial class LuaCreatureManager
     /// Does what the options that worked ask for: the player is told the stats that changed and gets the current values given
     /// back. A player who has fallen gets none.
     /// </summary>
-    internal void ApplyOptions(Entity player, in OptionOutcome outcome)
+    /// <param name="other">The one on the other side of the event, for what an option does to it.</param>
+    internal void ApplyOptions(Entity player, in OptionOutcome outcome, Entity other = default)
     {
         if (outcome.StatsChanged)
         {
@@ -129,6 +158,14 @@ public sealed partial class LuaCreatureManager
             }
 
             var amount = (int)act.Value;
+
+            // The one who struck gets a share of its own blow back.
+            if (act.Status == OptionStatus.Reflection)
+            {
+                Reflect(other, amount);
+
+                continue;
+            }
 
             if (amount <= 0 || !Vitals.IsAlive(player))
             {

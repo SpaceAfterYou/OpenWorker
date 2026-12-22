@@ -49,6 +49,7 @@ public sealed class OptionEffectsFightTest
     private const short OnEvaded = 1068;
     private const short OnFallen = 1069;
     private const short ArmouredOnDamaged = 1070;
+    private const short ReflectsOnDamaged = 1071;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -72,7 +73,8 @@ public sealed class OptionEffectsFightTest
         Option(OnDashed, OptionCondition.Dashes, OptionStatus.MoveSpeed, 5000),
         Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000),
         Option(OnFallen, OptionCondition.Died, OptionStatus.Revival, 1),
-        Option(ArmouredOnDamaged, OptionCondition.Damaged, OptionStatus.SuperArmorDefense, 2000));
+        Option(ArmouredOnDamaged, OptionCondition.Damaged, OptionStatus.SuperArmorDefense, 2000),
+        Option(ReflectsOnDamaged, OptionCondition.Damaged, OptionStatus.Reflection, 1));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -298,4 +300,22 @@ public sealed class OptionEffectsFightTest
 
         CollectionAssert.AreEqual(new byte[] { 100, 0, 0, 0, 2, 0, 0, 0, 0x40 }, bytes);
     }
+
+    [TestMethod]
+    public Task AnOptionThatReflectsTakesLifeFromTheOneWhoStruckButNeverItsLast() => WithArenaAsync([ReflectsOnDamaged], (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0f, 0f, 500f, 500f, 0f, DamageRate: 1f);
+        var body = maze.Creatures.BodyOf(monster)!;
+
+        maze.Creatures.HitPlayers(body, 0, blow, [player]);
+
+        Assert.AreEqual(100000 - 7, maze.Ecs.Get<CreatureComponent>(monster).Health);
+
+        maze.Ecs.Set(monster, maze.Ecs.Get<CreatureComponent>(monster) with { Health = 3 });
+        maze.Creatures.HitPlayers(body, 0, blow, [player]);
+
+        Assert.AreEqual(1, maze.Ecs.Get<CreatureComponent>(monster).Health);
+
+        return Task.CompletedTask;
+    });
 }

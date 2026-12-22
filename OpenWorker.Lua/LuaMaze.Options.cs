@@ -87,7 +87,7 @@ public partial class LuaMaze
     {
         if (creatureManager.Services is { Options: { Any: true } options })
         {
-            creatureManager.ApplyOptions(player, options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage));
+            creatureManager.ApplyOptions(player, options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage), target);
         }
     }
 
@@ -100,7 +100,7 @@ public partial class LuaMaze
     {
         if (creatureManager.Services is { Options: { Any: true } options })
         {
-            creatureManager.ApplyOptions(player, options.Answer(player, condition, other, Clock.Time, () => combat.GetPlayer(Ecs, player), damage));
+            creatureManager.ApplyOptions(player, options.Answer(player, condition, other, Clock.Time, () => combat.GetPlayer(Ecs, player), damage), other);
         }
     }
 
