@@ -247,6 +247,11 @@ public sealed record TrapInfo(
     float BurstDelay,
     short Faction)
 {
+    /// <summary>
+    /// Anybody but its maker sets the trap off and is drawn from it.
+    /// </summary>
+    public const short AnybodyElse = 0;
+
     public const short Scattered = 1;
     public const short InRow = 2;
 }

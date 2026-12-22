@@ -1042,12 +1042,38 @@ internal partial class MonsterBody : IAiHost
     /// <summary>
     /// A blow of the monster lands on an area, and on what a projectile ran into: the players and the helpers in it are hit.
     /// </summary>
-    /// <returns>Whether it struck a player.</returns>
+    /// <returns>Whether it struck a player, or hurt anybody of its own side when it is for that.</returns>
     protected virtual bool Strike(int skill, AttackTrigger trigger, AttackArea area, Explosion? collision, bool colliderOnly)
     {
+        if (trigger.ForAllies)
+        {
+            // A shot that hits only what it runs into runs into enemies.
+            return !colliderOnly && _manager.Buffs is { } buffs &&
+                _manager.StrikeAllies(Entity, skill, trigger, area, _manager.Nearest(buffs.AlliesIn(Entity, trigger, area), skill, Position), collision?.Position);
+        }
+
         var collider = collision?.Collider;
 
-        IReadOnlyList<Entity> victims = colliderOnly ? [] : _manager.PlayersTouching(area);
+        IReadOnlyList<Entity> victims = [];
+        IReadOnlyList<Entity>? among = null;
+
+        if (!colliderOnly)
+        {
+            victims = Reachable(trigger, _manager.PlayersTouching(area));
+
+            // The skill reaches so many of the players, the helpers and the defended together, the nearest to the monster.
+            Entity[] everyone = [.. victims, .. OthersIn(trigger, area)];
+
+            if (_manager.NearestPlaces(everyone, skill, Position) is { } places)
+            {
+                var players = victims.Count;
+
+                among = [.. places.Select(i => everyone[i])];
+                victims = [.. places.Where(i => i < players).Select(i => everyone[i])];
+            }
+        }
+
+        // The one a shot ran into is hit whatever the skill reaches.
 
         if (collider is { } key && _manager.FindPlayerEntity(key) is { } hit && !victims.Contains(hit))
         {
@@ -1067,10 +1093,44 @@ internal partial class MonsterBody : IAiHost
 
         if (_manager.Helpers.HasTargets)
         {
-            _manager.Helpers.HitBy(this, skill, trigger, area, collider, colliderOnly, from: burst);
+            _manager.Helpers.HitBy(this, skill, trigger, area, collider, colliderOnly, from: burst, among: among);
         }
 
         return first != 0;
+    }
+
+    /// <summary>
+    /// Whom besides the players a blow of the monster over an area reaches.
+    /// </summary>
+    protected virtual Entity[] OthersIn(AttackTrigger trigger, AttackArea area)
+    {
+        return _manager.Helpers.HasTargets && !trigger.ForAllies ? _manager.Helpers.StruckBy(this, trigger, area) : [];
+    }
+
+    /// <summary>
+    /// Those of the monsters in its area a blow of a body that fights monsters lands on: the nearest to it, as many as the skill
+    /// reaches, of those the skill can hurt. The parts follow the targets.
+    /// </summary>
+    protected Entity[] Taken(Entity[] targets, List<byte> parts, int skill)
+    {
+        targets = Pick(targets, parts, _manager.AllowedPlaces(targets, _actions.GetPassiveType(skill)));
+
+        return Pick(targets, parts, _manager.NearestPlaces(targets, skill, Position));
+    }
+
+    private static Entity[] Pick(Entity[] targets, List<byte> parts, int[]? places)
+    {
+        if (places is null)
+        {
+            return targets;
+        }
+
+        byte[] kept = [.. places.Select(i => parts[i])];
+
+        parts.Clear();
+        parts.AddRange(kept);
+
+        return [.. places.Select(i => targets[i])];
     }
 
     /// <summary>

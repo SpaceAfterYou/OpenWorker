@@ -272,14 +272,7 @@ public partial class LuaMaze
 
         if (escort.Body is { Strikes.Count: > 0 } body)
         {
-            var strikes = body.Strikes.ToArray();
-
-            body.Strikes.Clear();
-
-            foreach (var strike in strikes)
-            {
-                Run(EscortStrikeAsync(strike));
-            }
+            Deal(body.Strikes);
         }
 
         if (creatureManager.Helpers.Defended.Health(escort.Monster) <= 0)
@@ -320,6 +313,26 @@ public partial class LuaMaze
         escort.Body?.Follow(Centre(point));
     }
 
+    /// <summary>
+    /// The blows of monsters on monsters that landed since the last step are dealt.
+    /// </summary>
+    private void Deal(List<MonsterStrike> landed)
+    {
+        if (landed.Count == 0)
+        {
+            return;
+        }
+
+        var strikes = landed.ToArray();
+
+        landed.Clear();
+
+        foreach (var strike in strikes)
+        {
+            Run(MonsterStrikeAsync(strike));
+        }
+    }
+
     private void FindEscorted()
     {
         foreach (var creature in creatureManager.Living)
@@ -358,12 +371,12 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// The monsters a blow of the escorted hit take it as from any fighter; those that die are nobody's kills, and their
+    /// The monsters a blow of a monster hit take it as from any fighter; those that die are nobody's kills, and their
     /// sectors are looked at.
     /// </summary>
-    private async ValueTask EscortStrikeAsync(EscortStrike strike)
+    private async ValueTask MonsterStrikeAsync(MonsterStrike strike)
     {
-        if (Closed || !Ecs.IsAlive(strike.Escorted))
+        if (Closed || !Ecs.IsAlive(strike.Attacker))
         {
             return;
         }
@@ -378,10 +391,10 @@ public partial class LuaMaze
             return;
         }
 
-        var attacker = Ecs.Get<WorldComponent>(strike.Escorted);
-        var stats = _buffs.StatsOf(strike.Escorted, Ecs.Get<MonsterCombatComponent>(strike.Escorted).Stats);
+        var attacker = Ecs.Get<WorldComponent>(strike.Attacker);
+        var stats = _buffs.StatsOf(strike.Attacker, Ecs.Get<MonsterCombatComponent>(strike.Attacker).Stats);
         var skill = combat.GetSkill(strike.Skill);
-        var hits = standing.Select(e => ApplyDamage(strike.Escorted, e.Target, e.Part, stats, skill, strike.Trigger.DamageRate, strike.Trigger, strike.Skill, HitKinds.Of(strike.Trigger))).ToArray();
+        var hits = standing.Select(e => ApplyDamage(strike.Attacker, e.Target, e.Part, stats, skill, strike.Trigger.DamageRate, strike.Trigger, strike.Skill, HitKinds.Of(strike.Trigger), strike.From)).ToArray();
 
         creatureManager.TellHitSlow(hits, strike.Trigger, targets);
 
@@ -392,10 +405,10 @@ public partial class LuaMaze
             {
                 SkillActorInfo = default(SkillActorInfoValue) with
                 {
-                    UxActorId = Ecs.Get<ActorComponent>(strike.Escorted),
+                    UxActorId = Ecs.Get<ActorComponent>(strike.Attacker),
                     SkillPosInfo = default(SkillActionPosInfoValue) with
                     {
-                        Position = attacker.Position,
+                        Position = strike.From ?? attacker.Position,
                         Angle = attacker.Rotation,
                         MotionClass = -1
                     }
@@ -406,7 +419,7 @@ public partial class LuaMaze
             }
         });
 
-        _buffs.GiveFromHit(strike.Escorted, strike.Trigger, targets);
+        _buffs.GiveFromHit(strike.Attacker, strike.Trigger, targets);
 
         var dead = targets.Where(e => Ecs.Get<CreatureComponent>(e).Health == 0).Select(RemoveDead).ToArray();
 

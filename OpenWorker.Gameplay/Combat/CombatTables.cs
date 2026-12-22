@@ -349,6 +349,14 @@ public sealed class CombatTables(
     }
 
     /// <summary>
+    /// How many targets an attack of a skill lands on at most: none for a skill whose row says so.
+    /// </summary>
+    public int TargetCapOf(int skill)
+    {
+        return Skills.TryGetValue(skill, out var row) ? Math.Min((int)row.TargetCount, TargetCap.Most) : TargetCap.Most;
+    }
+
+    /// <summary>
     /// Whether a monster kind keeps a sector open until it is dead.
     /// </summary>
     public bool HoldsSector(int identifier)

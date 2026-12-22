@@ -68,7 +68,7 @@ internal sealed class HelperBody : MonsterBody
     protected override bool Strike(int skill, AttackTrigger trigger, AttackArea area, Explosion? collision, bool colliderOnly)
     {
         var parts = new List<byte>();
-        var targets = colliderOnly ? [] : _squad.EnemiesStruck(this, area, parts);
+        var targets = colliderOnly ? [] : Taken(_squad.EnemiesStruck(this, area, parts), parts, skill);
 
         if (collision is { Collider: { } key } explosion && _squad.FindEnemyEntity(this, key) is { } hit && !targets.Contains(hit))
         {
@@ -80,7 +80,7 @@ internal sealed class HelperBody : MonsterBody
         // carries a buff gives it to the monsters it reaches.
         if (trigger.ForAllies)
         {
-            _squad.GiveToAllies(Helper, trigger);
+            _squad.GiveToAllies(Helper, trigger, skill);
 
             return false;
         }
@@ -106,10 +106,12 @@ internal sealed class HelperBody : MonsterBody
 
     protected override IReadOnlyList<Entity> TrapTargets(AttackTrigger trigger, AttackArea area) => _squad.EnemiesTouching(this, area);
 
+    protected override Entity[] OthersIn(AttackTrigger trigger, AttackArea area) => [];
+
     /// <summary>
     /// A trap of the helper hurts the monsters that are due, as a blow of it does.
     /// </summary>
-    protected override void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round)
+    protected override void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round, IReadOnlyList<Entity>? among)
     {
         if (targets.Count > 0 && trigger.AffectsTargets && !trigger.ForAllies && !(trigger.Buff > 0 && trigger.DamageRate <= 0f))
         {

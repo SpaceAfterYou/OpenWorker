@@ -96,7 +96,7 @@ public partial class LuaMaze
         }
 
         var area = new AttackArea(trigger, strike.Place, strike.Yaw);
-        var targets = creatureManager.MonstersStruck(area);
+        var targets = TargetsOf(area, skill, strike.Place);
 
         Run(ApplyDamageAsync(member, skill, trigger, targets, position, origin: strike.Place, card: strike));
     }

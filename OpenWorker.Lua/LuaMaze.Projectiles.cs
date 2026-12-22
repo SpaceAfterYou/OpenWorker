@@ -140,14 +140,15 @@ public partial class LuaMaze
 
     private ValueTask ExplodeAsync(Fighter member, int skill, AttackTrigger trigger, Explosion explosion, SkillPositionValue position)
     {
-        var yaw = Ecs.Get<WorldComponent>(member.Player).Rotation;
-        var area = new AttackArea(trigger, explosion.Position, yaw);
+        var shooter = Ecs.Get<WorldComponent>(member.Player);
+        var area = new AttackArea(trigger, explosion.Position, shooter.Rotation);
         var targets = trigger.Projectile is { TargetOnly: true }
             ? []
-            : creatureManager.MonstersStruck(area);
+            : TargetsOf(area, skill, shooter.Position);
 
         var parts = targets.Select(creatureManager.StruckPart).ToList();
 
+        // The one the shot ran into is hit whatever the skill reaches.
         if (explosion.Collider is { } key && creatureManager.FindMonster(key) is { } collider && !targets.Contains(collider))
         {
             targets = [.. targets, collider];

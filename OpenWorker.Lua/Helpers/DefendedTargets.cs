@@ -168,11 +168,20 @@ public sealed class DefendedTargets
     }
 
     /// <summary>
+    /// The defended monsters a blow of a monster over an area reaches.
+    /// </summary>
+    internal IEnumerable<Entity> StruckBy(MonsterBody attacker, AttackArea area)
+    {
+        return _targets.Where(e => IsFoe(attacker, e) && _manager.Strikes(e, area, out _));
+    }
+
+    /// <summary>
     /// A blow of a monster lands on the defended monsters in its area, by the cylinder and the hit bones of each, or on the one its
     /// projectile ran into. Everybody sees the blow; a monster whose life it takes falls, and the players see it die.
     /// </summary>
     /// <param name="from">Where the blow comes from when it is not the monster: its trap, or where its shot burst.</param>
-    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, Vector3? from = null)
+    /// <param name="among">Those the blow may land on, null for everyone in the area.</param>
+    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, Vector3? from = null, IReadOnlyList<Entity>? among = null)
     {
         if (!trigger.AffectsTargets || !_ecs.IsAlive(attacker.Entity) || trigger.ForAllies || (trigger.Buff > 0 && trigger.DamageRate <= 0f))
         {
@@ -200,7 +209,7 @@ public sealed class DefendedTargets
             var combat = _ecs.Get<MonsterCombatComponent>(creature);
             var actor = _ecs.Get<ActorComponent>(creature);
 
-            if (!(collider == (int)actor || !colliderOnly && _manager.Strikes(creature, area, out _)))
+            if (!(collider == (int)actor || !colliderOnly && among?.Contains(creature) != false && _manager.Strikes(creature, area, out _)))
             {
                 continue;
             }

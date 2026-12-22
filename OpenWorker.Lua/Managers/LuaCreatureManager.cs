@@ -226,6 +226,7 @@ public sealed partial class LuaCreatureManager
         Summoners.Clear();
         Traces.Clear();
         Players.Clear();
+        AllyStrikes.Clear();
         Sight?.Clear();
         Crossed.Clear();
         Unseen.Clear();

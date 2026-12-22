@@ -401,7 +401,7 @@ public sealed class HelperSquad
     /// A blow of a helper for its own side: the buff goes to the helper itself, or to the players and helpers of the maze
     /// its area reaches, by the body of each (the helper among them when the blow says so). Nobody is hurt.
     /// </summary>
-    internal void GiveToAllies(SummonedHelper helper, in AttackTrigger trigger)
+    internal void GiveToAllies(SummonedHelper helper, in AttackTrigger trigger, int skill = 0)
     {
         if (_manager.Buffs is not { } buffs || trigger.Buff <= 0 || !_ecs.IsAlive(helper.Entity))
         {
@@ -428,7 +428,7 @@ public sealed class HelperSquad
                 .Select(e => e.Entity))
             .ToArray();
 
-        foreach (var target in side)
+        foreach (var target in _manager.Nearest(side, skill, place.Position))
         {
             buffs.Give(target, trigger.Buff, owner);
         }
@@ -601,6 +601,18 @@ public sealed class HelperSquad
     }
 
     /// <summary>
+    /// The helpers and the defended monsters a blow of a monster over an area reaches.
+    /// </summary>
+    internal Entity[] StruckBy(MonsterBody attacker, AttackTrigger trigger, AttackArea area)
+    {
+        return
+        [
+            .. _helpers.Where(e => IsFoe(attacker, e) && e.Body is { } body && trigger.Reaches(body.IsLying) && _manager.Strikes(e.Entity, area, out _)).Select(e => e.Entity),
+            .. Defended.StruckBy(attacker, area)
+        ];
+    }
+
+    /// <summary>
     /// A blow of a monster lands on the helpers in its area, by the cylinder and the hit bones of each, or on the one its
     /// projectile ran into. A helper that is getting up takes nothing; one whose life would reach zero keeps one point and
     /// starts to get up. Everybody sees the blow.
@@ -608,9 +620,12 @@ public sealed class HelperSquad
     /// <param name="trap">The blow is a trap's: one with a reaction and no damage throws the helpers it reaches, as it does the
     /// players.</param>
     /// <param name="from">Where the blow comes from when it is not the monster: its trap, or where its shot burst.</param>
-    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, bool trap = false, Vector3? from = null)
+    /// <param name="among">Those the blow may land on, when its skill reaches fewer than are in the area; the one its shot ran into
+    /// is hit without. Null for everyone in the area.</param>
+    internal void HitBy(MonsterBody attacker, int skillId, AttackTrigger trigger, AttackArea area, int? collider, bool colliderOnly, bool trap = false, Vector3? from = null,
+        IReadOnlyList<Entity>? among = null)
     {
-        Defended.HitBy(attacker, skillId, trigger, area, collider, colliderOnly, from);
+        Defended.HitBy(attacker, skillId, trigger, area, collider, colliderOnly, from, among);
 
         // A blow for the side of the monster was dealt with already, with whoever of that side it reached.
         if (!trigger.AffectsTargets || !_ecs.IsAlive(attacker.Entity) || trigger.ForAllies)
@@ -642,7 +657,7 @@ public sealed class HelperSquad
 
             var combat = _ecs.Get<MonsterCombatComponent>(helper.Entity);
 
-            if (!(collider == (int)helper.Actor || !colliderOnly && _manager.Strikes(helper.Entity, area, out _)))
+            if (!(collider == (int)helper.Actor || !colliderOnly && among?.Contains(helper.Entity) != false && _manager.Strikes(helper.Entity, area, out _)))
             {
                 continue;
             }

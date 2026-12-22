@@ -550,6 +550,53 @@ public sealed class PlayerShotTest
     }
 
     /// <summary>
+    /// A blow over more monsters than its skill reaches lands on the nearest to the player.
+    /// </summary>
+    [TestMethod]
+    public void ABlowLandsOnTheNearestItsSkillReaches()
+    {
+        const int life = 1_000_000;
+
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world, Hero.Haru, 150f, LightMonster).Open();
+            var reach = TestTables.Load<SkillRow>("tb_Skill").First(e => e.Id == FirstBlade).TargetCount;
+            var middle = world.Get<WorldComponent>(arena.Monster).Position;
+
+            Assert.IsTrue(arena.Maze.CallMonsters(arena.Player, world.Get<CreatureComponent>(arena.Monster).Identifier, reach + 1, still: true));
+
+            var monsters = arena.Creatures.FindMonsters((_, _) => true).ToArray();
+
+            for (var i = 0; i < monsters.Length; i++)
+            {
+                // The first of the list stand the farthest.
+                world.Set(monsters[i], world.Get<WorldComponent>(monsters[i]) with { Position = middle + new Vector3(monsters.Length - i, 0f, 0f) });
+                world.Set(monsters[i], world.Get<CreatureComponent>(monsters[i]) with { Health = life });
+            }
+
+            arena.Maze.StartSkill(arena.Player, FirstBlade, default, new SkillMode(1, 0));
+
+            bool[] Hurt() => [.. monsters.Select(e => world.Get<CreatureComponent>(e).Health < life)];
+
+            for (var step = 0; step < 100 && !Hurt().Any(e => e); step++)
+            {
+                arena.Run(SimulationClock.Period.TotalSeconds);
+            }
+
+            CollectionAssert.AreEqual(monsters.Select((_, i) => i >= monsters.Length - reach).ToArray(), Hurt());
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// The attack a hit (06/13) names: the short six bytes before its end.
     /// </summary>
     private static short TriggerOf(byte[] body) => BinaryPrimitives.ReadInt16LittleEndian(body.AsSpan(body.Length - 6));
