@@ -92,7 +92,7 @@ public partial class LuaMaze
         FollowCarried(run, carrier);
         var area = new AttackArea(CarryRules.AreaOf(run.Attach, PlayerVitals.BodyHeight), carrier.Position, carrier.Rotation);
 
-        foreach (var monster in creatureManager.FindMonsters((place, body) => area.Touches(place, body.BodyRadius, body.BodyHeight)))
+        foreach (var monster in creatureManager.MonstersIn(area))
         {
             if (creatureManager.BodyOf(monster) is not { IsCarried: false, IsLying: false, IsDead: false } body || run.Taken.Any(e => e.Monster == monster))
             {

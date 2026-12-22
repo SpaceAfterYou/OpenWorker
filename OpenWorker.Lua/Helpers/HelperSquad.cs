@@ -108,6 +108,22 @@ public sealed class HelperSquad
     public SummonedHelper? Find(Entity owner, int helper) => _helpers.Find(e => e.Owner == owner && e.Helper == helper);
 
     /// <summary>
+    /// The mind of a helper by its entity, or null for one that is not a helper.
+    /// </summary>
+    internal MonsterBody? BodyOf(Entity entity)
+    {
+        foreach (var helper in _helpers)
+        {
+            if (helper.Entity == entity)
+            {
+                return helper.Body;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// How long ago the person last called a helper into this maze.
     /// </summary>
     public TimeSpan SinceLastSummon(Entity owner)
@@ -383,7 +399,7 @@ public sealed class HelperSquad
 
     /// <summary>
     /// A blow of a helper for its own side: the buff goes to the helper itself, or to the players and helpers of the maze
-    /// its area reaches (the helper among them when the blow says so). Nobody is hurt.
+    /// its area reaches, by the body of each (the helper among them when the blow says so). Nobody is hurt.
     /// </summary>
     internal void GiveToAllies(SummonedHelper helper, in AttackTrigger trigger)
     {
@@ -408,7 +424,7 @@ public sealed class HelperSquad
             .Where(e => _ecs.IsAlive(e) && area.Touches(_manager.Vitals.PositionOf(e), PlayerVitals.BodyRadius, PlayerVitals.BodyHeight))
             .Concat(_helpers
                 .Where(e => _ecs.IsAlive(e.Entity) && (e != helper || itself))
-                .Where(e => area.Touches(_ecs.Get<WorldComponent>(e.Entity).Position, _ecs.Get<MonsterCombatComponent>(e.Entity).BodyRadius, _ecs.Get<MonsterCombatComponent>(e.Entity).BodyHeight))
+                .Where(e => _manager.Strikes(e.Entity, area, out _))
                 .Select(e => e.Entity))
             .ToArray();
 
@@ -567,9 +583,7 @@ public sealed class HelperSquad
         {
             if (IsFoe(monster, helper))
             {
-                var combat = _ecs.Get<MonsterCombatComponent>(helper.Entity);
-
-                targets.Add(new FlightTarget(helper.Actor, _ecs.Get<WorldComponent>(helper.Entity).Position, combat.BodyRadius, combat.BodyHeight));
+                targets.Add(_manager.FlightTargetOf(helper.Entity, helper.Actor));
             }
         }
 
@@ -577,8 +591,9 @@ public sealed class HelperSquad
     }
 
     /// <summary>
-    /// A blow of a monster lands on the helpers in its area, or on the one its projectile ran into. A helper that is getting
-    /// up takes nothing; one whose life would reach zero keeps one point and starts to get up. Everybody sees the blow.
+    /// A blow of a monster lands on the helpers in its area, by the cylinder and the hit bones of each, or on the one its
+    /// projectile ran into. A helper that is getting up takes nothing; one whose life would reach zero keeps one point and
+    /// starts to get up. Everybody sees the blow.
     /// </summary>
     /// <param name="trap">The blow is a trap's: one with a reaction and no damage throws the helpers it reaches, as it does the
     /// players.</param>
@@ -616,9 +631,8 @@ public sealed class HelperSquad
             }
 
             var combat = _ecs.Get<MonsterCombatComponent>(helper.Entity);
-            var place = _ecs.Get<WorldComponent>(helper.Entity).Position;
 
-            if (!(collider == (int)helper.Actor || !colliderOnly && area.Touches(place, combat.BodyRadius, combat.BodyHeight)))
+            if (!(collider == (int)helper.Actor || !colliderOnly && _manager.Strikes(helper.Entity, area, out _)))
             {
                 continue;
             }

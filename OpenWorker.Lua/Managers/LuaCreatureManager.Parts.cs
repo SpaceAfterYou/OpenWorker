@@ -50,6 +50,17 @@ public sealed partial class LuaCreatureManager
     {
         StruckParts.Clear();
 
+        return FindStruck(area, StruckParts);
+    }
+
+    /// <summary>
+    /// The monsters an area reaches, by the cylinder and the hit bones of each, as a blow does; for an area that only picks
+    /// monsters (a buff to allies, the grip of a carry), so it keeps no part.
+    /// </summary>
+    public Entity[] MonstersIn(AttackArea area) => FindStruck(area, null);
+
+    private Entity[] FindStruck(AttackArea area, Dictionary<Entity, byte>? parts)
+    {
         var struck = new List<Entity>();
 
         foreach (var creature in Creatures)
@@ -63,9 +74,9 @@ public sealed partial class LuaCreatureManager
             {
                 struck.Add(creature);
 
-                if (part != 0)
+                if (part != 0 && parts is not null)
                 {
-                    StruckParts[creature] = part;
+                    parts[creature] = part;
                 }
             }
         }
@@ -129,6 +140,11 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// The mind of a monster, or of a helper, whose animation places its hit bones.
+    /// </summary>
+    private MonsterBody? MindOf(Entity monster) => Bodies.TryGetValue(monster, out var mind) ? mind : Helpers.BodyOf(monster);
+
+    /// <summary>
     /// The part the last blow found the monster struck on; zero for none.
     /// </summary>
     public byte StruckPart(Entity monster) => StruckParts.GetValueOrDefault(monster);
@@ -151,7 +167,7 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        var (animation, time) = Bodies.TryGetValue(monster, out var mind)
+        var (animation, time) = MindOf(monster) is { } mind
             ? mind.HitAnimation()
             : (services.Behaviors.Get(identifier) is { } behavior ? services.Actions.GetAnimation(behavior.ActionFile, StandAnimation) : null, 0f);
         var scale = services.Parts?.ScaleOf(identifier) ?? 1f;

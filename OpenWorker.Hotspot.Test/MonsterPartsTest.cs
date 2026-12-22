@@ -57,6 +57,8 @@ public sealed class MonsterPartsTest
 
     private const string CarFile = "MOB_0046_NEDDefenseCar_100";
 
+    private const string MiriumFile = "NPC_0001_Mirium_Battle";
+
     private static readonly AttackTrigger Circle = new(0, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 450, 200, 0);
 
     private static string Folder(string variable)
@@ -373,6 +375,111 @@ public sealed class MonsterPartsTest
             defended.HitBy(attacker, attacker.GetSkill(0)!.Id, blow, Disc(between), null, false);
 
             Assert.IsLessThan(life, defended.Health(car), "a blow within it lands, though it is beyond the cylinder of the table");
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// A blow of a monster and a shot of a monster reach a helper, and the buff of another helper, by the cylinder of the file
+    /// beside its action file, not that of the table.
+    /// </summary>
+    [TestMethod]
+    public Task AHelperIsReachedByTheCylinderOfItsFile() =>
+        WithMachinaAsync(stage =>
+        {
+            var summon = () => stage.Maze.SummonHelper(stage.Player, stage.Helpers.Combat(Mirium, 60, []), new HelperValue { Helper = Mirium, Summoned = true });
+
+            if (summon() is not { } helper || summon() is not { } friend)
+            {
+                Assert.Inconclusive("Mirium cannot be called here.");
+
+                return Task.CompletedTask;
+            }
+
+            var table = stage.World.Get<MonsterCombatComponent>(helper.Entity);
+            var file = stage.Actions.GetHitBody(MiriumFile)!;
+            var place = new Vector3(5000f, 5000f, 0f);
+            var attacker = stage.Creatures.BodyOf(stage.Machina)!;
+            var squad = stage.Creatures.Helpers;
+            var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 10, 200, 0, DamageRate: 10f, ReactionType: 0);
+
+            // A small disc of a blow, the distance given from the middle of the helper.
+            AttackArea Disc(float distance) => new(blow, place + new Vector3(distance, 0f, 0f), 0f);
+
+            Assert.IsGreaterThan(table.BodyRadius + 10f, file.CylinderRadius, "the file's cylinder is wider than the table's");
+
+            stage.World.Set(helper.Entity, stage.World.Get<WorldComponent>(helper.Entity) with { Position = place });
+
+            var targets = new List<FlightTarget>();
+
+            squad.AddFlightTargets(attacker, targets);
+
+            var shot = targets.Single(e => e.Key == (int)helper.Actor);
+
+            Assert.AreEqual(file.CylinderRadius, shot.Radius, "a shot runs into the cylinder of the file");
+            Assert.AreEqual(file.CylinderHeight, shot.Height);
+
+            var life = stage.World.Get<CreatureComponent>(helper.Entity).Health;
+            var between = (table.BodyRadius + file.CylinderRadius) / 2f;
+
+            squad.HitBy(attacker, attacker.GetSkill(0)!.Id, blow, Disc(file.CylinderRadius + 100f), null, false);
+
+            Assert.AreEqual(life, stage.World.Get<CreatureComponent>(helper.Entity).Health, "a blow beyond the cylinder of the file misses");
+
+            // A blow may be dodged: a few are dealt.
+            for (var blows = 0; blows < 20 && stage.World.Get<CreatureComponent>(helper.Entity).Health == life; blows++)
+            {
+                squad.HitBy(attacker, attacker.GetSkill(0)!.Id, blow, Disc(between), null, false);
+            }
+
+            Assert.IsLessThan(life, stage.World.Get<CreatureComponent>(helper.Entity).Health, "a blow within it lands, though it is beyond the cylinder of the table");
+
+            // A buff of a helper for its friends, from a disc around it, reaches the one that stands as far as the file's cylinder.
+            var gift = blow with { DamageRate = 0f, Buff = Mark, TargetType = AttackTrigger.Friends };
+            var near = new Vector3(5000f + between, 5000f, 0f);
+
+            stage.World.Set(friend.Entity, stage.World.Get<WorldComponent>(friend.Entity) with { Position = near });
+            squad.GiveToAllies(helper, gift);
+
+            Assert.AreEqual(Mark, stage.Maze.Buffs.Carried(friend.Entity).Single().Buff, "the friend within the file's cylinder takes the buff");
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// An area that only picks monsters, a buff to allies or the grip of a carry, reaches each by the cylinder and the hit bones of
+    /// its file, as a blow does, and leaves the part the last blow found alone.
+    /// </summary>
+    [TestMethod]
+    public Task AnAreaThatPicksMonstersReachesThemByTheBodyOfTheirFiles() =>
+        WithMachinaAsync(stage =>
+        {
+            var (creatures, machina) = (stage.Creatures, stage.Machina);
+            var at = stage.World.Get<WorldComponent>(machina).Position;
+            var hand = stage.Actions.GetAnimation(MachinaFile, "N_Stand")!.Bones!.At(0, 0f);
+
+            // A small disc 700 away, which the table's cylinder of 800 reaches and the file's ten and its bones do not.
+            var farOff = new Vector3(700f, 0f, -500f);
+            var far = new AttackArea(Circle with { Radius = 10f, Height = 2000f, Center = new Vector3(0f, 0f, -500f) }, at + new Vector3(700f, 0f, 0f), 0f);
+
+            Assert.HasCount(1, creatures.FindMonsters((place, body) => far.Touches(place, body.BodyRadius, body.BodyHeight)), "the cylinder of the table is wide enough to reach it");
+
+            CollectionAssert.AreEqual(new[] { machina }, creatures.MonstersStruck(stage.AroundTheLeftHand()));
+            Assert.AreEqual((byte)1, creatures.StruckPart(machina));
+
+            Assert.IsEmpty(creatures.MonstersIn(far), "the cylinder of its file is narrow and the bones are elsewhere");
+            Assert.AreEqual((byte)1, creatures.StruckPart(machina), "the part of the last blow stays");
+            CollectionAssert.AreEqual(new[] { machina }, creatures.MonstersIn(stage.AroundTheLeftHand()), "a bone is reached");
+
+            var gift = Circle with { Radius = 10f, Height = 2000f, Buff = Mark, TargetType = AttackTrigger.SelfAndFriends };
+
+            stage.Maze.Buffs.GiveToAllies(machina, gift with { Center = farOff });
+
+            Assert.IsEmpty(stage.Maze.Buffs.Carried(machina), "a buff beyond its body is not given");
+
+            stage.Maze.Buffs.GiveToAllies(machina, gift with { Radius = 100f, Center = new Vector3(hand.X, hand.Y, -500f) });
+
+            Assert.AreEqual(Mark, stage.Maze.Buffs.Carried(machina).Single().Buff, "one around a bone is");
 
             return Task.CompletedTask;
         });

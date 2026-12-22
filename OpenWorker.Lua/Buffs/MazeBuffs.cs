@@ -486,7 +486,7 @@ public sealed partial class MazeBuffs
 
     /// <summary>
     /// An attack for the side of the attacker gives its buff to the attacker, its friends or its party, by its target type:
-    /// the attacker wherever it is, the others when the area of the attack reaches them. It hurts nobody.
+    /// the attacker wherever it is, the others when the area of the attack reaches their bodies. It hurts nobody.
     /// </summary>
     public void GiveToAllies(Entity attacker, in AttackTrigger trigger)
     {
@@ -511,7 +511,7 @@ public sealed partial class MazeBuffs
 
         IEnumerable<Entity> side = player
             ? _creatures.Members.Where(e => _ecs.IsAlive(e) && area.Touches(_creatures.Vitals.PositionOf(e), PlayerVitals.BodyRadius, PlayerVitals.BodyHeight)).ToArray()
-            : _creatures.FindMonsters((position, body) => area.Touches(position, body.BodyRadius, body.BodyHeight));
+            : _creatures.MonstersIn(area);
 
         foreach (var target in side)
         {
