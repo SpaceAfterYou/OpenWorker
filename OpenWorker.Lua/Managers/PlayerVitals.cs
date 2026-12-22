@@ -16,9 +16,10 @@ namespace OpenWorker.Lua.Managers;
 public sealed class PlayerVitals(World ecs, CombatTables tables, Func<TimeSpan> time)
 {
     /// <summary>
-    /// The size of a player as a monster hits it: a standing cylinder.
+    /// The size of a player as a blow lands on it: a standing cylinder with no bones, as wide as the character table says for every
+    /// class.
     /// </summary>
-    public const float BodyRadius = 35f;
+    public const float BodyRadius = 30f;
 
     public const float BodyHeight = 170f;
 
