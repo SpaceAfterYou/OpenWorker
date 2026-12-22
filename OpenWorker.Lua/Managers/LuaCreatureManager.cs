@@ -352,9 +352,9 @@ public sealed partial class LuaCreatureManager
             }
         }
 
-        if (npcs.Length > 0)
+        foreach (var (cell, group) in ByCell(npcs))
         {
-            Broadcast(new WorldOtherInfosNpcResponse { List = npcs.Select(ToNpcEntry).ToArray() });
+            Tell(cell, new WorldOtherInfosNpcResponse { List = group.Select(ToNpcEntry).ToArray() });
         }
 
         // From now on the clients know the monsters, so the monsters start to think.
@@ -385,10 +385,11 @@ public sealed partial class LuaCreatureManager
     {
         var session = ecs.Get<ServerSessionComponent>(player);
         var seen = Creatures.Where(e => !Unseen.Contains(e) && ecs.IsAlive(e)).ToArray();
-        var npcs = seen.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.Npc).ToArray();
+        var townsfolk = seen.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.Npc).ToArray();
 
-        // In an open maze of the world only the monsters in its sight are shown.
-        var monsters = seen.Except(npcs).Where(e => IsInSightOf(player, e)).ToArray();
+        // In an open maze of the world only what is in its sight is shown.
+        var npcs = townsfolk.Where(e => IsInSightOf(player, e)).ToArray();
+        var monsters = seen.Except(townsfolk).Where(e => IsInSightOf(player, e)).ToArray();
 
         TellMonsters(player, session, monsters);
 

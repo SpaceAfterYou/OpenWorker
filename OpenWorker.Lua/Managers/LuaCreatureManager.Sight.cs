@@ -12,10 +12,11 @@ using OpenWorker.Hotspot.Modules.World.Responses;
 namespace OpenWorker.Lua.Managers;
 
 /// <summary>
-/// In the open maze of the world the monsters are told to the players who see them, not to the whole instance: the cell of each
-/// monster and of each player is kept (<see cref="CreatureSight"/>), what a monster does goes to the players of its cell and
+/// In the open maze of the world the monsters and the townsfolk are told to the players who see them, not to the whole
+/// instance: the cell of each of them and of each player is kept (<see cref="CreatureSight"/>), what a monster does goes to the players of its cell and
 /// of those around it, and a monster or a player that crosses the edge of a cell is told to those who come to see it and
-/// taken away from those who no longer do. Any other maze has no sight and tells everyone.
+/// taken away from those who no longer do. A townsman walks only by the script of a maze, which the open maze has none of,
+/// so its cell is that of the place it was shown at. Any other maze has no sight and tells everyone.
 /// </summary>
 public sealed partial class LuaCreatureManager
 {
@@ -30,8 +31,8 @@ public sealed partial class LuaCreatureManager
     private HashSet<Entity> Crossed { get; } = [];
 
     /// <summary>
-    /// The monsters are told only to the players who see them, on the cells of <paramref name="cellSize"/> units that the grid of
-    /// sight of the players uses. The monsters that are shown already are placed in it.
+    /// The monsters and the townsfolk are told only to the players who see them, on the cells of <paramref name="cellSize"/> units
+    /// that the grid of sight of the players uses. Those that are shown already are placed in it.
     /// </summary>
     public void UseSight(float cellSize)
     {
@@ -44,7 +45,7 @@ public sealed partial class LuaCreatureManager
 
         foreach (var creature in Creatures)
         {
-            if (!Unseen.Contains(creature) && ecs.IsAlive(creature) && ecs.Get<ActorComponent>(creature).Type == ActorType.Monster)
+            if (!Unseen.Contains(creature) && ecs.IsAlive(creature) && ecs.Get<ActorComponent>(creature).Type is ActorType.Monster or ActorType.Npc)
             {
                 Sight.Add(creature, ecs.Get<WorldComponent>(creature).Position);
             }
@@ -53,7 +54,8 @@ public sealed partial class LuaCreatureManager
 
     /// <summary>
     /// The player stands at a place of the maze. A player who has just come is told what is around it by <see cref="ShowAllTo"/>;
-    /// one who crosses the edge of a cell is told the monsters that come into its sight and that those which go out of it are gone.
+    /// one who crosses the edge of a cell is told the monsters and the townsfolk that come into its sight and that those which
+    /// go out of it are gone.
     /// </summary>
     public void PlaceInSight(Entity player, Vector3 position)
     {
@@ -70,19 +72,42 @@ public sealed partial class LuaCreatureManager
         }
 
         List<ActorValue>? gone = null;
+        List<ActorValue>? goneNpcs = null;
         List<Entity>? came = null;
+        List<Entity>? cameNpcs = null;
 
         foreach (var (creature, cell) in sight.Creatures)
         {
             var before = from.Sees(cell);
             var after = to.Sees(cell);
 
-            if (before && !after)
+            if (before == after)
             {
-                (gone ??= []).Add(ecs.Get<ActorComponent>(creature));
+                continue;
             }
 
-            else if (!before && after)
+            var actor = ecs.Get<ActorComponent>(creature);
+            var npc = actor.Type == ActorType.Npc;
+
+            if (before)
+            {
+                if (npc)
+                {
+                    (goneNpcs ??= []).Add(actor);
+                }
+
+                else
+                {
+                    (gone ??= []).Add(actor);
+                }
+            }
+
+            else if (npc)
+            {
+                (cameNpcs ??= []).Add(creature);
+            }
+
+            else
             {
                 (came ??= []).Add(creature);
             }
@@ -90,9 +115,19 @@ public sealed partial class LuaCreatureManager
 
         var session = ecs.Get<ServerSessionComponent>(player);
 
-        for (var start = 0; gone is not null && start < gone.Count; start += MaxActorsPerMessage)
+        foreach (var actors in (gone ?? []).Chunk(MaxActorsPerMessage))
         {
-            session.Send(new WorldOutInfoMonsterResponse { Actors = gone.GetRange(start, Math.Min(MaxActorsPerMessage, gone.Count - start)).ToArray() });
+            session.Send(new WorldOutInfoMonsterResponse { Actors = actors });
+        }
+
+        foreach (var actors in (goneNpcs ?? []).Chunk(MaxActorsPerMessage))
+        {
+            session.Send(new WorldOutInfoNpcResponse { Actors = actors });
+        }
+
+        if (cameNpcs is not null)
+        {
+            session.Send(new WorldOtherInfosNpcResponse { List = cameNpcs.Select(ToNpcEntry).ToArray() });
         }
 
         if (came is not null)
@@ -235,22 +270,22 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// The monsters that come out by one box or one call, each with the cell it stands in; all of them with no cell when the
-    /// maze has no sight. A monster is placed in the sight as it is shown.
+    /// The creatures that come out by one box or one call, each with the cell it stands in; all of them with no cell when the
+    /// maze has no sight. A creature is placed in the sight as it is shown.
     /// </summary>
-    private (SightCell? Cell, Entity[] Monsters)[] ByCell(Entity[] monsters)
+    private (SightCell? Cell, Entity[] Creatures)[] ByCell(Entity[] creatures)
     {
-        if (monsters.Length == 0)
+        if (creatures.Length == 0)
         {
             return [];
         }
 
         if (Sight is not { } sight)
         {
-            return [(null, monsters)];
+            return [(null, creatures)];
         }
 
-        return monsters
+        return creatures
             .GroupBy(e => sight.Add(e, ecs.Get<WorldComponent>(e).Position))
             .Select(e => ((SightCell?)e.Key, e.ToArray()))
             .ToArray();
