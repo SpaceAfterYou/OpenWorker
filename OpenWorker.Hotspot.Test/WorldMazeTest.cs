@@ -688,6 +688,13 @@ public sealed class WorldMazeTest
         Assert.AreEqual(0, Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN), "the far player hears nothing of the use");
         Assert.AreEqual(0, Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_INTERACTION_ENABLE));
 
+        Assert.IsTrue(arena.Maze.TryGetObject(arena.Far, Grave, out var grave));
+
+        arena.Maze.TellUse(arena.Far, Grave, new MazeInteractionRunResponse { Result = 0, Interaction = grave });
+
+        await MetricAssertions.UntilAsync(() => Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN) == 1,
+            "the player who used it is answered, out of sight of it or not");
+
         arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
 
         await MetricAssertions.UntilAsync(() => Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_INTERACTION_INFOS) == 1, "the player who walks up is told the object");

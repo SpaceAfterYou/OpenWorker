@@ -361,6 +361,30 @@ public sealed class SocialItemsTest
     }
 
     /// <summary>
+    /// A player two cells away sees the object, so it hears the use of it and the stop.
+    /// </summary>
+    [TestMethod]
+    public async Task AUseIsHeardAsFarAsTheObjectIsSeen()
+    {
+        using var harness = new Harness();
+
+        var owner = harness.Join(100, 100);
+        var far = harness.Join(Cell * 2.5f, 100);
+
+        Assert.AreEqual((ushort)0, await harness.Objects.StartAsync(owner.Entity, harness.Start(owner, 200, 100)));
+
+        await harness.District.ResetAsync(owner, far);
+
+        Assert.AreEqual((ushort)0, harness.Objects.Use(owner.Entity, Harness.Use(harness.Objects.OwnedBy(owner.Entity)!.Actor, 100, 100)));
+        Assert.AreEqual((ushort)0, harness.Objects.Stop(owner.Entity));
+
+        await harness.District.SettleAsync(owner, far);
+
+        Assert.HasCount(1, far.Received().Where(e => e.Is(GroupOpcode.SocialItem, (byte)SocialItemOpcode.Use)));
+        Assert.HasCount(1, far.Received().Where(e => e.Is(GroupOpcode.SocialItem, (byte)SocialItemOpcode.Stop)));
+    }
+
+    /// <summary>
     /// A player who uses an object carries the aura of its row, told to those who see the player: its buff comes at every check
     /// of the aura, and the aura goes, told the same way, when the player stops.
     /// </summary>

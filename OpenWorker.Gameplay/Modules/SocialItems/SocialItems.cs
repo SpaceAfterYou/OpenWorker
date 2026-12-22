@@ -511,7 +511,7 @@ public sealed class SocialItems : ISessionCloseHandler
         foreach (var person in _persons.Values)
         {
             if (person != player && person.Watching && person.Channel == player.Channel &&
-                Math.Abs(person.CellX - x) <= 1 && Math.Abs(person.CellY - y) <= 1)
+                SightCells.Near(person.CellX, person.CellY, x, y))
             {
                 person.Session.Send(frame);
             }
