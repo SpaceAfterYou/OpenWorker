@@ -46,6 +46,7 @@ public sealed class AiScriptLoaderTest
                 ai:SetAiCheckTime( 0.1 )
                 ai:SetFindEnemyInfo( 1, 0.5, 1500.0 )
                 ai:SetReturnDistance( 5000 )
+                ai:SetPatrolMonster( 1 )
                 ai:SetSkillGroupInfo( 0, 0, 1, 2, 3 )
                 ai:SetCommonAction( 0, "B_Idle_01" )
                 ai:RegisterStateFunctions( Soulworker.FSMSTATES_COMMON_ACTION1 )
@@ -61,6 +62,7 @@ public sealed class AiScriptLoaderTest
         Assert.IsTrue(profile.SeeksEnemies);
         Assert.AreEqual(1500f, profile.SightDistance);
         Assert.AreEqual(5000f, profile.ReturnDistance);
+        Assert.IsTrue(profile.PatrolMonster);
         Assert.AreEqual("B_Idle_01", profile.CommonActions[0]);
         Assert.Contains(AiState.CommonAction1, profile.States);
         Assert.Contains(AiState.Attack, profile.States);
@@ -77,6 +79,22 @@ public sealed class AiScriptLoaderTest
         Assert.HasCount(2, transition.Conditions);
         Assert.AreEqual(AiVariable.TargetDistance, transition.Conditions[0].Variable);
         Assert.HasCount(1, profile.SkillRules[0].Conditions);
+    }
+
+    /// <summary>
+    /// A script that gives its monster zero for patrolling does not make it patrol.
+    /// </summary>
+    [TestMethod]
+    public void AScriptThatGivesZeroForPatrollingDoesNotMakeItsMonsterPatrol()
+    {
+        var profile = Parse("""
+            function Initial_Normal(self, monster)
+                local ai = monster:GetAi()
+                ai:SetPatrolMonster( 0 )
+            end
+            """);
+
+        Assert.IsFalse(profile.PatrolMonster);
     }
 
     [TestMethod]

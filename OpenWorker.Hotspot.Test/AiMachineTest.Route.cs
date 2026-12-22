@@ -6,9 +6,19 @@ namespace OpenWorker.Hotspot.Test;
 
 public sealed partial class AiMachineTest
 {
-    private static WayStop Stop(int id, float x, PointType type, int before = 0, int[]? next = null, float delay = 0f, bool battle = false, int repeat = 0)
+    private static WayStop Stop(
+        int id,
+        float x,
+        PointType type,
+        int before = 0,
+        int[]? next = null,
+        float delay = 0f,
+        bool battle = false,
+        int repeat = 0,
+        string idleAction = "",
+        int idleRatio = 0)
     {
-        return new WayStop(id, new Vector3(x, 0f, 0f), type, battle, before, next ?? [0, 0, 0, 0], string.Empty, 0, delay, repeat);
+        return new WayStop(id, new Vector3(x, 0f, 0f), type, battle, before, next ?? [0, 0, 0, 0], idleAction, idleRatio, delay, repeat);
     }
 
     private static WayRoute Way(params WayStop[] stops) => new(stops.ToDictionary(stop => stop.Id), stops[0].Id, new Random(1));
@@ -164,5 +174,61 @@ public sealed partial class AiMachineTest
         }
 
         CollectionAssert.AreEquivalent(new[] { 2, 3, 4 }, reached.ToArray());
+    }
+
+    /// <summary>
+    /// At a point with a delay the monster may play the point's animation the first moment it is there.
+    /// </summary>
+    [TestMethod]
+    public void AMonsterMayPlayTheAnimationOfAPointItWaitsAt()
+    {
+        var route = Way(
+            Stop(1, 0f, PointType.StartReturnWait, next: [2, 0, 0, 0]),
+            Stop(2, 300f, PointType.Wait, delay: 3f, idleAction: "B_Idle_02", idleRatio: 100));
+        var (machine, host) = Walker(route);
+
+        Points(machine, host, route, 3f);
+
+        Assert.AreEqual(1, host.Log.Count(entry => entry == "action B_Idle_02"), "It plays it once, not at every look.");
+    }
+
+    /// <summary>
+    /// A monster with its weapon drawn that waits at a point with no animation to play, or with no chance to play it, puts its
+    /// weapon away.
+    /// </summary>
+    [TestMethod]
+    public void AMonsterWithNoAnimationToPlayPutsItsWeaponAwayAtAPointItWaitsAt()
+    {
+        foreach (var (idleAction, idleRatio) in new[] { (string.Empty, 100), ("B_Idle_02", 0) })
+        {
+            var route = Way(
+                Stop(1, 0f, PointType.StartReturnWait, next: [2, 0, 0, 0], battle: true),
+                Stop(2, 300f, PointType.Wait, delay: 3f, battle: true, idleAction: idleAction, idleRatio: idleRatio));
+            var (machine, host) = Walker(route);
+
+            Points(machine, host, route, 0.5f);
+
+            Assert.IsTrue(host.IsBattlePose, "It sets out with its weapon drawn.");
+
+            Points(machine, host, route, 2f);
+
+            Assert.IsFalse(host.IsBattlePose);
+            Assert.DoesNotContain("action B_Idle_02", host.Log);
+        }
+    }
+
+    /// <summary>
+    /// A way is given to a monster only when its box names a point of the map and does not keep it in place.
+    /// </summary>
+    [TestMethod]
+    public void ABoxGivesAWayOnlyToAMonsterThatMovesAndNamesAPointOfTheMap()
+    {
+        var stops = new Dictionary<int, WayStop> { [0] = Stop(0, 0f, PointType.None), [5] = Stop(5, 0f, PointType.None) };
+        var random = new Random(1);
+
+        Assert.AreEqual(5, WayRoute.From(stops, 5, false, random)?.Stop?.Id);
+        Assert.IsNull(WayRoute.From(stops, 5, true, random), "A monster kept in place does not walk.");
+        Assert.IsNull(WayRoute.From(stops, 0, false, random), "Zero names no point, whatever the map holds.");
+        Assert.IsNull(WayRoute.From(stops, 6, false, random), "The point is not on the map.");
     }
 }

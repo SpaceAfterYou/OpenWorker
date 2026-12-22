@@ -148,11 +148,21 @@ public sealed partial class AiMachineTest
             Gazing = gazing;
         }
 
+        /// <summary>
+        /// A skill brings the monster to a stop.
+        /// </summary>
+        public bool AttackStops { get; set; }
+
         public bool UseSkill(AiSkill skill, AiTarget target)
         {
             Used.Add(skill.Id);
             IsAttacking = true;
             _attackLeft = AttackLength;
+
+            if (AttackStops)
+            {
+                Destination = null;
+            }
 
             return true;
         }

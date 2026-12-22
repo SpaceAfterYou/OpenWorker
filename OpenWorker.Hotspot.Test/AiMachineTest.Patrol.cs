@@ -18,6 +18,18 @@ public sealed partial class AiMachineTest
     }
 
     /// <summary>
+    /// A monster that patrols and whose script puts no skill in a group.
+    /// </summary>
+    private static AiProfileBuilder Ungrouped()
+    {
+        var builder = Watcher(false);
+
+        builder.SetPatrolMonster();
+
+        return builder;
+    }
+
+    /// <summary>
     /// A monster that patrols with its weapon drawn is drawn to nobody it sees; the same monster of another kind goes to fight.
     /// </summary>
     [TestMethod]
@@ -88,5 +100,46 @@ public sealed partial class AiMachineTest
         Assert.IsGreaterThanOrEqualTo(600f, uses[1] - uses[0], "It walks far enough again before the next.");
         Assert.AreEqual(AiMachine.NoTarget, host.Target);
         Assert.AreEqual(AiState.Patrol, machine.State);
+    }
+
+    /// <summary>
+    /// A monster that patrols and is kept in place by its box uses no skill, and one whose skill is cooling waits for it.
+    /// </summary>
+    [TestMethod]
+    public void APatrollingMonsterUsesNoSkillWhileKeptInPlaceOrCooling()
+    {
+        var route = Way(Stop(1, 0f, PointType.None, next: [2, 0, 0, 0]), Stop(2, 5000f, PointType.None));
+        var kept = new Host { Player = Player(new Vector3(9000, 0, 0)), IsStatic = true };
+        var keptMachine = Create(Ungrouped(), kept);
+        var (coolingMachine, cooling) = Walker(route, Ungrouped());
+
+        kept.Skills[0] = Skill(11);
+        cooling.Skills[0] = Skill(11, cooldown: 100f);
+
+        keptMachine.Start(AiState.Patrol);
+        Run(keptMachine, kept, 5f);
+        Run(coolingMachine, cooling, 5f);
+
+        Assert.IsEmpty(kept.Used);
+        Assert.HasCount(1, cooling.Used);
+    }
+
+    /// <summary>
+    /// A monster that its own skills stop again and again on its way still goes on to the point it is walking to, and does
+    /// not take it for reached.
+    /// </summary>
+    [TestMethod]
+    public void APatrollingMonsterStoppedBySkillsKeepsWalkingToItsPoint()
+    {
+        var route = Way(Stop(1, 0f, PointType.None, next: [2, 0, 0, 0]), Stop(2, 5000f, PointType.None));
+        var (machine, host) = Walker(route, Patroller());
+
+        host.AttackStops = true;
+        host.Skills[0] = Skill(11);
+
+        Points(machine, host, route, 15f);
+
+        Assert.IsGreaterThanOrEqualTo(4, host.Used.Count);
+        Assert.AreEqual(2, route.Stop?.Id);
     }
 }
