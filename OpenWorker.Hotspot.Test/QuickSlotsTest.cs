@@ -55,6 +55,10 @@ public sealed class QuickSlotsTest
         public ItemPlace PlaceOf(Entity player) => new(InMaze, true, true, false, false);
 
         public bool GiveBuff(Entity player, int buff) => false;
+
+        public List<int> Taken { get; } = [];
+
+        public void TakeBuff(Entity player, int buff) => Taken.Add(buff);
     }
 
     /// <summary>
@@ -71,6 +75,8 @@ public sealed class QuickSlotsTest
         public InventoryService Inventory { get; }
 
         public QuickSlots Slots { get; }
+
+        public Field Place { get; } = new();
 
         public AkashicService Akashic { get; }
 
@@ -91,9 +97,9 @@ public sealed class QuickSlotsTest
 
             var cards = new ReadOnlyCollection<AkashicRecordsRow>(
             [
-                TestRows.Build<AkashicRecordsRow>(("Id", Card), ("Position", (short)1), ("Disassemble", 1)),
-                TestRows.Build<AkashicRecordsRow>(("Id", SameEffect), ("Position", (short)2), ("Disassemble", 1)),
-                TestRows.Build<AkashicRecordsRow>(("Id", Other), ("Position", (short)3), ("Disassemble", 1)),
+                TestRows.Build<AkashicRecordsRow>(("Id", Card), ("Position", (short)1), ("Disassemble", 1), ("Buff", 1)),
+                TestRows.Build<AkashicRecordsRow>(("Id", SameEffect), ("Position", (short)2), ("Disassemble", 1), ("Buff", 2)),
+                TestRows.Build<AkashicRecordsRow>(("Id", Other), ("Position", (short)3), ("Disassemble", 1), ("Buff", 3)),
                 TestRows.Build<AkashicRecordsRow>(("Id", NotInBook), ("Position", (short)4), ("Disassemble", 1))
             ]);
 
@@ -101,13 +107,15 @@ public sealed class QuickSlotsTest
             Slots = new QuickSlots(
                 Inventory,
                 cards,
-                new ReadOnlyCollection<AkashicEffectRow>(effectTable ? [new(Card, 1), new(SameEffect, 1), new(Other, 2), new(NotInBook, 3)] : []));
+                new ReadOnlyCollection<AkashicEffectRow>(effectTable ? [new(Card, 1), new(SameEffect, 1), new(Other, 2), new(NotInBook, 3)] : []),
+                Place);
             Akashic = new AkashicService(
                 Inventory,
                 cards,
                 new ReadOnlyCollection<AkashicMakeRow>([]),
                 new ReadOnlyCollection<AkashicDisassembleRow>([TestRows.Build<AkashicDisassembleRow>(("Id", 1), ("Item", Potion))]),
-                new ItemSetupAnswers(District.Ecs));
+                new ItemSetupAnswers(District.Ecs),
+                Slots);
             Handler = new Items(District.Ecs, Inventory, Slots, District.Errors);
 
             Bag.Add(StorageGroup.Common, 8);
@@ -335,6 +343,30 @@ public sealed class QuickSlotsTest
 
         Assert.IsFalse(plain.Any(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard)), "No slot held the card");
         Assert.AreSame(kept, rig.Bag.QuickSlotCards);
+    }
+
+    /// <summary>
+    /// A card whose slot gets something else takes its buff with it, also when it only moves to another slot or is taken
+    /// apart; a slot that keeps its card, and a request that changes nothing, take no buff.
+    /// </summary>
+    [TestMethod]
+    public async Task ACardThatLeavesItsSlotTakesItsBuffWithIt()
+    {
+        using var rig = new Rig();
+
+        await rig.SetCardsAsync(Card, 0, Other, 0, 0);
+        await rig.SetCardsAsync(Card, 0, Other, 0, 0);
+        await rig.SetCardsAsync(SameEffect, Card, 0, 0, 0);
+
+        Assert.IsEmpty(rig.Place.Taken, "Empty slots, unchanged slots and two cards of one effect take nothing");
+
+        await rig.SetCardsAsync(0, Card, Other, 0, 0);
+
+        CollectionAssert.AreEqual(new[] { 1 }, rig.Place.Taken, "The card moved to another slot");
+
+        rig.Akashic.Disassemble(rig.Player, Other);
+
+        CollectionAssert.AreEqual(new[] { 1, 3 }, rig.Place.Taken, "The card left the book");
     }
 
     /// <summary>

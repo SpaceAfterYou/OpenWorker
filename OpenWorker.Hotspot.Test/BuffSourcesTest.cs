@@ -354,6 +354,46 @@ public sealed class BuffSourcesTest
     }
 
     /// <summary>
+    /// A buff is taken away from a person by its number, and the person is told; a number it does not carry changes nothing.
+    /// </summary>
+    [TestMethod]
+    public void ABuffTakenByItsNumberIsGoneAndToldToThePerson()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var player = Player(world, 100, Vector3.Zero, connection: connection);
+            var maze = Maze(world, player, Manager());
+
+            Assert.IsTrue(maze.Buffs.Give(player, CardMight, player));
+            Assert.IsTrue(maze.Buffs.Give(player, Haste, player));
+
+            maze.Buffs.Take(player, MazeOnly);
+            maze.Buffs.Take(player, CardMight);
+
+            Assert.IsFalse(Has(world, player, CardMight));
+            Assert.IsTrue(Has(world, player, Haste));
+
+            // Sending is queued: wait for the frame to be written.
+            PlayerFrame[] told = [];
+
+            for (var deadline = DateTime.UtcNow.AddSeconds(2); told.Length == 0 && DateTime.UtcNow < deadline; Thread.Sleep(5))
+            {
+                told = connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffDeleteBt)).ToArray();
+            }
+
+            Assert.HasCount(1, told);
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// An aura gives its buff to the friends of its carrier who are within its reach, now and at every check, and takes nothing
     /// to those farther away; an aura that runs out is gone and so is its message.
     /// </summary>

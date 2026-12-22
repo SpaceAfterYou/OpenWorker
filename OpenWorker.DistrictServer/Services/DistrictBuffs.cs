@@ -91,6 +91,20 @@ public sealed class DistrictBuffs(World world, BuffManager manager, IPlayerAudie
         return given;
     }
 
+    /// <summary>
+    /// Takes a buff away from a person by its number.
+    /// </summary>
+    public void Take(Entity player, int buff)
+    {
+        if (!_persons.ContainsKey(player) || BuffBook.Of(world, player) is not { } book)
+        {
+            return;
+        }
+
+        BuffRules.Take(book, manager.Catalog, buff, Carrier(player), _changes);
+        Tell(player, book);
+    }
+
     public void Advance(TimeSpan elapsed)
     {
         var seconds = (float)elapsed.TotalSeconds;

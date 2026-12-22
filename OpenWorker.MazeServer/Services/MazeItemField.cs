@@ -42,6 +42,8 @@ public sealed class MazeItemField(
         return MazeOf(player) is { } maze && maze.Buffs.Give(player, buff, owner: 0, roll: false);
     }
 
+    public void TakeBuff(Entity player, int buff) => MazeOf(player)?.Buffs.Take(player, buff);
+
     public bool GiveAura(Entity player, int aura)
     {
         return MazeOf(player) is { } maze && maze.Buffs.SetAura(player, aura);
