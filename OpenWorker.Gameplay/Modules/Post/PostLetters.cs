@@ -28,6 +28,10 @@ public static class PostLetters
     /// </summary>
     public const int PageSize = 10;
 
+    // The bit that keeps the serial of an attached item above every serial the database gives an item.
+    private const long AttachmentRange = 1L << 62;
+    private const int PlaceBits = 3;
+
     /// <summary>
     /// A list as the client takes it: full pages that say more is coming (0), then the rest, possibly nothing, that says
     /// the list is whole (1). The client adds every page to its list and draws it at the last.
@@ -150,18 +154,29 @@ public static class PostLetters
             instance.Options[i] = new ItemOption(item.OptionType[i], item.OptionValue[i]);
         }
 
-        var attached = ItemInstance.From(new ItemPersistent
-        {
-            Sockets = item.Sockets ?? [],
-            SocketOptionType = item.SocketOptionType ?? [],
-            SocketOptionValue = item.SocketOptionValue ?? [],
-            Broaches = item.Broaches ?? []
-        });
+        var attached = Decoded(item, instance.Serial);
 
         instance.Sockets = attached.Sockets;
         instance.Broaches = attached.Broaches;
 
         return instance;
+    }
+
+    /// <summary>
+    /// The gems and broaches of an attached item, decoded as an item of a bag keeps them, under the serial the client will
+    /// know the item by.
+    /// </summary>
+    private static ItemInstance Decoded(PostItemPersistent item, long serial)
+    {
+        return ItemInstance.From(new ItemPersistent
+        {
+            Id = serial,
+            Item = item.Item,
+            Sockets = item.Sockets ?? [],
+            SocketOptionType = item.SocketOptionType ?? [],
+            SocketOptionValue = item.SocketOptionValue ?? [],
+            Broaches = item.Broaches ?? []
+        });
     }
 
     #endregion
@@ -257,6 +272,8 @@ public static class PostLetters
 
     private static PostValue ToValue(PostPersistent letter, PostCharacterValue character, long remainTime)
     {
+        var (sockets, broaches) = Gems(letter);
+
         return new PostValue
         {
             Serial = letter.Id,
@@ -271,8 +288,8 @@ public static class PostLetters
             SubType = letter.SubType,
             RemainTime = remainTime,
             Event = 0,
-            Sockets = [],
-            Broaches = []
+            Sockets = sockets,
+            Broaches = broaches
         };
     }
 
@@ -286,18 +303,59 @@ public static class PostLetters
 
         for (var i = 0; i < items.Length; i++)
         {
-            items[i] = i < carried.Count ? ToValue(carried[i]) : EmptyItem;
+            items[i] = i < carried.Count ? ToValue(carried[i], AttachmentSerial(letter.Id, i)) : EmptyItem;
         }
 
         return items;
     }
 
-    private static ItemValue ToValue(PostItemPersistent item)
+    /// <summary>
+    /// The gems and broaches of the items a letter still carries, each under the serial of its item: the client finds them
+    /// there by that serial. A letter of an account has no such lists on the wire.
+    /// </summary>
+    private static (ItemSocketValue[] Sockets, ItemBroachValue[] Broaches) Gems(PostPersistent letter)
+    {
+        var sockets = new List<ItemSocketValue>();
+        var broaches = new List<ItemBroachValue>();
+        var carried = letter.HasAttachments ? letter.Items : [];
+
+        for (var i = 0; i < carried.Count && i < PostModuleDefines.ItemCount; i++)
+        {
+            var item = Decoded(carried[i], AttachmentSerial(letter.Id, i));
+
+            sockets.AddRange(item.SocketValues().Select(e => new ItemSocketValue
+            {
+                EquipSerial = e.biEquipSerial.Number,
+                Socket = e.dwSocketID,
+                Position = e.bySocketPos,
+                Options = e.stExtendOption
+            }));
+
+            if (item.BroachValue() is { } broach)
+            {
+                broaches.Add(new ItemBroachValue { Serial = broach.biSerial.Number, Items = broach.dwItemID });
+            }
+        }
+
+        return (sockets.ToArray(), broaches.ToArray());
+    }
+
+    /// <summary>
+    /// The serial the client sees for an item a letter carries. The item has none while it travels, so it is made of the
+    /// serial of the letter and the place of the item, above every serial the database gives, which keeps it from naming an
+    /// item of a bag. The client matches the gems and broaches of a letter to its items by it.
+    /// </summary>
+    public static long AttachmentSerial(long letter, int place)
+    {
+        return AttachmentRange | ((letter & ((AttachmentRange >> PlaceBits) - 1)) << PlaceBits) | (uint)place;
+    }
+
+    private static ItemValue ToValue(PostItemPersistent item, long serial)
     {
         return new ItemValue
         {
             Item = item.Item,
-            Serial = new SerialValue(0),
+            Serial = new SerialValue(serial),
             Count = item.Count,
             BindState = (ItemBindState)item.BindType,
             OptionList = Enumerable.Range(0, ItemModuleDefines.OptionCount)

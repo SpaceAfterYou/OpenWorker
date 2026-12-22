@@ -298,6 +298,12 @@ public sealed class PostTest
         Assert.AreEqual(300, letter.Money);
         Assert.AreEqual(Sword, letter.Items[0].Item);
 
+        // The window shows the gem and the broaches of the sword: the lists name the serial the letter gives the sword.
+        Assert.AreNotEqual(0, letter.Items[0].Serial.Number);
+        Assert.AreEqual(letter.Items[0].Serial.Number, letter.Sockets.Single().EquipSerial);
+        Assert.AreEqual((byte)1, letter.Sockets.Single().Position);
+        Assert.AreEqual(letter.Items[0].Serial.Number, letter.Broaches.Single().Serial);
+
         // The client compares the end with the date the server gave it, and takes a letter whose end has passed off its list.
         Assert.IsLessThan(60, Math.Abs(letter.RemainTime - DateTimeOffset.UtcNow.Add(PostLimits.Lifetime).ToUnixTimeSeconds()),
             "the end goes as a moment in Unix seconds");

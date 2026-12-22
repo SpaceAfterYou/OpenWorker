@@ -921,6 +921,45 @@ public sealed class InventoryService(
     }
 
     /// <summary>
+    /// Tells the client every gem and broach of the person, as the bags load. The client takes at most
+    /// <see cref="ItemModuleDefines.MaxGemList"/> of either from a message, and a load clears what it holds: the first message
+    /// of a list is the load and the rest are updates, which add to it. Nothing goes for a list that is empty.
+    /// </summary>
+    public void TellGemLoad(Entity player)
+    {
+        foreach (var (part, first) in Parts(ListSockets(player)))
+        {
+            if (first)
+            {
+                Send(player, new ItemSocketLoadResponse { Sockets = part });
+            }
+
+            else
+            {
+                Send(player, new ItemSocketUpdateResponse { Sockets = part });
+            }
+        }
+
+        foreach (var (part, first) in Parts(ListBroaches(player)))
+        {
+            if (first)
+            {
+                Send(player, new ItemBroachLoadResponse { Broaches = part });
+            }
+
+            else
+            {
+                Send(player, new ItemBroachUpdateResponse { Broaches = part });
+            }
+        }
+    }
+
+    private static IEnumerable<(T[] Part, bool First)> Parts<T>(T[] all)
+    {
+        return all.Chunk(ItemModuleDefines.MaxGemList).Select((part, i) => (part, i == 0));
+    }
+
+    /// <summary>
     /// Tells the client of items that came into its bags under new serials, then of the gems and broaches they carry: the
     /// client keeps those by serial, and an item only counts them. For every arrival that can carry them (a letter, a
     /// trade, a return).
@@ -942,12 +981,12 @@ public sealed class InventoryService(
     /// </summary>
     public void TellGems(Entity player, IReadOnlyCollection<ItemInstance> items)
     {
-        if (SocketsOf(items) is { Length: > 0 } sockets)
+        foreach (var sockets in SocketsOf(items).Chunk(ItemModuleDefines.MaxGemList))
         {
             Send(player, new ItemSocketUpdateResponse { Sockets = sockets });
         }
 
-        if (BroachesOf(items) is { Length: > 0 } broaches)
+        foreach (var broaches in BroachesOf(items).Chunk(ItemModuleDefines.MaxGemList))
         {
             Send(player, new ItemBroachUpdateResponse { Broaches = broaches });
         }

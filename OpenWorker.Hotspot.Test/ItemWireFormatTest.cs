@@ -1,4 +1,5 @@
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Hotspot.Modules.Items.Extensions;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Modules.Items.Responses;
@@ -162,6 +163,55 @@ public sealed class ItemWireFormatTest
         Assert.AreEqual(((byte)GroupOpcode.Item, (byte)ItemOpcode.SocketUpdate), (sockets.Opcode.Group, sockets.Opcode.Command));
         Assert.AreEqual(((byte)GroupOpcode.Item, (byte)ItemOpcode.BroachUpdate), (broaches.Opcode.Group, broaches.Opcode.Command));
         CollectionAssert.AreEqual(new byte[] { 1, 2, 1, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 2 }, WireBytes.Of(sockets)[..14]);
+    }
+
+    /// <summary>
+    /// The client reads the count of a list of gems or broaches as a signed byte and takes nothing from a message that
+    /// counts more than 127; a load clears what it holds. A person with more is told the first 127 in the load and the rest
+    /// in updates, which add, and no message goes out that the writer would refuse.
+    /// </summary>
+    [TestMethod]
+    public void AWholeLoadOfGemsAndBroachesGoesInMessagesTheClientTakesWhateverTheirNumber()
+    {
+        const int Items = 300;
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(7, "gems");
+
+        var bag = new Inventory(7);
+
+        bag.Add(StorageGroup.Common, Items);
+
+        for (var i = 0; i < Items; i++)
+        {
+            var item = new ItemInstance { Serial = 1_000 + i, Item = 1, Count = 1 };
+
+            item.SetSocket(0, new ItemSocket(9, new ItemOption[ItemModuleDefines.OptionCount]));
+            item.Broaches = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray();
+            bag.Place(StorageGroup.Common, i, item);
+        }
+
+        server.World.Add(player.Entity, new InventoryComponent(bag));
+
+        var service = new InventoryService(server.World, new ItemCatalog(new([]), new([]), new([]), new([])), new LocalItemSerials());
+
+        server.Run(() =>
+        {
+            service.TellGemLoad(player.Entity);
+
+            return Task.CompletedTask;
+        });
+
+        var told = player.Read().Where(e => e.Group == (byte)GroupOpcode.Item).Select(e => (e.Command, (int)e.Content[0])).ToArray();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                ((byte)ItemOpcode.SocketLoad, 127), ((byte)ItemOpcode.SocketUpdate, 127), ((byte)ItemOpcode.SocketUpdate, 46),
+                ((byte)ItemOpcode.BroachLoad, 127), ((byte)ItemOpcode.BroachUpdate, 127), ((byte)ItemOpcode.BroachUpdate, 46)
+            },
+            told,
+            "the load first, so that what follows is added to it");
     }
 
     [TestMethod]
