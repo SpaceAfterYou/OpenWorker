@@ -61,7 +61,7 @@ public partial class LuaMaze
 
         if (!actions.IsFlownByClient(skill))
         {
-            creatureManager.Broadcast(new SkillProjectileBroadcastResponse
+            creatureManager.BroadcastAround(member.Player, new SkillProjectileBroadcastResponse
             {
                 Owner = Ecs.Get<ActorComponent>(member.Player),
                 Projectile = default(ProjectileShotValue) with

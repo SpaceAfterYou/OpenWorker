@@ -178,6 +178,38 @@ public sealed class PlayerShotTest
     }
 
     /// <summary>
+    /// Where the players are told by sight, a trap a skill of a player lays is told to those who see the player, and to nobody else.
+    /// </summary>
+    [TestMethod]
+    public async Task ATrapAPlayerLaysIsToldToThoseWhoSeeThePlayer()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world, Hero.Erwin, 350f).Open();
+            var (near, far) = arena.Watched();
+
+            arena.Maze.StartSkill(arena.Player, MouseTrap, default);
+            arena.Maze.PressKey(arena.Player, true);
+            arena.Run(1.7);
+
+            await SettleAsync(world, (arena.Player, arena.Connection), near, far);
+
+            Assert.HasCount(1, Frames(arena.Connection, SkillOpcode.ProjectileBt), "The player sees its trap.");
+            Assert.HasCount(1, Frames(near.Connection, SkillOpcode.ProjectileBt), "So does the one who sees the player.");
+            Assert.IsEmpty(Frames(far.Connection, SkillOpcode.ProjectileBt), "The one far away hears nothing of it.");
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// A skill fires the shots its animations let go and no more: the next one is refused and counts against the error budget,
     /// the ones the client sends in the same second only do nothing. A chain is bounded the same way.
     /// </summary>
