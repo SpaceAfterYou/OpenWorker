@@ -4,6 +4,7 @@ using OpenWorker.Batch.Extensions;
 using OpenWorker.Domain.Batch.Enums;
 using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person;
+using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Lua;
 
@@ -33,6 +34,15 @@ public partial class LuaMaze
     /// </summary>
     [LuaIgnoreMember]
     public bool IsWorld => World != 0;
+
+    // The kind of object a cube is in the table.
+    private const byte CubeObject = 2;
+
+    /// <summary>
+    /// A cube box of an open maze of the world is no object of the maze: the client is not told of it, so it stays out of
+    /// sight, and a click that names it is one on a box that is not there.
+    /// </summary>
+    private bool IsCubeOfTheWorld(in InteractionObjectRow row) => IsWorld && row.ObjectType == CubeObject;
 
     /// <summary>
     /// The members of the killer's party who play the same instance, the killer among them; nobody when it is not set.

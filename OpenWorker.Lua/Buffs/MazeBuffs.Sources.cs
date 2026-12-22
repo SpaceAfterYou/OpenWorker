@@ -216,12 +216,12 @@ public sealed partial class MazeBuffs
 
     /// <summary>
     /// Gives the buff of an aura of an object to the players within its reach. The friends of an object are the players, so
-    /// only an aura for friends (target types 2, 6 and 7) reaches anybody; every aura the objects of the table name is for
-    /// friends. Its giver is no actor.
+    /// an aura for friends (target types 2 and 6) reaches them, as every aura the objects of the table name is. Type 7 asks
+    /// for a party, which an object has not. Its giver is no actor.
     /// </summary>
     private void ApplyObjectAura(Vector3 origin, in AuraRow row)
     {
-        if (row.Target is not (2 or 6 or 7) || !_catalog.TryGet(row.Buff, out _))
+        if (row.Target is not (2 or 6) || !_catalog.TryGet(row.Buff, out _))
         {
             return;
         }

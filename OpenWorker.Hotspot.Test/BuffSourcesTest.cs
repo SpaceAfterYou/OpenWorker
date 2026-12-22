@@ -543,7 +543,8 @@ public sealed class BuffSourcesTest
     /// <summary>
     /// An aura of an object of the open world gives its buff, which only a battle zone allows, to the players within its reach,
     /// now and at every check, and to nobody farther away; the same aura again changes nothing while it lasts, and it is gone
-    /// when it runs out. A maze that is no open world allows that buff to nobody.
+    /// when it runs out. An aura for a party reaches nobody, as an object has none. A maze that is no open world allows that
+    /// buff to nobody.
     /// </summary>
     [TestMethod]
     public void AnObjectOfTheOpenWorldGivesItsAuraToThePlayersAround()
@@ -552,8 +553,12 @@ public sealed class BuffSourcesTest
 
         try
         {
-            var auras = Rows(TestRows.Build<AuraRow>(("Id", (ushort)StationAura), ("Target", (byte)6), ("Distance", 500), ("CheckType", (byte)0), ("CheckMilliseconds", 1000),
-                ("DurationMilliseconds", 3000), ("Buff", Station)));
+            const ushort PartyAura = StationAura + 1;
+
+            AuraRow Aura(ushort id, byte target) => TestRows.Build<AuraRow>(("Id", id), ("Target", target), ("Distance", 500), ("CheckType", (byte)0),
+                ("CheckMilliseconds", 1000), ("DurationMilliseconds", 3000), ("Buff", Station));
+
+            var auras = Rows(Aura(StationAura, 6), Aura(PartyAura, 7));
             var near = Player(world, 100, new Vector3(300, 0, 0));
             var far = Player(world, 101, new Vector3(2000, 0, 0));
             var alone = Player(world, 102, new Vector3(300, 0, 0));
@@ -561,6 +566,9 @@ public sealed class BuffSourcesTest
             var plain = Maze(world, alone, Manager(auras: auras));
 
             Assert.IsTrue(open.Join(far));
+
+            Assert.IsTrue(open.Buffs.SetObjectAura(StationBox + 1, Vector3.Zero, PartyAura));
+            Assert.IsFalse(Has(world, near, Station), "An object has no party.");
 
             Assert.IsTrue(open.Buffs.SetObjectAura(StationBox, Vector3.Zero, StationAura));
             Assert.AreEqual(StationAura, open.Buffs.ObjectAuraOf(StationBox));
