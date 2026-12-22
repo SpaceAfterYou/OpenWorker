@@ -65,7 +65,7 @@ public partial class LuaMaze
         var actor = new ActorValue(creatureManager.NextActor(), ActorType.Akashic);
 
         // The clients put the card where it stands themselves, from its owner and the offset of the file.
-        creatureManager.Broadcast(new SkillSummonAkashicResponse
+        creatureManager.BroadcastAround(member.Player, new SkillSummonAkashicResponse
         {
             Owner = Ecs.Get<ActorComponent>(member.Player),
             Creature = actor,
