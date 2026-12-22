@@ -555,6 +555,7 @@ public partial class LuaMaze(
         StartedAt = Clock.Time;
         _buffs.MonsterKilled += OnBuffKill;
         creatureManager.PlayerFrames = FrameDefenseOf;
+        creatureManager.MonstersHeld = () => MazeState == MazeState.StartBoss;
 
         StartWorld();
 

@@ -1139,9 +1139,12 @@ public sealed partial class LuaCreatureManager
         var now = Now;
         var count = Minds.BeginStep();
 
+        // The monsters of a maze that plays a cutscene do nothing until it is over.
+        var held = MonstersHeld?.Invoke() == true;
+
         try
         {
-            for (var index = 0; index < count && !Closed; index++)
+            for (var index = 0; index < count && !Closed && !held; index++)
             {
                 if (Minds.At(index) is not { } body)
                 {
@@ -1844,6 +1847,11 @@ public sealed partial class LuaCreatureManager
     /// What the animation of its skill makes of the defense of a player at this moment; the maze, which plays the skills, says.
     /// </summary>
     public Func<Entity, DefenseType>? PlayerFrames { get; set; }
+
+    /// <summary>
+    /// Whether the monsters are held where they are: the maze plays a cutscene, and they do nothing until it is over.
+    /// </summary>
+    public Func<bool>? MonstersHeld { get; set; }
 
     /// <summary>
     /// How a player takes a hit now: by the animation of its skill, and a buff that makes it stronger.
