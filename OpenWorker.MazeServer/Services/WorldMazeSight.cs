@@ -56,12 +56,12 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
         grid.Join(player, world);
         grid.ShowAround(player, world);
 
-        maze.Creatures.PlaceInSight(player, world.TryGet(player, out WorldComponent place) ? place.Position : Vector3.Zero);
+        maze.PlaceInSight(player, world.TryGet(player, out WorldComponent place) ? place.Position : Vector3.Zero);
     }
 
     /// <summary>
     /// The player has been put at a place of the maze: those who come into its sight and go out of it are told, and the player is
-    /// told about the players and the monsters it comes to see and that are gone.
+    /// told about the players, creatures and objects it comes to see and about those that are gone.
     /// </summary>
     public void Relocate(Entity player, Vector3 position)
     {
@@ -73,7 +73,7 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
 
         grid.Relocate(player, position, world);
 
-        maze.Creatures.PlaceInSight(player, position);
+        maze.PlaceInSight(player, position);
     }
 
     /// <summary>

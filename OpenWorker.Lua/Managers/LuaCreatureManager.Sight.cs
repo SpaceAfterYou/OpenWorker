@@ -141,6 +141,46 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// The cell a placed player stands in; nothing in a maze with no sight.
+    /// </summary>
+    internal SightCell? CellOfPlayer(Entity player) => Sight is { } sight && sight.TryCellOfPlayer(player, out var cell) ? cell : null;
+
+    /// <summary>
+    /// The cell of a place; nothing in a maze with no sight.
+    /// </summary>
+    internal SightCell? CellAt(Vector3 position) => Sight?.CellAt(position);
+
+    /// <summary>
+    /// Tells the players who see a place, and one more who is told wherever it stands; everyone in a maze with no sight.
+    /// </summary>
+    internal void BroadcastAt<T>(Vector3 position, in T message, Entity also) where T : IResponseHotspotMessage
+    {
+        if (Sight is not { } sight)
+        {
+            Broadcast(in message);
+
+            return;
+        }
+
+        using var frame = Frame.Encode(in message);
+
+        if (frame is null)
+        {
+            return;
+        }
+
+        var cell = sight.CellAt(position);
+
+        foreach (var player in Players)
+        {
+            if ((player == also || sight.PlayerSees(player, cell)) && ecs.IsAlive(player) && ecs.Has<ServerSessionComponent>(player))
+            {
+                ecs.Get<ServerSessionComponent>(player).Send(frame);
+            }
+        }
+    }
+
+    /// <summary>
     /// A monster has been put at a new place. When that is in another cell, the players are told at the end of the step.
     /// </summary>
     internal void Moved(Entity monster)

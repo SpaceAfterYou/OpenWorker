@@ -245,7 +245,7 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// An object of the open world whose cooling is over is turned on again for everybody in the maze. One that changes for
+    /// An object of the open world whose cooling is over is turned on again for those who see it. One that changes for
     /// each player alone is not told: it was told to the player who used it, and nobody is told when it can be used again.
     /// </summary>
     private void StepCooling()
@@ -257,9 +257,10 @@ public partial class LuaMaze
 
         foreach (var box in Progress.TakeCooled(Clock.Time))
         {
-            if (RowOf(box) is { PrivateActivate: 0 } && Progress.TryGetInteraction(box, out var value))
+            if (RowOf(box) is { PrivateActivate: 0 } && Progress.TryGetInteraction(box, out var value) &&
+                Batch.EventBox.InterActions.Find(box) is { } place)
             {
-                creatureManager.Broadcast(Told(value with { Enable = true }));
+                creatureManager.BroadcastAt(MiddleOf(place), Told(value with { Enable = true }), Entity.Null);
             }
         }
     }
