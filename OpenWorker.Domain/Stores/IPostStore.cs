@@ -163,9 +163,8 @@ public interface IPostStore
     Task<PostPersistent> SendToAccountAsync(PostAccountDraft draft, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stores a letter of the game for an account that nobody sees yet (<see cref="PostState.Pending"/>): what it carries is
-    /// each item and its count, made when it is delivered. Under a serial that is taken already, the letter there comes
-    /// back, pending or delivered.
+    /// Stores a letter of the game for an account that nobody sees yet (<see cref="PostState.Pending"/>). Under a serial that is
+    /// taken already, the letter there comes back, pending or delivered.
     /// </summary>
     Task<PostPersistent> SendPendingToAccountAsync(PostAccountDraft draft, CancellationToken cancellationToken = default);
 
@@ -186,8 +185,8 @@ public interface IPostStore
     Task<List<PostPersistent>> ListPendingAsync(DateTime writtenBefore, int limit, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Replaces a pending letter with the letter itself, for the same receiver, under the same serial, with the items made
-    /// for it and a lifetime from now, once: the letter comes back to the call that delivered it and <see langword="null"/>
+    /// Replaces a pending letter with the letter itself, for the same receiver, under the same serial, with these
+    /// items and a lifetime from now, once: the letter comes back to the call that delivered it and <see langword="null"/>
     /// to every other, from any server.
     /// </summary>
     Task<PostPersistent?> DeliverPendingAsync(long serial, IReadOnlyList<PostItemPersistent> items, CancellationToken cancellationToken = default);

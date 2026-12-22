@@ -159,15 +159,6 @@ public sealed partial class TimeAttackPeriods(
             LogUnknownItems(map, string.Join(", ", unknown));
         }
 
-        var all = parcels.SelectMany(e => e.Stacks).ToList();
-
-        await inventory.EnsureSerialsAsync(all.Select(e => (e.Item, 1)));
-
-        if (!inventory.CanMake(all.Count))
-        {
-            throw new ItemSerialsExhaustedException();
-        }
-
         var drafts = new List<PostAccountDraft>();
 
         foreach (var (place, stacks) in parcels)
@@ -178,7 +169,7 @@ public sealed partial class TimeAttackPeriods(
 
             foreach (var chunk in stacks.Chunk(ItemsPerLetter))
             {
-                var items = chunk.Select(e => PostLetters.Attach(inventory.Create(e.Item, e.Count), (short)e.Count)).ToList();
+                var items = chunk.Select(e => PostLetters.New(e.Item, e.Count)).ToList();
 
                 drafts.Add(new PostAccountDraft(place.Account, Sender, title, body, 0, items, GameLetters.AccountKind, GameLetters.OwnText));
             }

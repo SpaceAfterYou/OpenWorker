@@ -306,7 +306,7 @@ public sealed class PostStore(IDbContextFactory<PersistenceContext> factory, Tim
     }
 
     /// <summary>
-    /// The letter a pending one becomes: for the same receiver, a person or an account, with the items made for it.
+    /// The letter a pending one becomes: for the same receiver, a person or an account, with the items given for it.
     /// </summary>
     private PostPersistent Delivered(PostPersistent pending, IReadOnlyList<PostItemPersistent> items)
     {

@@ -50,6 +50,18 @@ public static class PostLetters
 
     #region What a letter carries
 
+    // What the letter shows of an item that is not made yet.
+    private const byte FullEndurance = 100;
+
+    /// <summary>
+    /// An item the game gives by letter. It is made when the letter is taken (<see cref="Give"/>), so the letter takes no serial
+    /// and rolls nothing.
+    /// </summary>
+    public static PostItemPersistent New(int item, int count)
+    {
+        return new PostItemPersistent { Item = item, Count = (short)Math.Clamp(count, 0, short.MaxValue), Endurance = FullEndurance };
+    }
+
     /// <summary>
     /// Some of an item of the inventory as it goes into a letter, with everything that was done to it.
     /// </summary>
@@ -94,7 +106,8 @@ public static class PostLetters
     /// <summary>
     /// Puts what a letter carries into the inventory of the person, which marks it for the flush; check
     /// <see cref="Fits"/> first. Stacks are filled as the inventory fills them and the client is told; an item that does
-    /// not stack comes back as it was sent, under a serial of its own, and is returned for the caller to tell the client.
+    /// not stack comes back as it was sent, or is made now if the game sent it, under a serial of its own, and is returned for
+    /// the caller to tell the client.
     /// </summary>
     public static List<ItemInstance> Give(InventoryService inventory, Entity player, IReadOnlyList<PostItemPersistent> items)
     {
@@ -124,7 +137,12 @@ public static class PostLetters
                     break;
                 }
 
-                var instance = Restore(inventory.Create(item.Item, 1), item);
+                var instance = inventory.Create(item.Item, 1);
+
+                if (item.IsMade)
+                {
+                    Restore(instance, item);
+                }
 
                 bag.Place(storage.Group, slot, instance);
                 created.Add(instance);
@@ -134,7 +152,7 @@ public static class PostLetters
         return created;
     }
 
-    private static ItemInstance Restore(ItemInstance instance, PostItemPersistent item)
+    private static void Restore(ItemInstance instance, PostItemPersistent item)
     {
         instance.BindState = (ItemBindState)item.BindType;
         instance.Upgrade = item.Upgrade;
@@ -158,8 +176,6 @@ public static class PostLetters
 
         instance.Sockets = attached.Sockets;
         instance.Broaches = attached.Broaches;
-
-        return instance;
     }
 
     /// <summary>

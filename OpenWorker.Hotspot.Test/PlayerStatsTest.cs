@@ -348,7 +348,7 @@ public sealed class PlayerStatsTest
     /// A row of the server's option table: three options of three listed, physical attack (5..9), physical defence (2..4) and
     /// physical critical chance (1..3).
     /// </summary>
-    private static ItemOptionRollRow OptionRow()
+    internal static ItemOptionRollRow OptionRow()
     {
         var stream = new MemoryStream();
         var writer = new BinaryWriter(stream);

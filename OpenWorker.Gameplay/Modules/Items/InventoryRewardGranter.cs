@@ -228,8 +228,7 @@ public sealed partial class InventoryRewardGranter(
 
     /// <summary>
     /// Writes one letter of the reward to the box of the source and tells the person when it is in, if the person is still
-    /// here. The items are made when the letter is written, with what the tables give a new item, and are taken out of the
-    /// letter under serials of their own. A letter that is not written at once is kept pending and delivered from there.
+    /// here. A letter that is not written at once is kept pending and delivered from there.
     /// Every write is under one serial of the letter, so a write whose answer was lost is found by the next instead of
     /// written twice.
     /// </summary>
@@ -238,6 +237,7 @@ public sealed partial class InventoryRewardGranter(
         PostPersistent? letter = null;
         PostPersistent? pending = null;
         long serial = 0;
+        var attached = items.Select(e => PostLetters.New(e.Item, e.Count)).ToList();
 
         for (var attempt = 0; letter is null; attempt++)
         {
@@ -250,17 +250,15 @@ public sealed partial class InventoryRewardGranter(
 
                 if (attempt == 0)
                 {
-                    letter = await WriteAsync(box, source, serial, gold, await MakeAsync(items), pending: false);
+                    letter = await WriteAsync(box, source, serial, gold, attached, pending: false);
 
                     continue;
                 }
 
-                // Each item with its count only: the items are made when the letter is delivered.
-                pending ??= await WriteAsync(box, source, serial, gold,
-                    items.Select(e => new PostItemPersistent { Item = e.Item, Count = (short)e.Count }).ToList(), pending: true);
+                pending ??= await WriteAsync(box, source, serial, gold, attached, pending: true);
 
                 // The letter itself when an earlier write landed after all.
-                letter = (pending.State & PostState.Pending) == 0 ? pending : await DeliverAsync(pending.Id, items);
+                letter = (pending.State & PostState.Pending) == 0 ? pending : await post!.DeliverPendingAsync(pending.Id, attached, CancellationToken.None);
 
                 if (letter is null)
                 {
@@ -318,7 +316,7 @@ public sealed partial class InventoryRewardGranter(
 
     /// <summary>
     /// Delivers the pending letters of rewards written before a moment: those whose server stopped, or gave them up, before
-    /// they were written. Runs on the world loop, which makes the items. Tells how many were delivered here.
+    /// they were written. Tells how many were delivered here.
     /// </summary>
     public async Task<int> DeliverPendingAsync(DateTime writtenBefore, CancellationToken cancellationToken)
     {
@@ -333,7 +331,7 @@ public sealed partial class InventoryRewardGranter(
         {
             try
             {
-                if (await DeliverAsync(letter.Id, letter.Items.Select(e => (e.Item, (int)e.Count)).ToArray()) is not null)
+                if (await post.DeliverPendingAsync(letter.Id, letter.Items, CancellationToken.None) is not null)
                 {
                     delivered++;
                 }
@@ -346,23 +344,6 @@ public sealed partial class InventoryRewardGranter(
         }
 
         return delivered;
-    }
-
-    private async Task<PostPersistent?> DeliverAsync(long pending, (int Item, int Count)[] items)
-    {
-        return await post!.DeliverPendingAsync(pending, await MakeAsync(items), CancellationToken.None);
-    }
-
-    private async Task<List<PostItemPersistent>> MakeAsync((int Item, int Count)[] items)
-    {
-        await inventory.EnsureSerialsAsync(items.Select(e => (e.Item, 1)));
-
-        if (!inventory.CanMake(items.Length))
-        {
-            throw new ItemSerialsExhaustedException();
-        }
-
-        return items.Select(e => PostLetters.Attach(inventory.Create(e.Item, e.Count), (short)e.Count)).ToList();
     }
 
     private static (string Title, string Body, byte Row) Text(RewardSource source)
