@@ -107,6 +107,8 @@ public partial class LuaMaze
 
             _buffs.OnCondition(player, flags.HasFlag(HitResults.Miss) ? MazeBuffs.OnMissedAttack : MazeBuffs.OnAttack);
 
+            AnswerOptions(player, targets[i], flags, hits[i].Damage);
+
             if (flags.HasFlag(HitResults.Critical))
             {
                 _buffs.OnCondition(player, MazeBuffs.OnCriticalAttack);

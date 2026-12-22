@@ -8,18 +8,60 @@ namespace OpenWorker.UpdateContent.Res.Rows;
 [BinaryResourceTable("tb_CreateOption")]
 public readonly partial struct CreateOptionRow(BinaryReader reader)
 {
+    /// <summary>
+    /// The option an item names in its option columns (class 1).
+    /// </summary>
     public short Id { get; } = reader.ReadInt16();
-    public byte Field1 { get; } = reader.ReadByte();
-    public byte Field2 { get; } = reader.ReadByte();
-    public byte Field3 { get; } = reader.ReadByte();
-    public byte Field4 { get; } = reader.ReadByte();
-    public byte Field5 { get; } = reader.ReadByte();
-    public int Field6 { get; } = reader.ReadInt32();
-    public byte Field7 { get; } = reader.ReadByte();
-    public byte Field8 { get; } = reader.ReadByte();
-    public byte Field9 { get; } = reader.ReadByte();
-    public byte Field10 { get; } = reader.ReadByte();
-    public int Field11 { get; } = reader.ReadInt32();
-    public byte Field12 { get; } = reader.ReadByte();
-    public int Field13 { get; } = reader.ReadInt32();
+    /// <summary>
+    /// Groups the rows by what they help: 1 the attack side, 2 the defence side, 3 anything else. It decides nothing: an option works whatever group it is in.
+    /// </summary>
+    public byte Group { get; } = reader.ReadByte();
+    /// <summary>
+    /// Where it works: 1 anywhere, 2 in a battle (a maze or the battle zone), 3 outside a battle (a district or the my room), 10 and up one maze or raid, 90 the my room.
+    /// </summary>
+    public byte Area { get; } = reader.ReadByte();
+    /// <summary>
+    /// Who it works against: 1 and 2 anyone, 3 a monster, 4 a plain one, 5 a boss, 6 a raid boss, 7 to 14 a faction, 50 to 56 a player of any or one class, 99 a helper.
+    /// </summary>
+    public byte Target { get; } = reader.ReadByte();
+    /// <summary>
+    /// What makes it work: 1 worn, 2 a blow lands, 3 a critical blow, 4 a blow misses, 5 a blow on the player misses, 6 damaged, 7 damaged critically, 8 a skill is used, 9 dies, 10 kills, 18 jumps, 19 dashes, 20 knock back, 21 knock down, 22 evades, and so on up to 34.
+    /// </summary>
+    public byte Condition { get; } = reader.ReadByte();
+    /// <summary>
+    /// A state the owner or the target must be in; 0 none. 1 and 2 life, 3 and 4 soul gauge, 5 and 6 stamina, 7 super armor, 8 party size, 50 super armor broken, 80 to 91 a debuff, 99 any debuff.
+    /// </summary>
+    public byte Situation { get; } = reader.ReadByte();
+    /// <summary>
+    /// The number the situation is compared with.
+    /// </summary>
+    public int SituationValue { get; } = reader.ReadInt32();
+    /// <summary>
+    /// How: 0 the state is not empty, 1 the number is above the value, 2 the value is the number or above, 3 the number is above the percent, 4 the percent is the number or above.
+    /// </summary>
+    public byte SituationCompare { get; } = reader.ReadByte();
+    /// <summary>
+    /// The chance in percent; 0 is always.
+    /// </summary>
+    public byte Chance { get; } = reader.ReadByte();
+    /// <summary>
+    /// 1 the owner takes it, 2 the other one does.
+    /// </summary>
+    public byte ApplyTarget { get; } = reader.ReadByte();
+    /// <summary>
+    /// What a percent value is a share of: 0 nothing (the value is the number), 1 the greatest attack, 2 the damage dealt, 3 the greatest defence, 4 the damage taken, 5 to 7 the ether, gold and experience gained, 8 the greatest life, and so on up to 20.
+    /// </summary>
+    public byte Reference { get; } = reader.ReadByte();
+    /// <summary>
+    /// What it changes: 1 attack, 2 defence, 3 greatest life, 4 soul gauge, 5 stamina, 6 stamina regain, 7 soul vapor, 8 and 9 the move and attack speed, 10 to 13 and 15 to 17 the chances and rates, 14 the damage rate, 18 reflection, 19 the cooldowns, 21 to 22 and 28 and 33 the current values, 23 invincible, 24 to 26 experience, gold and ether, 27 fatigue, 30 revival, 32 the endurance, 34 the debuffs, 35 the super armor attack.
+    /// </summary>
+    public int Status { get; } = reader.ReadInt32();
+    /// <summary>
+    /// 0 the value is one, 1 the value of the item, 2 a share of the reference by the value of the item, 3 one that happens by the chance of the item.
+    /// </summary>
+    public byte ValueKind { get; } = reader.ReadByte();
+    /// <summary>
+    /// 0 while the item is worn, 1 to 11 until the event it names (1 its own condition ends), 1000 and up milliseconds.
+    /// </summary>
+    public int Life { get; } = reader.ReadInt32();
 }

@@ -18,7 +18,8 @@ namespace OpenWorker.Gameplay.Combat;
 /// the count worn;</item>
 /// <item>the clothing: the stat options of its broaches, and the buff of a full group of three broaches of one theme.</item>
 /// </list>
-/// The tables beyond the item table are optional; without one its part adds nothing.
+/// The options of a function (class 1) that the static options of an item, its gems and its sets name are not stats: they are kept
+/// on the sheet for the rules of option effects. The tables beyond the item table are optional; without one its part adds nothing.
 /// </summary>
 public sealed class GearStats
 {
@@ -304,6 +305,10 @@ public sealed class GearStats
             {
                 sheet.Apply(type, value * share);
             }
+            else if (kind == OptionRules.FunctionClass && share > 0f)
+            {
+                sheet.AddOption((short)type, value);
+            }
         }
     }
 
@@ -325,6 +330,17 @@ public sealed class GearStats
             if (type == 0)
             {
                 break;
+            }
+
+            // An option of a function names a row of the option table, not a stat: it is the gem's, whatever the piece it sits in.
+            if (kind == OptionRules.FunctionClass)
+            {
+                if (share > 0f)
+                {
+                    sheet.AddOption((short)type, value);
+                }
+
+                continue;
             }
 
             var fits = classify.SubCategory == GemForEveryItem || (slot == WeaponSlot
@@ -365,6 +381,10 @@ public sealed class GearStats
                 if (type != 0 && kind == 0)
                 {
                     sheet.Apply(type, value);
+                }
+                else if (type != 0 && kind == OptionRules.FunctionClass)
+                {
+                    sheet.AddOption((short)type, value);
                 }
             }
         }

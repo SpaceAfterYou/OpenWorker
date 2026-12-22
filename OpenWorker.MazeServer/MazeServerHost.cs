@@ -113,6 +113,7 @@ public static class MazeServerHost
         services.AddSingleton<WorldMazeKeeper>().AddHostedService<WorldMazeRenewal>();
         services.AddSingleton<WorldMazeParties>().AddSingleton<WorldMazeSight>();
         services.AddMyRoom().AddSingleton<MyRooms>().AddSingleton<IMyRoomPlace, MazeRoomPlace>().AddHostedService<MyRoomKeeper>();
+        services.AddSingleton<IOptionPlace, MazeOptionPlace>();
         services.AddSingleton<PartyMazeEvents>();
         services.AddSingleton<ICommunityModule>(provider => provider.GetRequiredService<PartyMazeEvents>());
         services.AddSingleton<MazeHelperField>();

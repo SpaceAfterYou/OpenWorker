@@ -122,7 +122,8 @@ public sealed class CombatTables(
     ReadOnlyCollection<StatusSoulGaugeRow>? soulGauges = null,
     GearStats? gear = null,
     BoosterCatalog? boosters = null,
-    ReadOnlyCollection<LevelupPointRow>? levels = null)
+    ReadOnlyCollection<LevelupPointRow>? levels = null,
+    OptionEffects? options = null)
 {
     private static readonly StatSheet Nothing = new();
 
@@ -260,8 +261,8 @@ public sealed class CombatTables(
     }
 
     /// <summary>
-    /// Everything a player has that adds to its stats: the gear it wears, the titles it has chosen for its abilities and, last,
-    /// the buffs it carries.
+    /// Everything a player has that adds to its stats: the gear it wears, the titles it has chosen for its abilities, the buffs it
+    /// carries and, last, what the options of its gear do.
     /// </summary>
     public StatSheet SheetOf(World world, Entity player, Hero hero)
     {
@@ -289,6 +290,14 @@ public sealed class CombatTables(
         if (world.TryGet<BuffBookComponent>(player, out var buffs) && buffs.Book is { } book)
         {
             sheet.Apply(book.StatEffects);
+        }
+
+        // The options of function of the gear that work on what the sheet has so far.
+        if (options is { Any: true })
+        {
+            var level = world.TryGet<LevelComponent>(player, out var reached) ? reached.Level : PersonModuleDefines.DefaultLevel;
+
+            options.AddTo(player, sheet, so => GetPerson(hero, level, so));
         }
 
         return sheet;

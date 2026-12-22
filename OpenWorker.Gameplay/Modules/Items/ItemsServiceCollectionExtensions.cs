@@ -27,6 +27,7 @@ public static class ItemsServiceCollectionExtensions
         services.AddSingleton<IItemSerials>(provider => provider.GetRequiredService<DatabaseItemSerials>());
         services.AddSingleton<InventoryFactory>();
         services.AddSingleton<GearStats>();
+        services.AddSingleton<OptionEffects>();
         services.AddSingleton<ItemOptionRoller>();
         services.AddSingleton<PlayerStatsService>();
         services.AddSingleton<EnduranceWear>();

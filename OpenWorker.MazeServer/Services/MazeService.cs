@@ -319,6 +319,9 @@ public sealed partial class MazeService(
         // The other members of the party play the skill from the place the server took for it.
         audience.NearbyToOthers(context.Player, PlayerSkillBroadcast.Started(ecs, context.Player, skill, position, divergence));
 
+        // The options of its gear that work on a skill used work once the client has its answer, before the skill plays.
+        skillUse.Started(context.Player, skill.Skill, now);
+
         if (ecs.Has<LuaMaze>(context.Player))
         {
             ecs.Get<LuaMaze>(context.Player).StartSkill(context.Player, skill.Skill, position, ModeOf(context.Player, skill));

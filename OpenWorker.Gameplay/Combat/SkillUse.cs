@@ -2,13 +2,16 @@ using System.Collections.ObjectModel;
 using Arch.Core;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Domain.Attributes;
+using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.HiddenEvents;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
+using OpenWorker.Hotspot;
 using OpenWorker.Hotspot.Modules.Skill;
+using OpenWorker.Hotspot.Modules.Skill.Responses;
 using OpenWorker.Res;
 using OpenWorker.UpdateContent.Res.Rows;
 
@@ -21,11 +24,31 @@ namespace OpenWorker.Gameplay.Combat;
 public readonly record struct SkillCooldownComponent
 {
     /// <summary>
-    /// The moment each cooldown group is over, on the clock the fight is counted on. Made on the first skill.
+    /// The cooldown each group runs, from the moment it began to the moment it is over, on the clock the fight is counted on.
+    /// Made on the first skill.
     /// </summary>
-    public Dictionary<int, TimeSpan>? Groups { get; init; }
+    public Dictionary<int, SkillCooldown>? Groups { get; init; }
 
     public TimeSpan Global { get; init; }
+}
+
+/// <summary>
+/// One cooldown that runs: when it began and when it is over.
+/// </summary>
+public readonly record struct SkillCooldown(TimeSpan Start, TimeSpan End)
+{
+    /// <summary>
+    /// The same cooldown with its whole time cut by a share in percent, counted from its start: the time it ran so far
+    /// stays, and it may be over by now. The total is kept to the millisecond, as the client keeps it.
+    /// </summary>
+    public SkillCooldown Cut(float percent)
+    {
+        var total = (End - Start).TotalMilliseconds;
+
+        total = Math.Max(0d, total - total * percent * 0.01d);
+
+        return this with { End = Start + TimeSpan.FromMilliseconds(Math.Floor(total)) };
+    }
 }
 
 /// <summary>
@@ -75,7 +98,7 @@ public static class SkillRefusal
 /// and starts the cooldown of its group and the global cooldown.
 /// </summary>
 public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, PlayerGauges gauges, ReadOnlyCollection<DeckBonusRow>? deckBonuses = null, CombatTables? combat = null,
-    HiddenEventCounter? hiddenEvents = null, ReadOnlyCollection<DivergenceRow>? divergences = null)
+    HiddenEventCounter? hiddenEvents = null, ReadOnlyCollection<DivergenceRow>? divergences = null, OptionEffects? options = null, PlayerStatsService? stats = null)
 {
     private readonly RowIndex<int, DivergenceRow> _divergences = (divergences ?? new ReadOnlyCollection<DivergenceRow>([])).IndexBy(e => e.Id);
 
@@ -289,6 +312,21 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
     }
 
     /// <summary>
+    /// The player's skill has started and its client has its answer: the options of the gear that work when a skill is used work
+    /// now. Each option that cuts cooldowns cuts every cooldown that runs, the skill's own among them, once by its value and tells
+    /// the player at once, as its client makes the same cut on its own.
+    /// </summary>
+    public void Started(Entity player, int skill, TimeSpan now)
+    {
+        if (!_skills.TryGet(skill, out var row) || row.SkillType != ActiveSkill)
+        {
+            return;
+        }
+
+        CutCooldowns(player, OptionsOfUse(player, now), now);
+    }
+
+    /// <summary>
     /// What the skill costs the player now: the cost of the table, or a share in percent of the current value for a cost of
     /// type 2. A cost under one point is one point. A soul gauge cost is lower by the soul cost reductions of the buffs and the
     /// deck bonus, a stamina cost by the stamina reduction of the buffs.
@@ -344,9 +382,9 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
             return TimeSpan.Zero;
         }
 
-        if (cooldowns.Groups is { } groups && groups.TryGetValue(row.CooldownGroup, out var end) && end > now)
+        if (cooldowns.Groups is { } groups && groups.TryGetValue(row.CooldownGroup, out var running) && running.End > now)
         {
-            return end - now;
+            return running.End - now;
         }
 
         return row.GlobalCooldown > 0 && cooldowns.Global > now ? cooldowns.Global - now : TimeSpan.Zero;
@@ -375,9 +413,9 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
         var groups = cooldowns.Groups ?? [];
         var end = now + TimeSpan.FromMilliseconds(Math.Max(0, row.Cooldown) * (1f - CooldownRate(player, row) * 0.01f));
 
-        if (!groups.TryGetValue(row.CooldownGroup, out var running) || end > running)
+        if (!groups.TryGetValue(row.CooldownGroup, out var running) || end > running.End)
         {
-            groups[row.CooldownGroup] = end;
+            groups[row.CooldownGroup] = new SkillCooldown(now, end);
         }
 
         var global = cooldowns.Global;
@@ -393,6 +431,69 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
         }
 
         world.Set(player, new SkillCooldownComponent { Groups = groups, Global = global });
+    }
+
+    /// <summary>
+    /// What the options of the gear of the player do when it uses a skill: the stats they change at once, and the cuts of cooldowns
+    /// they ask for, in percent.
+    /// </summary>
+    private IReadOnlyList<float>? OptionsOfUse(Entity player, TimeSpan now)
+    {
+        if (options is not { Any: true } || !world.TryGet<PersonInfoComponent>(player, out var person))
+        {
+            return null;
+        }
+
+        var outcome = options.Raise(player, OptionCondition.SkillUsed, OptionOpponent.OfPlayer(person.Hero), options.SceneOf(player), now, stats: combat is null ? null : () => combat.GetPlayer(world, player));
+
+        if (outcome.StatsChanged)
+        {
+            stats?.Send(player);
+        }
+
+        return outcome.Cuts;
+    }
+
+    /// <summary>
+    /// Cuts the cooldowns the player has running once for each cut, and tells the player each time: its client cuts its own the same
+    /// way.
+    /// </summary>
+    private void CutCooldowns(Entity player, IReadOnlyList<float>? cuts, TimeSpan now)
+    {
+        if (cuts is null)
+        {
+            return;
+        }
+
+        foreach (var cut in cuts)
+        {
+            ReduceCooldowns(player, cut, now);
+
+            if (world.TryGet<ServerSessionComponent>(player, out var session) && world.TryGet<ActorComponent>(player, out var actor))
+            {
+                session.Send(new SkillCooltimeReduceResponse { Actor = actor, ReduceRate = cut });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cuts every cooldown group the player has running by a share in percent of its whole time, counted from its start (the
+    /// global cooldown stays as it is).
+    /// </summary>
+    public void ReduceCooldowns(Entity player, float percent, TimeSpan now)
+    {
+        if (percent <= 0f || !world.TryGet<SkillCooldownComponent>(player, out var cooldowns) || cooldowns.Groups is not { Count: > 0 } groups)
+        {
+            return;
+        }
+
+        foreach (var (group, running) in groups.ToArray())
+        {
+            if (running.End > now)
+            {
+                groups[group] = running.Cut(percent);
+            }
+        }
     }
 
     /// <summary>

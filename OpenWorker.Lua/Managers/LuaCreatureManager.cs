@@ -1769,6 +1769,23 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work, and the player is told
+    /// the stats they changed.
+    /// </summary>
+    private void AnswerOptions(Entity player, Entity attacker, in DamageResult result)
+    {
+        if (Services is not { Options: { Any: true } options } services)
+        {
+            return;
+        }
+
+        if (options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage))
+        {
+            services.Stats?.Send(player);
+        }
+    }
+
+    /// <summary>
     /// A blow throws the player to a height: it is in the air, then on the ground.
     /// </summary>
     private void Throw(Entity player, ReactionKind kind, float height)
@@ -2039,6 +2056,11 @@ public sealed partial class LuaCreatureManager
                 {
                     Buffs.AfterLandedBlow(attacker, victim, stats.Special, guard.Special, result.Damage);
                 }
+            }
+
+            if (!harmless)
+            {
+                AnswerOptions(victim, attacker, result);
             }
 
             var shownDefense = shielded ? DefenseType.Invincible : defense;

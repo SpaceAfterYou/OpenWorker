@@ -14,8 +14,14 @@ namespace OpenWorker.Lua.Ai;
 /// </summary>
 public sealed class CreatureServices(AiScriptLoader scripts, MonsterBehaviorTables behaviors, SkillActionProvider actions, SimulationClock clock, NavMeshProvider meshes,
     PlayerGauges? gauges = null, PlayerStatsService? stats = null, EnduranceWear? wear = null, PartyRevision? revision = null, SkillAggro? aggro = null, GameModes? modes = null,
-    AkashicCalls? akashic = null, SkillChains? chains = null, MonsterPartRules? parts = null, NpcCatalog? npcs = null)
+    AkashicCalls? akashic = null, SkillChains? chains = null, MonsterPartRules? parts = null, NpcCatalog? npcs = null, OptionEffects? options = null)
 {
+    /// <summary>
+    /// What the options of the gear of the players do: the effects they put on a player end with the clock or with the maze. A maze
+    /// without it leaves them as they are.
+    /// </summary>
+    public OptionEffects? Options { get; } = options;
+
     /// <summary>
     /// The cards the players have called from their akashic records, which their akashic skill brings into the fight. A maze
     /// without it brings no card in.
