@@ -1292,6 +1292,11 @@ public sealed partial class AiMachine
                 LookAround(elapsed);
                 break;
 
+            case AiState.Patrol when _host.Route is { Stop: not null } route:
+                CheckFloor(elapsed);
+                UpdateRoute(route, elapsed);
+                break;
+
             case AiState.Patrol when _host.WayPoint is { } point:
                 CheckFloor(elapsed);
                 UpdateWay(point, elapsed);
@@ -1452,6 +1457,13 @@ public sealed partial class AiMachine
     {
         if (!_host.CanMove || _host.IsStatic)
         {
+            return;
+        }
+
+        if (_host.Route is { Stop: { } stop } route)
+        {
+            StartRoute(route, stop);
+
             return;
         }
 

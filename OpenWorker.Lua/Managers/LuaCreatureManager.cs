@@ -688,6 +688,7 @@ public sealed partial class LuaCreatureManager
 
         body.SetGroup(new AggroGroup(spawn.AggroGroup, spawn.AggroDistance, spawn.AggroMaxCount));
         body.SetStance(spawn.MoveType == MoveType.Static, spawn.LookRatio);
+        body.SetRoute(RouteOf(spawn));
         body.SetSpawnAction(spawn.ChangeSpawnAction is ChangeSpawnActionType.Empty or ChangeSpawnActionType.Zero ? string.Empty : spawn.ChangeSpawnAction.ToString());
 
         Bodies.Add(creature, body);

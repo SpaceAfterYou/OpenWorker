@@ -41,6 +41,7 @@ public sealed partial class AiMachineTest
         public TargetPlaces? Places { get; set; }
         public INavigation Navigation { get; set; } = OpenNavigation.Instance;
         public bool IsStatic { get; set; }
+        public WayRoute? Route { get; set; }
         public float SightRatio { get; set; } = 1f;
         public float SightFloor { get; set; }
 
@@ -179,6 +180,8 @@ public sealed partial class AiMachineTest
             Position = position;
             Destination = null;
         }
+
+        public void MoveHome(Vector3 point) => HomePosition = point;
 
         public void Die()
         {
