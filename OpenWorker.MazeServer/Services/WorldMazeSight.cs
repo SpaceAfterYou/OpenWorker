@@ -11,7 +11,7 @@ namespace OpenWorker.MazeServer.Services;
 /// <summary>
 /// Who sees whom in an open maze of the world, which holds up to fifty players: a grid of sight for each instance, as a channel
 /// of a district has. A player is placed in it when its client has loaded the maze, sees and is seen by those of its cell and
-/// the eight around, and is told who comes and goes as it crosses a cell. Everything runs on the world loop.
+/// the cells around, and is told who comes and goes as it crosses a cell. Everything runs on the world loop.
 /// </summary>
 public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = null)
 {
@@ -56,12 +56,12 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
         grid.Join(player, world);
         grid.ShowAround(player, world);
 
-        maze.Creatures.PlaceInSight(player, world.TryGet(player, out WorldComponent place) ? place.Position : Vector3.Zero);
+        maze.PlaceInSight(player, world.TryGet(player, out WorldComponent place) ? place.Position : Vector3.Zero);
     }
 
     /// <summary>
     /// The player has been put at a place of the maze: those who come into its sight and go out of it are told, and the player is
-    /// told about the players and the monsters it comes to see and that are gone.
+    /// told about the players, creatures and objects it comes to see and about those that are gone.
     /// </summary>
     public void Relocate(Entity player, Vector3 position)
     {
@@ -73,7 +73,7 @@ public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = 
 
         grid.Relocate(player, position, world);
 
-        maze.Creatures.PlaceInSight(player, position);
+        maze.PlaceInSight(player, position);
     }
 
     /// <summary>

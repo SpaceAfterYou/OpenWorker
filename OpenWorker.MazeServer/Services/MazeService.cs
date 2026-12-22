@@ -961,7 +961,7 @@ public sealed partial class MazeService(
             Interaction = maze.UseObject(context.Player, interaction)
         };
 
-        // An object that is private to whoever uses it changes for that player alone; any other changes for everybody in the maze.
+        // An object that is private to whoever uses it changes for that player alone; any other changes for those who see it.
         if (maze.Progress.IsPrivate(request.Box))
         {
             ecs.Get<ServerSessionComponent>(context.Player).Send(run);
@@ -969,7 +969,7 @@ public sealed partial class MazeService(
 
         else
         {
-            maze.Creatures.Broadcast(run);
+            maze.TellUse(context.Player, request.Box, run);
         }
 
         await maze.CollectSoulObjectAsync(context.Player, request.Box);

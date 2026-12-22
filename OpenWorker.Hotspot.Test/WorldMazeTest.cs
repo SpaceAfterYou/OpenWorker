@@ -27,6 +27,7 @@ using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Cache;
 using OpenWorker.Hotspot.Messages.Response.Person.Values;
 using OpenWorker.Hotspot.Messages.Response.Person.Values.Entries;
+using OpenWorker.Hotspot.Modules.Maze.Responses;
 using OpenWorker.Hotspot.Modules.Movement.Responses;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Lua;
@@ -118,6 +119,9 @@ public sealed class WorldMazeTest
     private const int Sector = 20001;
     private const int Returning = 101;
     private const int Staying = 102;
+    private const int Townsfolk = 103;
+    private const int Grave = 104;
+    private const int GraveRow = 5001;
     private const int Monster = 5000;
     private const ushort Shield = 900;
 
@@ -132,7 +136,7 @@ public sealed class WorldMazeTest
     /// <summary>
     /// A box that brings one monster in at once, with the respawn time given in milliseconds.
     /// </summary>
-    private static string SpawnBox(int id, float respawn)
+    private static string SpawnBox(int id, float respawn, string type = "Monster")
     {
         var text = new StringBuilder($"""<VMonsterSpawnBox boxtype="eEventBoxType_MonsterSpawn"> {Basic(id, new Vector3(500f, 500f, 0f), new Vector3(600f, 600f, 100f))} """);
 
@@ -140,7 +144,7 @@ public sealed class WorldMazeTest
         {
             var monster = slot == 1 ? Monster : 0;
 
-            text.Append(CultureInfo.InvariantCulture, $"""<m_eType{slot} type="4" value="Monster" /> <m_iMonsterID{slot} type="0" value="{monster}" /> <m_iChance{slot} type="0" value="{(monster == 0 ? 0 : 10000)}" /> """);
+            text.Append(CultureInfo.InvariantCulture, $"""<m_eType{slot} type="4" value="{type}" /> <m_iMonsterID{slot} type="0" value="{monster}" /> <m_iChance{slot} type="0" value="{(monster == 0 ? 0 : 10000)}" /> """);
         }
 
         text.Append(CultureInfo.InvariantCulture, $"""<m_eCreationPositionType type="4" value="Center" /> <m_eMoveType type="4" value="Free" /> <m_eCreationCondition type="4" value="Immediate" /> <m_CreationEffectFile type="12" value="" /> <m_fWaitCreationDelayTime type="2" value="0.0000" /> <m_fWaitCreationSequenceTime type="2" value="0.0000" /> <m_iWaitCreationMaxWave type="0" value="1" /> <m_iMaxEntityCount type="0" value="1" /> <m_eWaitCreationSequenceType type="4" value="All" /> <m_iWaypoint type="0" value="0" /> <m_iAggroGroupID type="0" value="0" /> <m_iAggroDistance type="0" value="0" /> <m_iAggroMaxCount type="0" value="0" /> <m_fLookRatio type="2" value="1.0000" /> <m_bShowSight type="5" value="FALSE" /> <m_szObjectKey type="12" value="" /> <m_eScriptType type="4" value="None" /> <m_iCheckScriptHP1 type="0" value="0" /> <m_iCheckScriptHP2 type="0" value="0" /> <m_iCheckScriptHP3 type="0" value="0" /> <m_iCheckScriptHP4 type="0" value="0" /> <m_iCheckScriptHP5 type="0" value="0" /> <m_iSectorID type="0" value="{Sector}" /> <m_ChangeSpawnAction type="12" value="" /> <m_ProtectionTarget type="0" value="0" /> <m_RespawnTime type="2" value="{respawn:0.0000}" /> <m_iStep type="0" value="1" /> <m_eRespawnType type="4" value="None" /> <m_iRespawnCondition type="0" value="0" /> <m_iGroupID type="0" value="0" /> </VMonsterSpawnBox>""");
@@ -558,7 +562,8 @@ public sealed class WorldMazeTest
             var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>());
             var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills),
                 new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), _clock, new NavMeshProvider());
-            var batch = TestMazes.Map("<root><Batchs eventtype=\"EventBox\">" + SectorBox() + SpawnBox(Staying, 0f) + "</Batchs><Batchs eventtype=\"EventPoint\"/></root>");
+            var batch = TestMazes.Map("<root><Batchs eventtype=\"EventBox\">" + SectorBox() + SpawnBox(Staying, 0f) + SpawnBox(Townsfolk, 0f, "NPC") +
+                $"""<VInterActionBox boxtype="eEventBoxType_InteractionObjectBox"> {Basic(Grave, Vector3.Zero, new Vector3(100f))} <m_iInteractionID type="0" value="{GraveRow}" /> <m_sObjectKey type="12" value="Grave" /> </VInterActionBox>""" + "</Batchs><Batchs eventtype=\"EventPoint\"/></root>");
             var provider = ChannelMembers.Provider();
 
             World = World.Create();
@@ -567,7 +572,11 @@ public sealed class WorldMazeTest
             Near = Placed(World, provider, NearConnection, 1, new Vector3(100f, 100f, 0f));
             Far = Placed(World, provider, FarConnection, 2, new Vector3(Cell * 4f, 100f, 0f));
             Creatures = new LuaCreatureManager(World, batch, combat, services);
-            Maze = TestMazes.Create(World, Near, batch: batch, creatures: Creatures, buffs: new BuffManager(ShieldRows), tables: combat, clock: _clock, channel: 1);
+            var graves = new ReadOnlyCollection<InteractionObjectRow>(
+                [TestRows.Build<InteractionObjectRow>(("Id", GraveRow), ("EnableState", 1), ("ShowSight", 1), ("ChangeShowSights", (byte)1), ("CoolTime", 100))]);
+
+            Maze = TestMazes.Create(World, Near, batch: batch, creatures: Creatures, buffs: new BuffManager(ShieldRows), tables: combat, clock: _clock, channel: 1,
+                interactions: graves);
             Sight = new WorldMazeSight(World);
             Audience = new MazeAudience(World, Sight);
 
@@ -624,12 +633,81 @@ public sealed class WorldMazeTest
             }
         }
 
+        /// <summary>
+        /// The near player uses the object of the maze, and the maze runs until it has cooled.
+        /// </summary>
+        public void UseGrave()
+        {
+            Assert.IsTrue(Maze.TryGetObject(Near, Grave, out var value));
+
+            Maze.TellUse(Near, Grave, new MazeInteractionRunResponse { Result = 0, Interaction = Maze.UseObject(Near, value) });
+
+            _time.Advance(TimeSpan.FromMilliseconds(150));
+            Maze.Advance(SimulationClock.Period);
+        }
+
         public void Dispose()
         {
             Maze.Close();
             World.Destroy(World);
         }
     }
+
+    /// <summary>
+    /// A townsman is told like a monster: to the player who sees it, again to one who walks up to it, and as gone to one who
+    /// walks away.
+    /// </summary>
+    [TestMethod]
+    public Task ATownsmanIsToldOnlyToThePlayersWhoSeeIt() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+
+        await MetricAssertions.UntilAsync(() => Told(arena.NearConnection, WorldOpcode.OtherInfosNpc).Length == 1, "the near player is shown the townsman");
+
+        Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosNpc), "the far player is shown no townsman");
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OtherInfosNpc).Length == 1, "the player who walks up is shown the townsman");
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell * 4f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OutInfoNpc).Length == 1, "the player is told the townsman is gone");
+
+        Assert.HasCount(1, Told(arena.FarConnection, WorldOpcode.OutInfoNpc)[0].Actors);
+        Assert.IsEmpty(Told(arena.NearConnection, WorldOpcode.OutInfoNpc), "the player who stays near is told nothing");
+    });
+
+    private static int Objects(RecordingConnection connection, MazeOpcode opcode) =>
+        connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Maze, (byte)opcode));
+
+    /// <summary>
+    /// The use of an object and its turning on again are told to the players who see it; one who walks up to it later is told
+    /// how it is now.
+    /// </summary>
+    [TestMethod]
+    public Task AnObjectIsToldOnlyToThePlayersWhoSeeIt() => WithSightAsync(async arena =>
+    {
+        arena.Start();
+        arena.UseGrave();
+
+        await MetricAssertions.UntilAsync(() => Objects(arena.NearConnection, MazeOpcode.eSUB_CMD_INTERACTION_ENABLE) == 1, "the near player sees it turn on again");
+
+        Assert.AreEqual(1, Objects(arena.NearConnection, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN));
+        Assert.AreEqual(0, Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN), "the far player hears nothing of the use");
+        Assert.AreEqual(0, Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_INTERACTION_ENABLE));
+
+        Assert.IsTrue(arena.Maze.TryGetObject(arena.Far, Grave, out var grave));
+
+        arena.Maze.TellUse(arena.Far, Grave, new MazeInteractionRunResponse { Result = 0, Interaction = grave });
+
+        await MetricAssertions.UntilAsync(() => Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_MAZE_INTERACTION_RUN) == 1,
+            "the player who used it is answered, out of sight of it or not");
+
+        arena.Walk(arena.Far, new Vector3(SightArena.Cell + 100f, 100f, 0f));
+
+        await MetricAssertions.UntilAsync(() => Objects(arena.FarConnection, MazeOpcode.eSUB_CMD_INTERACTION_INFOS) == 1, "the player who walks up is told the object");
+    });
 
     private static async Task WithSightAsync(Func<SightArena, Task> test)
     {
@@ -741,13 +819,13 @@ public sealed class WorldMazeTest
     public Task AMonsterThatCrossesTheEdgeOfACellIsToldToThoseWhoComeToSeeItAndRemovedFromThoseWhoDoNot() => WithSightAsync(async arena =>
     {
         arena.Start();
-        arena.Walk(arena.Far, new Vector3((SightArena.Cell * 3f) + 100f, 100f, 0f));
+        arena.Walk(arena.Far, new Vector3((SightArena.Cell * 5f) + 100f, 100f, 0f));
 
         await arena.SettleAsync(arena.Far, arena.FarConnection);
 
         Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the player is too far to be shown the monster");
 
-        arena.Body.Teleport(new Vector3((SightArena.Cell * 2f) + 100f, 550f, 0f));
+        arena.Body.Teleport(new Vector3((SightArena.Cell * 3f) + 100f, 550f, 0f));
         arena.Advance(1);
 
         await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoMonster).Length == 1 && Told(arena.NearConnection, WorldOpcode.OutInfoMonster).Length == 1,

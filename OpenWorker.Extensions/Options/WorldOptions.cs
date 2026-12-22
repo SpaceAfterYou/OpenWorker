@@ -23,7 +23,7 @@ public sealed class WorldOptions : IValidatableObject
 
     /// <summary>
     /// The side of a cell of the visibility grid, in game units (about a centimetre each). A player sees at least the
-    /// players within this distance, and none further than twice its diagonal.
+    /// players within twice this distance, and none further than three times its diagonal.
     /// </summary>
     public float VisibilityRadius { get; set; } = DefaultVisibilityRadius;
 

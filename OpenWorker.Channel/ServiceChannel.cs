@@ -19,8 +19,8 @@ namespace OpenWorker.Channel;
 /// The players of one channel of this server, and who of them sees whom. Everything but <see cref="Online"/> belongs to
 /// the world loop.<br/>
 /// The map of the channel is cut into square cells of <see cref="CellSize"/> units. A player sees the players of its own
-/// cell and of the eight around it, so everything within one cell size and nothing beyond twice its diagonal; the relation
-/// is symmetric. A player is told about another one (<see cref="WorldInInfoPcResponse"/>) when they come to see each
+/// cell and of the cells around it (<see cref="SightCells.Reach"/> each way), so everything within two cell sizes and nothing
+/// beyond three times its diagonal; the relation is symmetric. A player is told about another one (<see cref="WorldInInfoPcResponse"/>) when they come to see each
 /// other and that it is gone (<see cref="WorldOutInfoPcResponse"/>) when they no longer do, on joining, leaving and
 /// crossing the edge of a cell. What a player does in the world (<see cref="BroadcastNearby{T}"/>) goes to those who see
 /// it; <see cref="Broadcast"/> still goes to the whole channel.<br/>
@@ -586,7 +586,7 @@ public sealed class ServiceChannel : IEndOfPass
     }
 
     /// <summary>
-    /// The cell and the eight around it that have ever held a player.
+    /// The cells in sight of one, itself among them, that have ever held a player.
     /// </summary>
     private Neighbourhood Around(Cell cell) => new(_cells, cell.X, cell.Y);
 
@@ -650,7 +650,7 @@ public sealed class ServiceChannel : IEndOfPass
     }
 
     /// <summary>
-    /// The nine cells around one, walked without an allocation; the cells nobody has entered yet are skipped.
+    /// The cells in sight of one, walked without an allocation; the cells nobody has entered yet are skipped.
     /// </summary>
     private readonly struct Neighbourhood(Dictionary<long, Cell> cells, int x, int y)
     {
@@ -658,15 +658,17 @@ public sealed class ServiceChannel : IEndOfPass
 
         public struct Enumerator(Dictionary<long, Cell> cells, int x, int y)
         {
+            private const int Side = (2 * SightCells.Reach) + 1;
+
             private int _index = -1;
 
             public Cell Current { get; private set; } = null!;
 
             public bool MoveNext()
             {
-                while (++_index < 9)
+                while (++_index < Side * Side)
                 {
-                    if (cells.TryGetValue(Key(x + (_index % 3) - 1, y + (_index / 3) - 1), out var cell))
+                    if (cells.TryGetValue(Key(x + (_index % Side) - SightCells.Reach, y + (_index / Side) - SightCells.Reach), out var cell))
                     {
                         Current = cell;
 
