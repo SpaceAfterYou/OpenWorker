@@ -235,7 +235,7 @@ internal partial class MonsterBody
                     Influence(trap, elapsed);
                     break;
 
-                case BurstsWhenNear or BurstsAfterNear when BurstVictims(trap).Count > 0:
+                case BurstsWhenNear or BurstsAfterNear when trap.Info.Burst is { Radius: > 0f } near && SetsOff(trap.Trigger, BurstArea(trap, near)):
                     Burst(trap);
                     break;
             }
@@ -352,10 +352,32 @@ internal partial class MonsterBody
     }
 
     /// <summary>
-    /// Whom the traps of the monster reach in a space: the players, by the way they stand.
+    /// Whether somebody in a space sets off a trap that waits for one. A trap for the side of the monster goes off for anybody
+    /// but its maker, whomever its buff is then for.
+    /// </summary>
+    private bool SetsOff(AttackTrigger trigger, AttackArea area)
+    {
+        if (!trigger.ForAllies)
+        {
+            return TrapTargets(trigger, area).Count > 0;
+        }
+
+        return Reachable(trigger, _manager.PlayersTouching(area)).Count > 0
+            || _manager.MonstersIn(area).Any(e => e != Entity)
+            || _manager.Helpers.Reached(area).Any();
+    }
+
+    /// <summary>
+    /// Whom the traps of the monster reach in a space: the players, by the way they stand; a trap for the side of the monster
+    /// reaches its allies there, its maker not among them.
     /// </summary>
     protected virtual IReadOnlyList<Entity> TrapTargets(AttackTrigger trigger, AttackArea area)
     {
+        if (trigger.ForAllies)
+        {
+            return _manager.Buffs?.AlliesIn(Entity, trigger, area).Where(e => e != Entity).ToArray() ?? [];
+        }
+
         return Reachable(trigger, _manager.PlayersTouching(area));
     }
 
@@ -365,6 +387,13 @@ internal partial class MonsterBody
     /// </summary>
     protected virtual void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round)
     {
+        if (trigger.ForAllies)
+        {
+            _manager.Buffs?.GiveFromHit(Entity, trigger, targets);
+
+            return;
+        }
+
         foreach (var target in targets)
         {
             _manager.HitPlayers(Entity, skill, trigger, [target], place);

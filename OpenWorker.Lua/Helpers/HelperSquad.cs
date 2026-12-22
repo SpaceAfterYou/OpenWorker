@@ -434,6 +434,16 @@ public sealed class HelperSquad
         }
     }
 
+    /// <summary>
+    /// The helpers an area reaches, by the body of each, with the person each follows.
+    /// </summary>
+    internal IEnumerable<(Entity Helper, Entity Owner)> Reached(AttackArea area)
+    {
+        return _helpers
+            .Where(e => _ecs.IsAlive(e.Entity) && _manager.Strikes(e.Entity, area, out _))
+            .Select(e => (e.Entity, e.Owner));
+    }
+
     internal void Clear()
     {
         foreach (var helper in _helpers)
@@ -602,7 +612,7 @@ public sealed class HelperSquad
     {
         Defended.HitBy(attacker, skillId, trigger, area, collider, colliderOnly, from);
 
-        // A blow for the side of the monster was dealt with already, and the helpers are not of its side.
+        // A blow for the side of the monster was dealt with already, with whoever of that side it reached.
         if (!trigger.AffectsTargets || !_ecs.IsAlive(attacker.Entity) || trigger.ForAllies)
         {
             return;

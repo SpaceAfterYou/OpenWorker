@@ -485,6 +485,45 @@ public sealed class MonsterPartsTest
         });
 
     /// <summary>
+    /// A skill that carries takes hold of a monster by the body of its file, the same way a blow reaches it: the machine is too
+    /// heavy, so the player stops against it.
+    /// </summary>
+    [TestMethod]
+    public Task ACarryReachesAMonsterByTheBodyOfItsFile() =>
+        WithMachinaAsync(stage =>
+        {
+            const int Carrying = 12000211;
+
+            var at = stage.World.Get<WorldComponent>(stage.Machina).Position;
+            var hand = stage.Actions.GetAnimation(MachinaFile, "N_Stand")!.Bones!.At(0, 0f);
+            const byte stopped = (byte)MoveOpcode.IgnoreMotionDelta;
+
+            bool Stops(Vector3 place)
+            {
+                var before = stage.Connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Move, stopped));
+
+                stage.World.Set(stage.Player, stage.World.Get<WorldComponent>(stage.Player) with { Position = place });
+                stage.Maze.StartSkill(stage.Player, Carrying, default);
+
+                for (var step = 0; step < 20; step++)
+                {
+                    stage.Advance(SimulationClock.Period);
+                    stage.Maze.Advance(SimulationClock.Period);
+                }
+
+                QueueMarker.SettleAsync(stage.World.Get<ServerSessionComponent>(stage.Player), stage.Connection).GetAwaiter().GetResult();
+
+                return stage.Connection.Frames.Select(PlayerFrame.Open).Count(e => e.Is(GroupOpcode.Move, stopped)) > before;
+            }
+
+            // Within the wide cylinder the table gives it, away from all its file gives it.
+            Assert.IsFalse(Stops(at + new Vector3(700f, 0f, 0f)));
+            Assert.IsTrue(Stops(at + hand with { Z = 0f }), "at its left hand");
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
     /// Outside a skill the hit bones follow what the monster plays of its own, here a flinch, and then the way it stands.
     /// </summary>
     [TestMethod]
