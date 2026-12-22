@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using OpenWorker.Res;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Gameplay.Modules.SoulMetry;
@@ -49,7 +50,14 @@ public sealed class SoulMetryCatalog
     private readonly Dictionary<short, SoulMetryDefinition> _byId;
     private readonly Dictionary<int, SoulMetryDefinition> _byBit;
 
-    public SoulMetryCatalog(ReadOnlyCollection<SoulMetryRow> rows) : this(rows.Select(Create).ToArray())
+    // The chance of an object, in ten thousandths, when the server's own table does not give one.
+    private const int Always = 10000;
+
+    /// <summary>
+    /// The soul metries of the client's table with the chances of the server's own; without that table every object shows up.
+    /// </summary>
+    public SoulMetryCatalog(ReadOnlyCollection<SoulMetryRow> rows, ReadOnlyCollection<SoulMetryChanceRow> chances)
+        : this(Join(rows, chances.IndexBy(e => e.Id)))
     {
     }
 
@@ -67,12 +75,16 @@ public sealed class SoulMetryCatalog
 
     public bool TryGetByBit(int bit, out SoulMetryDefinition definition) => _byBit.TryGetValue(bit, out definition!);
 
+    private static SoulMetryDefinition[] Join(ReadOnlyCollection<SoulMetryRow> rows, RowIndex<short, SoulMetryChanceRow> chances)
+    {
+        return [.. rows.Select(e => Create(e, chances.TryGet(e.Id, out var row) ? row.Chances : null))];
+    }
+
     // The table has five slots of every column, an empty slot has the object 0.
-    internal static SoulMetryDefinition Create(SoulMetryRow row)
+    private static SoulMetryDefinition Create(SoulMetryRow row, ushort[]? chances)
     {
         int[] mazes = [row.Maze1, row.Maze2, row.Maze3, row.Maze4, row.Maze5];
         int[] objects = [row.Object1, row.Object2, row.Object3, row.Object4, row.Object5];
-        int[] rates = [row.SpawnRate1, row.SpawnRate2, row.SpawnRate3, row.SpawnRate4, row.SpawnRate5];
 
         var found = new List<SoulMetryObject>();
 
@@ -80,7 +92,7 @@ public sealed class SoulMetryCatalog
         {
             if (objects[i] != 0)
             {
-                found.Add(new SoulMetryObject(objects[i], mazes[i], rates[i]));
+                found.Add(new SoulMetryObject(objects[i], mazes[i], chances?[i] ?? Always));
             }
         }
 

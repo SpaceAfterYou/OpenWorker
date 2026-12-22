@@ -211,41 +211,21 @@ public partial class MazeReporter(
     }
 
     /// <summary>
-    /// The interaction objects that soul metries put in a maze.
+    /// The object of the soul metry of the maze's group that the person is to find in the maze this time; 0 for none.
     /// </summary>
-    public IReadOnlySet<int> GetSoulObjects(int maze)
+    public int GetSoulObjectToFind(Entity player, MazeInfoRow info)
     {
-        return soulCatalog.All
-            .SelectMany(e => e.Objects)
-            .Where(e => e.Maze == maze)
-            .Select(e => e.ObjectId)
-            .ToHashSet();
+        return soulCatalog.TryGet(info.Group, out var soul) ? soulMetries.GetObjectToFind(player, soul, info.Id, info.Difficulty) : 0;
     }
 
     /// <summary>
-    /// The objects of soul metries that show up for the person this time.
+    /// The person clicks an object of a soul metry in a maze of the group: the soul metry of the group finds it.
     /// </summary>
-    public IReadOnlySet<int> GetSoulObjectsToShow(Entity player, int maze)
-    {
-        return soulCatalog.All
-            .Where(e => e.Objects.Any(o => o.Maze == maze))
-            .SelectMany(e => soulMetries.GetObjectsToSpawn(player, e.Id, maze))
-            .ToHashSet();
-    }
-
-    /// <summary>
-    /// The person clicks an object of a maze. If it belongs to a soul metry, the soul metry finds it.
-    /// </summary>
-    public async ValueTask CollectSoulObjectAsync(Entity player, int maze, int interaction)
+    public async ValueTask CollectSoulObjectAsync(Entity player, short group, int interaction)
     {
         try
         {
-            var found = soulCatalog.All.FirstOrDefault(e => e.Objects.Any(o => o.Maze == maze && o.ObjectId == interaction));
-
-            if (found is not null)
-            {
-                await soulMetries.CollectAsync(player, found.Id, interaction, CancellationToken.None);
-            }
+            await soulMetries.CollectAsync(player, group, interaction, CancellationToken.None);
         }
 
         catch (Exception e)

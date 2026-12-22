@@ -129,7 +129,7 @@ public sealed class SoulMetryTest
     [TestMethod]
     public void TableRowsBecomeDefinitions()
     {
-        var catalog = new SoulMetryCatalog(TestTables.Load<SoulMetryRow>("tb_soul_metry"));
+        var catalog = new SoulMetryCatalog(TestTables.Load<SoulMetryRow>("tb_soul_metry"), TestMazes.None<SoulMetryChanceRow>());
 
         Assert.IsTrue(catalog.TryGet(32, out var first));
         Assert.AreEqual(1, first.CompleteBit);
@@ -148,7 +148,7 @@ public sealed class SoulMetryTest
     public void EveryRowHasItsOwnBitAndObjects()
     {
         var rows = TestTables.Load<SoulMetryRow>("tb_soul_metry");
-        var catalog = new SoulMetryCatalog(rows);
+        var catalog = new SoulMetryCatalog(rows, TestMazes.None<SoulMetryChanceRow>());
 
         Assert.AreEqual(rows.Count, catalog.All.Select(e => e.CompleteBit).Distinct().Count());
 
@@ -159,5 +159,24 @@ public sealed class SoulMetryTest
             Assert.IsGreaterThan(0, definition.CompleteBit);
             Assert.IsTrue(new SoulMetryState().Fits(definition));
         }
+    }
+
+    /// <summary>
+    /// How often an object shows up is the server's to say, by the place of the object in the row; a soul metry the server's
+    /// table does not name shows its objects always.
+    /// </summary>
+    [TestMethod]
+    public void TheChancesOfTheObjectsAreTheServers()
+    {
+        // The number, then the bit, five mazes and five objects, the five chances, and the two rewards.
+        byte[] server = [33, 0, .. new byte[32], .. new short[] { 9000, 8000, 7000, 0, 0 }.SelectMany(BitConverter.GetBytes), .. new byte[12]];
+        SoulMetryRow Row(short id) => TestRows.Build<SoulMetryRow>(("Id", id), ("CompleteBit", id), ("Object1", 1), ("Object3", 3));
+
+        var catalog = new SoulMetryCatalog(new([Row(32), Row(33)]), new([new SoulMetryChanceRow(new BinaryReader(new MemoryStream(server)))]));
+
+        Assert.IsTrue(catalog.TryGet(32, out var unnamed));
+        Assert.IsTrue(catalog.TryGet(33, out var named));
+        CollectionAssert.AreEqual(new[] { 10000, 10000 }, unnamed.Objects.Select(e => e.SpawnRate).ToArray());
+        CollectionAssert.AreEqual(new[] { 9000, 7000 }, named.Objects.Select(e => e.SpawnRate).ToArray());
     }
 }

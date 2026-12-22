@@ -130,17 +130,6 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
     }
 
     /// <summary>
-    /// The object is not there for the person: it is not shown and cannot be used.
-    /// </summary>
-    public void HideInteraction(int box)
-    {
-        if (Interactions.TryGetValue(box, out var value))
-        {
-            Interactions[box] = value with { Show = false, Enable = false };
-        }
-    }
-
-    /// <summary>
     /// The script turns the object of the maze on or off. Turning it on brings it back into sight, even one that left it
     /// after its last use; turning it off leaves it where it is. An object already as asked stays as it is. Null when the maze
     /// has no such object.

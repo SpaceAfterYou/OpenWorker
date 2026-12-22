@@ -78,6 +78,7 @@ public sealed class ServerTablesTest
             ("TB_BroachData", typeof(BroachComposeItemRow)),
             ("tb_Achievement", typeof(AchievementTargetRow)),
             ("tb_DS_Point", typeof(SharePointRow)),
+            ("tb_soul_metry", typeof(SoulMetryChanceRow)),
             ("tb_Character_Info", typeof(CharacterStartRow)),
             ("tb_Levelup_Point", typeof(LevelSkillPointRow)),
             ("tb_Echelon", typeof(EchelonRuleRow)),

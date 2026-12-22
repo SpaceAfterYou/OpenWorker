@@ -23,11 +23,11 @@ public readonly partial struct SoulMetryRow(BinaryReader reader)
     public int Object3 { get; } = reader.ReadInt32();
     public int Object4 { get; } = reader.ReadInt32();
     public int Object5 { get; } = reader.ReadInt32();
-    public short SpawnRate1 { get; } = reader.ReadInt16();
-    public short SpawnRate2 { get; } = reader.ReadInt16();
-    public short SpawnRate3 { get; } = reader.ReadInt16();
-    public short SpawnRate4 { get; } = reader.ReadInt16();
-    public short SpawnRate5 { get; } = reader.ReadInt16();
+    public short Field14 { get; } = reader.ReadInt16();
+    public short Field15 { get; } = reader.ReadInt16();
+    public short Field16 { get; } = reader.ReadInt16();
+    public short Field17 { get; } = reader.ReadInt16();
+    public short Field18 { get; } = reader.ReadInt16();
     public string Field19 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public string Field20 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
     public string Field21 { get; } = reader.ReadUtf16UnicodeStringWithoutTerminator();
