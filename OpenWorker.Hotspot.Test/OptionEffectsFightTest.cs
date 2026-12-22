@@ -50,6 +50,8 @@ public sealed class OptionEffectsFightTest
     private const short OnFallen = 1069;
     private const short ArmouredOnDamaged = 1070;
     private const short ReflectsOnDamaged = 1071;
+    private const short StrongerOnLanded = 1072;
+    private const short StrongerOnMissed = 1073;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -74,7 +76,9 @@ public sealed class OptionEffectsFightTest
         Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000),
         Option(OnFallen, OptionCondition.Died, OptionStatus.Revival, 1),
         Option(ArmouredOnDamaged, OptionCondition.Damaged, OptionStatus.SuperArmorDefense, 2000),
-        Option(ReflectsOnDamaged, OptionCondition.Damaged, OptionStatus.Reflection, 1));
+        Option(ReflectsOnDamaged, OptionCondition.Damaged, OptionStatus.Reflection, 1),
+        Option(StrongerOnLanded, OptionCondition.AttackLands, OptionStatus.DamageRate, 5000),
+        Option(StrongerOnMissed, OptionCondition.AttackMissed, OptionStatus.DamageRate, 5000));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -84,7 +88,7 @@ public sealed class OptionEffectsFightTest
         {
             columns.Add(($"StatClass{index + 1}", (byte)1));
             columns.Add(($"StatType{index + 1}", options[index]));
-            columns.Add(($"StatValue{index + 1}", 7));
+            columns.Add(($"StatValue{index + 1}", options[index] is StrongerOnLanded or StrongerOnMissed ? 1000 : 7));
         }
 
         var catalog = new ItemCatalog(
@@ -317,5 +321,31 @@ public sealed class OptionEffectsFightTest
         Assert.AreEqual(1, maze.Ecs.Get<CreatureComponent>(monster).Health);
 
         return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task AnOptionOfDamageRateMultipliesTheBlowsThatFollowTheOneThatRaisedIt() => WithArenaAsync([StrongerOnLanded, StrongerOnMissed], async (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 1f);
+        int Lost() => 100000 - maze.Ecs.Get<CreatureComponent>(monster).Health;
+
+        // A blow may be dodged.
+        for (var i = 0; i < 100 && Lost() == 0; i++)
+        {
+            await maze.HitAsync(player, 0, blow, [monster]);
+        }
+
+        var plain = Lost();
+        var most = 0;
+
+        for (var i = 0; i < 20; i++)
+        {
+            var before = Lost();
+
+            await maze.HitAsync(player, 0, blow, [monster]);
+            most = Math.Max(most, Lost() - before);
+        }
+
+        Assert.IsGreaterThan(plain * 5, most);
     });
 }

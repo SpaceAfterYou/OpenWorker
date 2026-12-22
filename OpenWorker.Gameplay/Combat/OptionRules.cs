@@ -451,9 +451,14 @@ public static class OptionRules
     public static bool IsTold(OptionStatus status) => status == OptionStatus.SuperArmorDefense;
 
     /// <summary>
+    /// Whether the effect is held on the player for what deals with its blows to read.
+    /// </summary>
+    public static bool IsHeld(OptionStatus status) => status is OptionStatus.DamageRate or OptionStatus.SuperArmorAttackDecrease;
+
+    /// <summary>
     /// Whether the server does what the status says.
     /// </summary>
-    public static bool IsBuilt(OptionStatus status) => StatEffect(status) != 0 || status == OptionStatus.Cooldown || IsInstant(status) || IsTold(status);
+    public static bool IsBuilt(OptionStatus status) => StatEffect(status) != 0 || status == OptionStatus.Cooldown || IsInstant(status) || IsTold(status) || IsHeld(status);
 
     /// <summary>
     /// The statuses that change a stat of the player, as the table of stat effects numbers them, or zero for a status that is not

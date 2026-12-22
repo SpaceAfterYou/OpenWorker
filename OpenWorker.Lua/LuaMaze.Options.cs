@@ -81,6 +81,25 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// What a blow of the player deals to a monster with the options of its gear that hold on it: its damage times the percent
+    /// they add up to, when they add up to any.
+    /// </summary>
+    private int WithOptions(Entity attacker, int damage)
+    {
+        var rate = OptionTotal(attacker, OptionStatus.DamageRate);
+
+        return rate > 0f ? (int)(damage * rate * 0.01f) : damage;
+    }
+
+    /// <summary>
+    /// What the effects of one status the options of its gear put on the attacker add up to now.
+    /// </summary>
+    private float OptionTotal(Entity attacker, OptionStatus status)
+    {
+        return creatureManager.Services is { Options: { Any: true } options } ? options.Total(attacker, status, Clock.Time) : 0f;
+    }
+
+    /// <summary>
     /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work.
     /// </summary>
     private void AnswerOptions(Entity player, Entity target, HitResults flags, int damage)

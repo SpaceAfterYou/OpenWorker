@@ -243,7 +243,7 @@ public partial class LuaMaze
             result = result with { Damage = result.Damage + (int)(result.Damage * deckShare) };
         }
 
-        result = result with { Damage = _buffs.Adjust(attacker, target, result.Damage) };
+        result = result with { Damage = WithOptions(attacker, _buffs.Adjust(attacker, target, result.Damage)) };
 
         // A monster with parts takes the blow on the part it lands on, never on its own life.
         var lost = creatureManager.TakeOnParts(target, part, result.Damage) ? 0 : LifeTaken(target, result.Damage);
@@ -254,7 +254,8 @@ public partial class LuaMaze
 
         creatureManager.OnMonsterHit(target, attacker, result.Damage, skillId, kind);
 
-        var armorShare = skill.SuperArmorAttack * (1f + attackerStats.Special.Of(SpecialEffect.SuperArmorDamage) * 0.01f);
+        var armorShare = skill.SuperArmorAttack * (1f + attackerStats.Special.Of(SpecialEffect.SuperArmorDamage) * 0.01f) *
+            (1f + OptionTotal(attacker, OptionStatus.SuperArmorAttackDecrease) * 0.01f);
         var effect = creatureManager.ReceiveBlow(target, BlowOf(attacker, trigger, origin), defense, result.Damage, armorShare, health > 0);
 
         CountHiddenEventBlow(attacker, target, skillId, body.SuperArmorBrokenUntil is not null, creature.Health > 0 && health == 0, context.Flying);
