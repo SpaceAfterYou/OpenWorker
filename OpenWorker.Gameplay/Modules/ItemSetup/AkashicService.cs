@@ -22,7 +22,8 @@ namespace OpenWorker.Gameplay.Modules.ItemSetup;
 /// under the same id, and it carries experience. Cards fed to a card give it their experience up to what making the next card
 /// needs; a full card, or a material item, makes the card of a row of <c>tb_Akashic_Make</c> at an NPC; using a card puts it
 /// into the akashic record book of the person, one card per place of the book; and a card taken out of the book comes back
-/// into the bag, as the row of <c>tb_Akashic_Disassemble</c> says and for its price, with the experience it went in with.
+/// into the bag, as the row of <c>tb_Akashic_Disassemble</c> says and for its price, with the experience it went in with, and
+/// leaves the quick slots that held it.
 /// </summary>
 /// <remarks>Runs on the world loop. Every refusal answers the request, so the dialog of the client never waits.</remarks>
 public sealed class AkashicService(
@@ -197,7 +198,8 @@ public sealed class AkashicService(
 
     /// <summary>
     /// Takes a card out of the akashic record book: the item of its row of <c>tb_Akashic_Disassemble</c> comes into the bag with
-    /// the experience the card had, for the price of the row in gold, battle points or ether.
+    /// the experience the card had, for the price of the row in gold, battle points or ether. The quick slots that held the card
+    /// are emptied, and the client is told the slots before it is told the card is out.
     /// </summary>
     public void Disassemble(Entity player, int card)
     {
@@ -239,6 +241,12 @@ public sealed class AkashicService(
 
         bag.AkashicRecords.Records.Remove(record);
         bag.Dirty?.Mark(PersonSections.AkashicRecords);
+
+        // The client keeps the card in its own quick slots until it is told.
+        if (QuickSlots.Release(bag, record.Card))
+        {
+            answers.Send(player, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
+        }
 
         answers.Send(player, new ItemCreateResponse { List = [InventoryService.ToStorageValue(item)] });
         answers.Send(player, new ItemSetupAkashicDisassembleResponse

@@ -3,7 +3,9 @@ using System.Collections.ObjectModel;
 using Arch.Core;
 using OpenWorker.Channel;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.ItemSetup;
 using OpenWorker.Gameplay.Modules.Persons.Components;
+using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Handler.DataTypes;
@@ -41,7 +43,7 @@ public sealed class QuickSlotsTest
     }
 
     /// <summary>
-    /// A person with the three cards of the book and a potion in its bag.
+    /// A person with the three cards of the book and a potion in its bag, which taking a card apart gives back.
     /// </summary>
     private sealed class Rig : IDisposable
     {
@@ -54,6 +56,8 @@ public sealed class QuickSlotsTest
         public InventoryService Inventory { get; }
 
         public QuickSlots Slots { get; }
+
+        public AkashicService Akashic { get; }
 
         public Items Handler { get; }
 
@@ -70,17 +74,25 @@ public sealed class QuickSlotsTest
                 new([]),
                 new([]));
 
+            var cards = new ReadOnlyCollection<AkashicRecordsRow>(
+            [
+                TestRows.Build<AkashicRecordsRow>(("Id", Card), ("Position", (short)1), ("Disassemble", 1)),
+                TestRows.Build<AkashicRecordsRow>(("Id", SameEffect), ("Position", (short)2), ("Disassemble", 1)),
+                TestRows.Build<AkashicRecordsRow>(("Id", Other), ("Position", (short)3), ("Disassemble", 1)),
+                TestRows.Build<AkashicRecordsRow>(("Id", NotInBook), ("Position", (short)4), ("Disassemble", 1))
+            ]);
+
             Inventory = new InventoryService(District.Ecs, catalog, new LocalItemSerials());
             Slots = new QuickSlots(
                 Inventory,
-                new ReadOnlyCollection<AkashicRecordsRow>(
-                [
-                    TestRows.Build<AkashicRecordsRow>(("Id", Card), ("Position", (short)1)),
-                    TestRows.Build<AkashicRecordsRow>(("Id", SameEffect), ("Position", (short)2)),
-                    TestRows.Build<AkashicRecordsRow>(("Id", Other), ("Position", (short)3)),
-                    TestRows.Build<AkashicRecordsRow>(("Id", NotInBook), ("Position", (short)4))
-                ]),
+                cards,
                 new ReadOnlyCollection<AkashicEffectRow>(effectTable ? [new(Card, 1), new(SameEffect, 1), new(Other, 2), new(NotInBook, 3)] : []));
+            Akashic = new AkashicService(
+                Inventory,
+                cards,
+                new ReadOnlyCollection<AkashicMakeRow>([]),
+                new ReadOnlyCollection<AkashicDisassembleRow>([TestRows.Build<AkashicDisassembleRow>(("Id", 1), ("Item", Potion))]),
+                new ItemSetupAnswers(District.Ecs));
             Handler = new Items(District.Ecs, Inventory, Slots, District.Errors);
 
             Bag.Add(StorageGroup.Common, 8);
@@ -92,7 +104,7 @@ public sealed class QuickSlotsTest
                 new AkashicRecord { Card = Other, Position = 3 }
             ]);
 
-            Player = District.Ecs.Create(new ServerSessionComponent(Connection), new InventoryComponent(Bag));
+            Player = District.Ecs.Create(new ServerSessionComponent(Connection), new InventoryComponent(Bag), new CurrencyComponent());
         }
 
         public async ValueTask SetCardsAsync(params int[] cards)
@@ -115,6 +127,20 @@ public sealed class QuickSlotsTest
             var next = Connection.Frames[_told..(_told + count)].Select(PlayerFrame.Open).ToArray();
 
             _told += count;
+
+            return next;
+        }
+
+        /// <summary>
+        /// Every frame the client is told from now on, once the one that ends the answer to a request has come.
+        /// </summary>
+        public async ValueTask<PlayerFrame[]> UntilAsync(GroupOpcode group, byte command)
+        {
+            await MetricAssertions.UntilAsync(() => Connection.Frames.Select(PlayerFrame.Open).Skip(_told).Any(e => e.Is(group, command)), "The answer is told.");
+
+            var next = Connection.Frames.Select(PlayerFrame.Open).Skip(_told).ToArray();
+
+            _told += next.Length;
 
             return next;
         }
@@ -259,6 +285,41 @@ public sealed class QuickSlotsTest
         Assert.IsTrue(unknown[0].Is(GroupOpcode.Item, (byte)((byte)ItemOpcode.UpdateQuickSlotCard | 0x80)));
         Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian(unknown[1].Body));
         Assert.AreEqual(1, rig.Faults, "No card of the tables is what no client sends");
+    }
+
+    /// <summary>
+    /// A card taken out of the book leaves the quick slots that held it, and the client is told its slots before it is told the
+    /// card is out; a card no slot held tells nothing of the kind.
+    /// </summary>
+    [TestMethod]
+    public async Task ACardTakenApartLeavesItsQuickSlotsAndTheClientIsToldTheSlotsFirst()
+    {
+        using var rig = new Rig();
+
+        await rig.SetCardsAsync(Card, 0, Other, 0, 0);
+        await rig.NextAsync(1);
+
+        var before = rig.Bag.QuickSlotCards;
+
+        rig.Akashic.Disassemble(rig.Player, Card);
+
+        var told = await rig.UntilAsync(GroupOpcode.ItemSetup, (byte)ItemSetupOpcode.AkashicDisassemble);
+        var slots = Array.FindIndex(told, e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard));
+        var created = Array.FindIndex(told, e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.Create));
+
+        CollectionAssert.AreEqual(new[] { 0, 0, Other, 0, 0 }, rig.Bag.QuickSlotCards, "Only the slot of the card is emptied");
+        Assert.AreNotSame(before, rig.Bag.QuickSlotCards, "The slots are replaced, for what reads them follows the array");
+        Assert.IsTrue(slots >= 0 && slots < created, "The client is told its slots before it is told the card is out");
+        CollectionAssert.AreEqual(rig.Bag.QuickSlotCards, Enumerable.Range(0, 5).Select(e => BinaryPrimitives.ReadInt32LittleEndian(told[slots].Body.AsSpan(4 * e))).ToArray());
+
+        var kept = rig.Bag.QuickSlotCards;
+
+        rig.Akashic.Disassemble(rig.Player, SameEffect);
+
+        var plain = await rig.UntilAsync(GroupOpcode.ItemSetup, (byte)ItemSetupOpcode.AkashicDisassemble);
+
+        Assert.IsFalse(plain.Any(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard)), "No slot held the card");
+        Assert.AreSame(kept, rig.Bag.QuickSlotCards);
     }
 
     /// <summary>
