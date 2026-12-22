@@ -224,6 +224,65 @@ public sealed class TradePostWireFormatTest
         Assert.AreEqual(9, bytes[^1]);
     }
 
+    /// <summary>
+    /// The client shows the gems of an item of a letter by matching the lists at the end of the letter to its items by serial,
+    /// so every item needs a serial of its own and the lists name it. What was taken is not listed.
+    /// </summary>
+    [TestMethod]
+    public void TheGemsAndBroachesOfALettersItemsAreListedUnderTheSerialOfTheirItem()
+    {
+        var end = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+
+        PostPersistent Letter(long id) => new()
+        {
+            Id = id,
+            Kind = PostKind.Person,
+            SenderName = "sender",
+            Title = "T",
+            Body = "M",
+            CreatedAt = end - PostLimits.Lifetime,
+            ExpiresAt = end,
+            Items =
+            [
+                new PostItemPersistent
+                {
+                    Item = 11, Count = 1,
+                    Sockets = [0, 9],
+                    SocketOptionType = [0, 0, 0, 0, 0, 4, 0, 0, 0, 0],
+                    SocketOptionValue = [0, 0, 0, 0, 0, 90, 0, 0, 0, 0],
+                    Broaches = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray()
+                },
+                new PostItemPersistent { Item = 12, Count = 1 },
+                new PostItemPersistent { Item = 13, Count = 1, Sockets = [7], SocketOptionType = [0, 0, 0, 0, 0], SocketOptionValue = [0, 0, 0, 0, 0] }
+            ]
+        };
+
+        var letter = PostLetters.Received(Letter(1234));
+        var serials = letter.Items.Take(3).Select(e => e.Serial.Number).ToArray();
+
+        Assert.HasCount(3, serials.Distinct().Where(e => e != 0));
+        Assert.AreEqual(0, letter.Items[3].Serial.Number, "an empty place has no item");
+        Assert.AreNotEqual(serials[0], PostLetters.Received(Letter(1235)).Items[0].Serial.Number, "the same place of another letter is another item");
+
+        Assert.HasCount(2, letter.Sockets);
+        Assert.AreEqual((serials[0], 9, (byte)1), (letter.Sockets[0].EquipSerial, letter.Sockets[0].Socket, letter.Sockets[0].Position));
+        Assert.AreEqual(new ItemOption(4, 90), letter.Sockets[0].Options[0]);
+        Assert.AreEqual((serials[2], 7, (byte)0), (letter.Sockets[1].EquipSerial, letter.Sockets[1].Socket, letter.Sockets[1].Position));
+
+        Assert.HasCount(1, letter.Broaches);
+        Assert.AreEqual(serials[0], letter.Broaches[0].Serial);
+        CollectionAssert.AreEqual(Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray(), letter.Broaches[0].Items);
+
+        var taken = Letter(1234);
+
+        taken.State = PostState.Received;
+
+        var after = PostLetters.Received(taken);
+
+        Assert.IsEmpty(after.Sockets);
+        Assert.IsEmpty(after.Broaches);
+    }
+
     [TestMethod]
     public void PostReceiptResponseUsesClientLayout()
     {
