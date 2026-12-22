@@ -15,6 +15,7 @@ public sealed class StatSheet
     private readonly float[] _added = new float[Count];
     private readonly float[] _shares = new float[Count];
     private float[]? _special;
+    private List<WornOption>? _options;
 
     /// <summary>
     /// Nothing has been written.
@@ -25,6 +26,19 @@ public sealed class StatSheet
     /// The special effects written: shares of damage, cooldown and cost that are not stats.
     /// </summary>
     public SpecialEffects Special => _special is null ? SpecialEffects.None : new SpecialEffects([.. _special]);
+
+    /// <summary>
+    /// The options of a function that the gear gives, each as its piece gives it: they work on events, not on the stats.
+    /// </summary>
+    public IReadOnlyList<WornOption> Options => _options ?? (IReadOnlyList<WornOption>)[];
+
+    /// <summary>
+    /// Writes an option of a function the gear gives.
+    /// </summary>
+    public void AddOption(short option, float value)
+    {
+        (_options ??= []).Add(new WornOption(option, value));
+    }
 
     /// <summary>
     /// The number added to a stat.
