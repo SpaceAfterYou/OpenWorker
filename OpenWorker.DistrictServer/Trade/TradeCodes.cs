@@ -42,6 +42,9 @@ public static class TradeCodes
     /// <summary>The invitation was not answered in time.</summary>
     public const ushort Expired = 52412;
 
+    /// <summary>One of the two waits in the matching; sent as the cause of a cancel to the one who asked.</summary>
+    public const ushort Waiting = 52414;
+
     /// <summary>The player has blocked the other.</summary>
     public const ushort Blocked = 52416;
 

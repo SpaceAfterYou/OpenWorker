@@ -63,7 +63,7 @@ public sealed partial class Trades(
     /// The player asks the one of the name to trade: the other gets the invitation, the asking player nothing until the
     /// answer. Returns the code to answer the asking player with, or zero.
     /// </summary>
-    public ushort Invite(Entity player, Entity target)
+    public ushort Invite(Entity player, Entity target, bool waiting = false)
     {
         if (IsBusy(player))
         {
@@ -79,6 +79,11 @@ public sealed partial class Trades(
         if (!MayTrade(player))
         {
             return TradeCodes.Refused;
+        }
+
+        if (waiting)
+        {
+            return TradeCodes.Waiting;
         }
 
         if (!InSameChannel(player, target))
