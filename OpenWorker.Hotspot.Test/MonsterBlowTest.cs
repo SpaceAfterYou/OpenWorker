@@ -111,12 +111,17 @@ public sealed class MonsterBlowTest
             connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.ProjectileBt)).ToArray();
 
         /// <summary>
-        /// Waits for the hits told so far to come out, then counts them.
+        /// Waits until what the player was told so far has been written to its connection, so that what is counted next is
+        /// not still on its way.
         /// </summary>
-        public async Task<int> HitsAsync(int atLeast)
+        public Task SettleAsync() => QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(Player), connection);
+
+        /// <summary>
+        /// Counts the hits told so far, once all that was told has been written.
+        /// </summary>
+        public async Task<int> HitsAsync()
         {
-            await MetricAssertions.UntilAsync(() => Hits().Length >= atLeast, $"{atLeast} hits are told.");
-            await Task.Delay(100);
+            await SettleAsync();
 
             return Hits().Length;
         }
@@ -238,7 +243,7 @@ public sealed class MonsterBlowTest
         Assert.AreEqual(0, arena.Maze.Creatures.HitPlayers(arena.Body.Entity, 0, trap with { ReactionType = 0 }, [arena.Player], place));
         Assert.AreNotEqual(0, arena.Maze.Creatures.HitPlayers(arena.Body.Entity, 0, trap, [arena.Player], place));
 
-        Assert.AreEqual(1, await arena.HitsAsync(1), "Only the trap with a reaction is told.");
+        Assert.AreEqual(1, await arena.HitsAsync(), "Only the trap with a reaction is told.");
 
         var body = arena.Hits()[0].Body;
 
@@ -315,7 +320,7 @@ public sealed class MonsterBlowTest
 
             arena.Advance(1.5f);
 
-            Assert.AreEqual(1, await arena.HitsAsync(1), "The shot lands.");
+            Assert.AreEqual(1, await arena.HitsAsync(), "The shot lands.");
 
             var body = arena.Hits()[0].Body;
             const int at = 1 + 37 + 4;
@@ -354,20 +359,20 @@ public sealed class MonsterBlowTest
             arena.Place(arena.Body.Position + TrapLayout.Turn(RightTrap, arena.Body.Yaw));
             arena.Advance(laid - 0.1f);
 
-            Assert.AreEqual(0, await arena.HitsAsync(0), "Nothing hits before the trap is laid.");
+            Assert.AreEqual(0, await arena.HitsAsync(), "Nothing hits before the trap is laid.");
 
             arena.Advance(0.2f);
 
-            Assert.AreEqual(1, await arena.HitsAsync(1), "The trap hits at once who is in it.");
+            Assert.AreEqual(1, await arena.HitsAsync(), "The trap hits at once who is in it.");
 
             arena.Advance(1.2f);
 
-            Assert.AreEqual(3, await arena.HitsAsync(3), "It hits again every half second.");
+            Assert.AreEqual(3, await arena.HitsAsync(), "It hits again every half second.");
 
             arena.Place(arena.Body.Position + new Vector3(0f, 3000f, 0f));
             arena.Advance(4f);
 
-            Assert.AreEqual(3, await arena.HitsAsync(3), "Who has left is hit no more, and the burst at its end is far.");
+            Assert.AreEqual(3, await arena.HitsAsync(), "Who has left is hit no more, and the burst at its end is far.");
         }, trapper, skills, actions);
     }
 
@@ -400,7 +405,7 @@ public sealed class MonsterBlowTest
             arena.Place(trap);
             arena.Advance(laid + 0.1f);
 
-            Assert.AreEqual(1, await arena.HitsAsync(1));
+            Assert.AreEqual(1, await arena.HitsAsync());
 
             var body = arena.Hits()[0].Body;
             const int at = 1 + 37 + 4;
@@ -447,7 +452,7 @@ public sealed class MonsterBlowTest
 
             Assert.IsFalse(creatures.IsInTheAir(arena.Player) || creatures.IsLying(arena.Player), "Nobody has thrown the player yet.");
             Assert.IsTrue(arena.Maze.KnockDown(arena.Player).Hit, "The monster throws the player.");
-            Assert.AreEqual(1, await arena.HitsAsync(1), "The throw is told.");
+            Assert.AreEqual(1, await arena.HitsAsync(), "The throw is told.");
             Assert.IsTrue(creatures.IsInTheAir(arena.Player) && !creatures.IsLying(arena.Player), "Thrown up, the player is in the air.");
 
             arena.Advance(1.3f);
@@ -501,7 +506,7 @@ public sealed class MonsterBlowTest
 
             Assert.AreEqual((TrapSkill, true), (thrown.Skill, thrown.Hit));
             Assert.AreNotEqual(0, thrown.Trigger, "An attack the skill really has.");
-            Assert.AreEqual(1, await arena.HitsAsync(1));
+            Assert.AreEqual(1, await arena.HitsAsync());
             Assert.IsTrue(arena.Maze.Creatures.IsInTheAir(arena.Player));
         }, trapper, skills, actions);
     }
@@ -532,7 +537,7 @@ public sealed class MonsterBlowTest
 
             arena.Place(arena.Body.Position + TrapLayout.Turn(RightTrap, arena.Body.Yaw));
             Assert.IsTrue(arena.Maze.KnockDown(arena.Player).Hit);
-            Assert.AreEqual(1, await arena.HitsAsync(1), "The throw.");
+            Assert.AreEqual(1, await arena.HitsAsync(), "The throw.");
 
             arena.Advance(1.3f);
 
@@ -541,12 +546,12 @@ public sealed class MonsterBlowTest
 
             arena.Advance(laid + 0.2f);
 
-            Assert.AreEqual(1, await arena.HitsAsync(1), "The trap passes over the player on the ground.");
+            Assert.AreEqual(1, await arena.HitsAsync(), "The trap passes over the player on the ground.");
 
             arena.Tell(MotionClass.DownUp, PlayerStance.Rising);
             arena.Advance(0.2f);
 
-            Assert.AreEqual(2, await arena.HitsAsync(2), "Up again, the player is hit.");
+            Assert.AreEqual(2, await arena.HitsAsync(), "Up again, the player is hit.");
         }, trapper, skills, actions);
     }
 
@@ -575,7 +580,7 @@ public sealed class MonsterBlowTest
 
                 arena.Advance(1.5f);
 
-                await Task.Delay(100);
+                await arena.SettleAsync();
 
                 Assert.AreEqual(told, arena.Shots().Length > 0, $"The shot of {file} is told: {told}.");
             }, shooter, skills, actions);
@@ -622,14 +627,13 @@ public sealed class MonsterBlowTest
 
                 arena.Advance(comboAt.Value - 0.1f);
 
-                await Task.Delay(100);
+                await arena.SettleAsync();
 
                 Assert.HasCount(1, arena.Starts(), "Not before the end may be cut.");
 
                 arena.Advance(0.2f);
 
-                await MetricAssertions.UntilAsync(() => arena.Starts().Length >= (chains is null ? 1 : 2), "The skills are told.");
-                await Task.Delay(100);
+                await arena.SettleAsync();
 
                 var told = arena.Starts().Select(e => BinaryPrimitives.ReadInt32LittleEndian(e.Body.AsSpan(4))).ToArray();
 

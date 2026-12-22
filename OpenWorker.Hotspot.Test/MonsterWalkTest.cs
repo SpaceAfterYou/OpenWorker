@@ -20,21 +20,22 @@ public sealed class MonsterWalkTest
 
         arena.Advance(20);
 
-        await MetricAssertions.UntilAsync(() => Walks(arena) > 0, "The walk is told.");
+        await arena.SettleAsync();
 
+        var walks = Walks(arena);
         var before = HeldMonsterTest.Stops(arena).Length;
 
-        arena.Body.StopMoving(true);
-        arena.Body.StopMoving(true);
+        Assert.IsGreaterThan(0, walks, "The walk is told.");
 
-        // The next walk is told after the stops, so once it is there every stop is.
-        var walks = Walks(arena);
+        arena.Body.StopMoving(true);
+        arena.Body.StopMoving(true);
 
         Assert.IsTrue(arena.Body.MoveTo(arena.Far, run: true));
         arena.Advance(1);
 
-        await MetricAssertions.UntilAsync(() => Walks(arena) > walks, "The next walk is told.");
+        await arena.SettleAsync();
 
+        Assert.IsGreaterThan(walks, Walks(arena), "The next walk is told.");
         Assert.HasCount(before + 1, HeldMonsterTest.Stops(arena));
     });
 
@@ -50,9 +51,13 @@ public sealed class MonsterWalkTest
 
         var late = new RecordingConnection();
 
-        arena.Maze.Creatures.ShowAllTo(arena.World.Create(new ServerSessionComponent(late)));
+        var newcomer = arena.World.Create(new ServerSessionComponent(late));
 
-        await MetricAssertions.UntilAsync(() => Walks(late) > 0, "The walk is told to the client that came in.");
+        arena.Maze.Creatures.ShowAllTo(newcomer);
+
+        await QueueMarker.SettleAsync(arena.World.Get<ServerSessionComponent>(newcomer), late);
+
+        Assert.IsGreaterThan(0, Walks(late), "The walk is told to the client that came in.");
 
         var walk = late.Frames.Select(PlayerFrame.Open).First(e => e.Is(GroupOpcode.Move, (byte)MoveOpcode.MoveBt));
 
@@ -69,10 +74,12 @@ public sealed class MonsterWalkTest
 
         arena.Advance(10);
 
-        await MetricAssertions.UntilAsync(() => Walks(arena) > 0, "The walk is told.");
+        await arena.SettleAsync();
 
         var late = new RecordingConnection();
         var told = Walks(arena);
+
+        Assert.IsGreaterThan(0, told, "The walk is told.");
 
         // The maze service has the client among the players already when it tells it what lives there.
         var newcomer = arena.World.Create(new ServerSessionComponent(late));
@@ -80,8 +87,8 @@ public sealed class MonsterWalkTest
         arena.Maze.Creatures.Attach(newcomer);
         arena.Maze.Creatures.ShowAllTo(newcomer);
 
-        await MetricAssertions.UntilAsync(() => Walks(arena) > told && Walks(late) > 0, "The walk is told to those in the maze and to the client that came in.");
-        await Task.Delay(100);
+        await arena.SettleAsync();
+        await QueueMarker.SettleAsync(arena.World.Get<ServerSessionComponent>(newcomer), late);
 
         Assert.AreEqual(told + 1, Walks(arena), "Once to each of those in the maze.");
         Assert.AreEqual(1, Walks(late), "Once to the client that came in.");

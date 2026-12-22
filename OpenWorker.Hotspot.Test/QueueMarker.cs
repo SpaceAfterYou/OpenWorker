@@ -49,4 +49,14 @@ internal sealed class QueueMarker(int number) : IResponseHotspotMessage
 
         await MetricAssertions.UntilAsync(() => connection.Frames.Any(e => marker.Is(PlayerFrame.Open(e))), "The connection gets the marker.");
     }
+
+    /// <summary>
+    /// Settles the connection, then gives every frame it was sent so far, the markers left out.
+    /// </summary>
+    public static async Task<PlayerFrame[]> SentAsync(ServerSessionComponent session, RecordingConnection connection)
+    {
+        await SettleAsync(session, connection);
+
+        return [.. connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Value != Code.Value)];
+    }
 }
