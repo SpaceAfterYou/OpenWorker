@@ -1320,7 +1320,7 @@ public sealed partial class AiMachine
                 break;
 
             case AiState.Gaze:
-                UpdateMovement(state);
+                UpdateGaze();
                 break;
 
             case AiState.Runaway:
@@ -1557,11 +1557,11 @@ public sealed partial class AiMachine
     }
 
     /// <summary>
-    /// Most movements end when the monster has arrived.
+    /// A gaze ends when the monster has arrived, or with no target left to look at.
     /// </summary>
-    private void UpdateMovement(AiState state)
+    private void UpdateGaze()
     {
-        if (state == AiState.Gaze && Target is null)
+        if (Target is null)
         {
             ClearTarget();
             ChangeState(AiState.Wait);

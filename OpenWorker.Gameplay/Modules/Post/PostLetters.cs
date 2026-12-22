@@ -323,13 +323,7 @@ public static class PostLetters
         {
             var item = Decoded(carried[i], AttachmentSerial(letter.Id, i));
 
-            sockets.AddRange(item.SocketValues().Select(e => new ItemSocketValue
-            {
-                EquipSerial = e.biEquipSerial.Number,
-                Socket = e.dwSocketID,
-                Position = e.bySocketPos,
-                Options = e.stExtendOption
-            }));
+            sockets.AddRange(item.SocketEntries());
 
             if (item.BroachValue() is { } broach)
             {
@@ -345,7 +339,7 @@ public static class PostLetters
     /// serial of the letter and the place of the item, above every serial the database gives, which keeps it from naming an
     /// item of a bag. The client matches the gems and broaches of a letter to its items by it.
     /// </summary>
-    public static long AttachmentSerial(long letter, int place)
+    private static long AttachmentSerial(long letter, int place)
     {
         return AttachmentRange | ((letter & ((AttachmentRange >> PlaceBits) - 1)) << PlaceBits) | (uint)place;
     }

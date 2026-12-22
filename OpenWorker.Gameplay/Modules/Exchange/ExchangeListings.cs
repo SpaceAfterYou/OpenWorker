@@ -99,9 +99,7 @@ public static class ExchangeListings
         return new ExchangeGoodsValue
         {
             Item = item.ToValue(),
-            Sockets = item.SocketValues()
-                .Select(e => new ItemSocketValue { EquipSerial = e.biEquipSerial.Number, Socket = e.dwSocketID, Position = e.bySocketPos, Options = e.stExtendOption })
-                .ToArray(),
+            Sockets = item.SocketEntries().ToArray(),
             Broach = new ItemBroachValue
             {
                 Serial = listing.Serial,
