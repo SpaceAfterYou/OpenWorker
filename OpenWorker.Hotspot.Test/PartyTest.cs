@@ -495,6 +495,43 @@ public sealed class PartyTest
         }
     }
 
+    /// <summary>
+    /// A player waits from the moment it joins a group until it leaves the group; somebody who joined none does not.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerWaitsInTheMatchingFromItsEntryUntilItLeaves()
+    {
+        var redis = await RedisAsync();
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var people = People(2);
+        var maze = (short)Random.Shared.Next(20_000, 30_000);
+
+        using var server = new TestServer(new MemoryCommunity());
+
+        var matching = new PartyMatching(server.Network, Notifier(server, new PartyBook(redis, time)), redis, time);
+
+        using var player = server.Join(people[0], "P" + people[0]);
+
+        try
+        {
+            Assert.IsFalse(await matching.IsWaitingAsync(people[0]), "Nobody waits before it enters.");
+
+            server.Run(() => matching.EnterAsync(player.Entity, maze, PartyRules.MatchingLimit(2)));
+
+            Assert.IsTrue(await matching.IsWaitingAsync(people[0]));
+            Assert.IsFalse(await matching.IsWaitingAsync(people[1]), "Another player does not wait with it.");
+
+            await matching.ExitAsync(people[0], PartyMatchingExit.None);
+
+            Assert.IsFalse(await matching.IsWaitingAsync(people[0]), "Nobody waits after it leaves.");
+        }
+
+        finally
+        {
+            await matching.ExitAsync(people[0], PartyMatchingExit.None);
+        }
+    }
+
     private static PartyMatchingEnterRequest MatchingEnter(int maze)
     {
         return MazeRequestGuardTest.Read(BitConverter.GetBytes(maze), (ref PacketReader r) => PartyMatchingEnterRequest.Read(ref r));

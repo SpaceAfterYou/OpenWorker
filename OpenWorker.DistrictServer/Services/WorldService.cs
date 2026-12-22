@@ -25,15 +25,16 @@ public sealed class WorldService(
     IPartyMazeRoutes routes,
     ServerChanges changes,
     Trades trades,
-    WorldMazes? worlds = null) :
+    WorldMazes? worlds = null,
+    IMatchingRoster? matching = null) :
     IHotspotHandler<MazeCreateRequest>,
     IHotspotHandler<WorldEnterRequest>,
     IHotspotHandler<MazeEnterPartyAnswerRequest>
 {
     /// <summary>
     /// The player picks a maze on the board of the portal it stands at, or joins the maze its party plays (the client asks
-    /// from anywhere when a member has gone in). A player in a trade or with a shop is refused first; any other maze is
-    /// refused before the party is looked at.
+    /// from anywhere when a member has gone in). A player in a trade, with a shop or waiting in the matching is refused first;
+    /// any other maze is refused before the party is looked at.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, MazeCreateRequest request)
     {
@@ -45,7 +46,7 @@ public sealed class WorldService(
             return;
         }
 
-        if (RefusedBusy(context.Player, opcode))
+        if (await RefusedBusyAsync(context.Player, opcode) || Gone(context.Player))
         {
             return;
         }
@@ -71,9 +72,9 @@ public sealed class WorldService(
     }
 
     /// <summary>
-    /// The player takes a portal of the district: a player in a trade or with a shop stays where it is; the portal leads where
-    /// the map says, from the start point the map says (<see cref="MazeAdmission.CheckWay"/>), and then asks what the location
-    /// asks.
+    /// The player takes a portal of the district: a player in a trade, with a shop or waiting in the matching stays where it
+    /// is; the portal leads where the map says, from the start point the map says (<see cref="MazeAdmission.CheckWay"/>), and
+    /// then asks what the location asks.
     /// </summary>
     public async ValueTask OnHandleAsync(ServiceHandleContext context, WorldEnterRequest request)
     {
@@ -84,7 +85,7 @@ public sealed class WorldService(
             return;
         }
 
-        if (RefusedBusy(context.Player, opcode))
+        if (await RefusedBusyAsync(context.Player, opcode) || Gone(context.Player))
         {
             return;
         }
@@ -111,12 +112,17 @@ public sealed class WorldService(
 
     /// <summary>
     /// A player in a trade or with a shop open stays where it is: its exchange or its shop would end with its connection, and
-    /// the other side would be told that the player had logged out. It is answered with the line of a change of world that
-    /// failed.
+    /// the other side would be told that the player had logged out. So does a player waiting in the matching: it would leave
+    /// the wait with its connection. It is answered with the line of a change of world that failed.
     /// </summary>
-    private bool RefusedBusy(Entity player, MessageOpcode request)
+    private async ValueTask<bool> RefusedBusyAsync(Entity player, MessageOpcode request)
     {
-        if (!world.IsAlive(player) || !trades.IsBusy(player))
+        if (!world.IsAlive(player))
+        {
+            return false;
+        }
+
+        if (!trades.IsBusy(player) && !await IsWaitingAsync(player))
         {
             return false;
         }
@@ -125,6 +131,16 @@ public sealed class WorldService(
 
         return true;
     }
+
+    private async ValueTask<bool> IsWaitingAsync(Entity player)
+    {
+        return matching is not null && world.TryGet<ActorComponent>(player, out var actor) && await matching.IsWaitingAsync(actor.Identifier);
+    }
+
+    /// <summary>
+    /// Whether the player has left or been told to go elsewhere while the request waited for the database.
+    /// </summary>
+    private bool Gone(Entity player) => !world.IsAlive(player) || changes.IsLeaving(player);
 
     /// <summary>
     /// Whether the party of the player, of more than one, plays the maze now.

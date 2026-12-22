@@ -32,6 +32,14 @@ public interface ILeagueRoster
 }
 
 /// <summary>
+/// Who waits for a party in the auto matching, from the start of the wait until the group becomes a party or falls apart.
+/// </summary>
+public interface IMatchingRoster
+{
+    ValueTask<bool> IsWaitingAsync(int person);
+}
+
+/// <summary>
 /// Who has the other in their friend list or block list.
 /// </summary>
 public interface IPersonRelations

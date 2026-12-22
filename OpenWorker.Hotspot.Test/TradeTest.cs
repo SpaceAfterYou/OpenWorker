@@ -45,6 +45,11 @@ public sealed class TradeTest
     private const int Permit = 730000001;
     private const int PermitKind = 182701;
 
+    private sealed class Waiting(int person) : IMatchingRoster
+    {
+        public ValueTask<bool> IsWaitingAsync(int other) => ValueTask.FromResult(other == person);
+    }
+
     private sealed class NobodyBlocked : IPersonRelations
     {
         public ValueTask<bool> IsFriendAsync(int person, int other) => ValueTask.FromResult(false);
@@ -513,16 +518,20 @@ public sealed class TradeTest
     }
 
     /// <summary>
-    /// A player in a trade or with a shop open takes no portal and picks no maze: it is answered with the line of a change of
-    /// world that failed, before anything of the portal is looked at, and its trade and its shop stand.
+    /// A player in a trade, with a shop open or waiting in the matching takes no portal and picks no maze: it is answered
+    /// with the line of a change of world that failed, before anything of the portal is looked at, and its trade and its
+    /// shop stand.
     /// </summary>
     [TestMethod]
-    public async Task APlayerInATradeOrWithAShopIsNotSentThroughAPortal()
+    public async Task APlayerInATradeWithAShopOrInTheMatchingIsNotSentThroughAPortal()
     {
         using var market = new Market();
+        var waiter = market.Join(gold: 0);
 
-        // The service has nothing but the trades to ask: reaching anything else would throw.
-        var service = new WorldService(market.District.Ecs, null!, null!, null!, null!, null!, new ServerChanges(market.District.Ecs, TimeProvider.System), market.Trades);
+        // The service has nothing but the trades and the matching to ask: reaching anything else would throw.
+        var service = new WorldService(
+            market.District.Ecs, null!, null!, null!, null!, null!, new ServerChanges(market.District.Ecs, TimeProvider.System), market.Trades,
+            matching: new Waiting(waiter.Actor));
 
         var trader = market.Join(gold: 0);
         var partner = market.Join(gold: 0);
@@ -534,7 +543,7 @@ public sealed class TradeTest
         await market.Send(owner, OpenShop(permit, cloth));
         await WaitForAsync(partner, TradeOpcode.Request);
 
-        foreach (var player in new[] { trader, owner })
+        foreach (var player in new[] { trader, owner, waiter })
         {
             var context = new ServiceHandleContext(player.Entity, CancellationToken.None);
 
