@@ -837,6 +837,7 @@ public sealed partial class MazeBuffs
 
             BuffRules.ClearOnDeath(book, _catalog, Carrier(carrier), _changes);
             _creatures.Services?.Wear?.Died(carrier);
+            _creatures.AnswerDeath(carrier);
         }
         else
         {

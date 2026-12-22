@@ -443,7 +443,7 @@ public static class OptionRules
     /// <summary>
     /// Whether the status is something that happens once, when the option works.
     /// </summary>
-    public static bool IsInstant(OptionStatus status) => status is OptionStatus.Health or OptionStatus.Stamina or OptionStatus.SoulVapor;
+    public static bool IsInstant(OptionStatus status) => status is OptionStatus.Health or OptionStatus.Stamina or OptionStatus.SoulVapor or OptionStatus.Revival;
 
     /// <summary>
     /// Whether the server does what the status says.

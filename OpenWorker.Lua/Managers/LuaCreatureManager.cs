@@ -1563,6 +1563,7 @@ public sealed partial class LuaCreatureManager
 
         Buffs?.OnDeath(victim);
         Services?.Wear?.Died(victim);
+        AnswerDeath(victim);
     }
 
     /// <summary>

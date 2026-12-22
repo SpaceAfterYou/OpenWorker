@@ -44,6 +44,7 @@ public sealed class OptionEffectsFightTest
     private const short OnKilled = 1066;
     private const short OnDashed = 1067;
     private const short OnEvaded = 1068;
+    private const short OnFallen = 1069;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -65,7 +66,8 @@ public sealed class OptionEffectsFightTest
         Option(HealOnMissed, OptionCondition.AttackMissed, OptionStatus.Health, 1),
         Option(OnKilled, OptionCondition.Killed, OptionStatus.Defense, 30000),
         Option(OnDashed, OptionCondition.Dashes, OptionStatus.MoveSpeed, 5000),
-        Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000));
+        Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000),
+        Option(OnFallen, OptionCondition.Died, OptionStatus.Revival, 1));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -245,6 +247,20 @@ public sealed class OptionEffectsFightTest
         maze.Ran(player, 100);
 
         CollectionAssert.AreEqual(new[] { OnDashed }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task APlayerWhoseGearRevivesGetsUpAtTheNextStepAfterFalling() => WithArenaAsync([OnFallen], (options, maze, player, monster) =>
+    {
+        maze.Creatures.Fell(player);
+
+        Assert.IsFalse(maze.Creatures.Vitals.IsAlive(player), "The fall comes first.");
+
+        maze.Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.IsTrue(maze.Creatures.Vitals.IsAlive(player));
 
         return Task.CompletedTask;
     });

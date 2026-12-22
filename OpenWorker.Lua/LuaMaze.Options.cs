@@ -69,6 +69,8 @@ public partial class LuaMaze
             return;
         }
 
+        creatureManager.RaiseByOptions();
+
         for (var index = 0; index < _members.Count && !Closed; index++)
         {
             if (_members[index] is { Loaded: true, Gone: false } member && options.Expire(member.Player, Clock.Time))

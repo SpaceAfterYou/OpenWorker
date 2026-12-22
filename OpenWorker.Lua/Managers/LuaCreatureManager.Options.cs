@@ -3,6 +3,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Hotspot.Modules.Items.Types;
+using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 
 namespace OpenWorker.Lua.Managers;
@@ -12,6 +13,11 @@ namespace OpenWorker.Lua.Managers;
 /// </summary>
 public sealed partial class LuaCreatureManager
 {
+    /// <summary>
+    /// The fallen whose gear gets them up: they rise at the next step of the maze.
+    /// </summary>
+    private readonly List<Entity> _rising = [];
+
     /// <summary>
     /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work.
     /// </summary>
@@ -42,6 +48,33 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// A player has fallen: the options of its gear that answer to that work.
+    /// </summary>
+    internal void AnswerDeath(Entity player)
+    {
+        if (Services is { Options: { Any: true } options })
+        {
+            ApplyOptions(player, options.Answer(player, OptionCondition.Died, player, Time));
+        }
+    }
+
+    /// <summary>
+    /// The fallen whose gear gets them up stand again, as one who comes back by itself does.
+    /// </summary>
+    internal void RaiseByOptions()
+    {
+        foreach (var player in _rising)
+        {
+            if (ecs.IsAlive(player))
+            {
+                Revive(player, ReviveType.Auto, ecs.Get<ActorComponent>(player).Identifier);
+            }
+        }
+
+        _rising.Clear();
+    }
+
+    /// <summary>
     /// Does what the options that worked ask for: the player is told the stats that changed and gets the current values given
     /// back. A player who has fallen gets none.
     /// </summary>
@@ -59,6 +92,13 @@ public sealed partial class LuaCreatureManager
 
         foreach (var act in acts)
         {
+            if (act.Status == OptionStatus.Revival)
+            {
+                _rising.Add(player);
+
+                continue;
+            }
+
             var amount = (int)act.Value;
 
             if (amount <= 0 || !Vitals.IsAlive(player))
