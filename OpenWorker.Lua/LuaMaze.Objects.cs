@@ -138,7 +138,7 @@ public partial class LuaMaze
 
         foreach (var box in Batch.EventBox.InterActions.DistinctBy(e => e.Id))
         {
-            if (!Progress.TryGetInteraction(box.Id, out var value) || !interactions.TryGet(box.Interaction, out var row))
+            if (!Progress.TryGetInteraction(box.Id, out var value) || !interactions.TryGet(box.Interaction, out var row) || IsCubeOfTheWorld(row))
             {
                 continue;
             }
@@ -175,6 +175,12 @@ public partial class LuaMaze
         if (Find(player)?.Objects is { } objects && objects.TryGetValue(box, out value))
         {
             return true;
+        }
+
+        if (RowOf(box) is { } row && IsCubeOfTheWorld(row))
+        {
+            value = default;
+            return false;
         }
 
         return Progress.TryGetInteraction(box, out value);
