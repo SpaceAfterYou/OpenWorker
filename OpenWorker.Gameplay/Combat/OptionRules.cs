@@ -446,9 +446,14 @@ public static class OptionRules
     public static bool IsInstant(OptionStatus status) => status is OptionStatus.Health or OptionStatus.Stamina or OptionStatus.SoulVapor or OptionStatus.Revival;
 
     /// <summary>
+    /// Whether the client is told of the effect when it starts and when its time starts again.
+    /// </summary>
+    public static bool IsTold(OptionStatus status) => status == OptionStatus.SuperArmorDefense;
+
+    /// <summary>
     /// Whether the server does what the status says.
     /// </summary>
-    public static bool IsBuilt(OptionStatus status) => StatEffect(status) != 0 || status == OptionStatus.Cooldown || IsInstant(status);
+    public static bool IsBuilt(OptionStatus status) => StatEffect(status) != 0 || status == OptionStatus.Cooldown || IsInstant(status) || IsTold(status);
 
     /// <summary>
     /// The statuses that change a stat of the player, as the table of stat effects numbers them, or zero for a status that is not

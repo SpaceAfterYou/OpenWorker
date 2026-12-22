@@ -33,9 +33,10 @@ public enum OptionInvoke : byte
 
 /// <summary>
 /// What an option that worked asks of the one who has the place of the player: something that happens once, which the book of
-/// options does not hold (a current value given back).
+/// options does not hold (a current value given back), or what is to be told about an effect the book holds.
 /// </summary>
-public readonly record struct OptionAct(OptionStatus Status, float Value);
+/// <param name="Life">How long the effect lasts, in milliseconds, for one the client is told of.</param>
+public readonly record struct OptionAct(OptionStatus Status, float Value, int Life = 0);
 
 /// <summary>
 /// What an event made the options of gear do: whether a stat of the player changed (its stats are worked out and told again),
@@ -231,6 +232,12 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
                 if (held.Until is not null)
                 {
                     held.Until = now + TimeSpan.FromMilliseconds(held.Life);
+
+                    // The client counts the time down by itself, so it is told of the new one.
+                    if (OptionRules.IsTold(status))
+                    {
+                        (acts ??= []).Add(new OptionAct(status, held.Value, held.Life));
+                    }
                 }
 
                 continue;
@@ -284,6 +291,11 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
             });
 
             changed |= OptionRules.StatEffect(status) != 0;
+
+            if (OptionRules.IsTold(status))
+            {
+                (acts ??= []).Add(new OptionAct(status, value, byClock ? row.Life : 0));
+            }
         }
 
         return new OptionOutcome(changed, cuts, acts);
@@ -340,6 +352,24 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
         }
 
         return outcome;
+    }
+
+    /// <summary>
+    /// What the effects of one status on the player add up to now: zero when it has none.
+    /// </summary>
+    public float Total(Entity player, OptionStatus status, TimeSpan now)
+    {
+        var total = 0f;
+
+        foreach (var effect in BookOf(player)?.Applied ?? [])
+        {
+            if (effect.Status == status && !(effect.Until <= now))
+            {
+                total += effect.Value;
+            }
+        }
+
+        return total;
     }
 
     /// <summary>

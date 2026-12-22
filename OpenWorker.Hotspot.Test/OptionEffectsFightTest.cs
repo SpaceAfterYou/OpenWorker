@@ -15,6 +15,9 @@ using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.World.Responses;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Hotspot.Modules.Skill.Enums;
+using OpenWorker.Hotspot.Modules.Skill.Responses;
 using OpenWorker.Lua;
 using OpenWorker.Lua.Ai;
 using OpenWorker.Lua.Managers;
@@ -45,6 +48,7 @@ public sealed class OptionEffectsFightTest
     private const short OnDashed = 1067;
     private const short OnEvaded = 1068;
     private const short OnFallen = 1069;
+    private const short ArmouredOnDamaged = 1070;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -67,7 +71,8 @@ public sealed class OptionEffectsFightTest
         Option(OnKilled, OptionCondition.Killed, OptionStatus.Defense, 30000),
         Option(OnDashed, OptionCondition.Dashes, OptionStatus.MoveSpeed, 5000),
         Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000),
-        Option(OnFallen, OptionCondition.Died, OptionStatus.Revival, 1));
+        Option(OnFallen, OptionCondition.Died, OptionStatus.Revival, 1),
+        Option(ArmouredOnDamaged, OptionCondition.Damaged, OptionStatus.SuperArmorDefense, 2000));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -264,4 +269,33 @@ public sealed class OptionEffectsFightTest
 
         return Task.CompletedTask;
     });
+
+    [TestMethod]
+    public Task AnOptionOfSuperArmourArmoursThePlayerForItsTimeAndTellsItsClient() => WithArenaAsync([ArmouredOnDamaged], (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0f, 0f, 500f, 500f, 0f, DamageRate: 1f);
+        var connection = new RecordingConnection();
+
+        maze.Ecs.Set(player, new ServerSessionComponent(connection));
+
+        Assert.AreEqual(DefenseType.Normal, maze.Creatures.DefenseOfPlayer(player));
+
+        maze.Creatures.HitPlayers(maze.Creatures.BodyOf(monster)!, 0, blow, [player]);
+
+        Assert.AreEqual(DefenseType.SuperArmor, maze.Creatures.DefenseOfPlayer(player));
+
+        bool Told() => connection.Frames.Select(PlayerFrame.Open).Any(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.SkillDefenceType));
+
+        Assert.IsTrue(SpinWait.SpinUntil(Told, TimeSpan.FromSeconds(2)), "The client is told of its armour.");
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public void TheDefenceOfAnActorIsToldWithItsTimeInSeconds()
+    {
+        var bytes = WireBytes.Of(new SkillDefenceTypeResponse { Actor = 100, Defense = CreatureDefenseType.SuperArmor, Time = 2f });
+
+        CollectionAssert.AreEqual(new byte[] { 100, 0, 0, 0, 2, 0, 0, 0, 0x40 }, bytes);
+    }
 }

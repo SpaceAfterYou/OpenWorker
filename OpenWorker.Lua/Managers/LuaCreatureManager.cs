@@ -1862,7 +1862,7 @@ public sealed partial class LuaCreatureManager
     {
         var frames = PlayerFrames?.Invoke(player) ?? DefenseType.Normal;
 
-        return Buffs?.DefenseOf(player, frames) ?? frames;
+        return WithOptions(player, Buffs?.DefenseOf(player, frames) ?? frames);
     }
 
     /// <summary>

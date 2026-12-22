@@ -27,9 +27,10 @@ public readonly partial struct SkillDefenceTypeResponse : IResponseHotspotMessag
     public CreatureDefenseType Defense { get; init; }
 
     /// <summary>
-    /// TODO: Research.
+    /// How long the defence lasts, in seconds: the client counts it down and then goes back to the usual one. Zero or less
+    /// lasts until another is told.
     /// </summary>
-    public float DamageAbsorptionFactor { get; init; }
+    public float Time { get; init; }
 
 #endregion Message: Body
 }

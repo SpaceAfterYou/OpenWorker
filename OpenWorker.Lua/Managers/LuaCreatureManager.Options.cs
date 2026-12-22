@@ -5,6 +5,9 @@ using OpenWorker.Gameplay.Combat;
 using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
+using OpenWorker.Hotspot.Modules.Skill.Enums;
+using OpenWorker.Hotspot.Modules.Skill.Responses;
+using OpenWorker.Hotspot;
 
 namespace OpenWorker.Lua.Managers;
 
@@ -75,6 +78,16 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// The defence of a player with what the options of its gear hold on it: super armour over a player that has no better.
+    /// </summary>
+    private DefenseType WithOptions(Entity player, DefenseType defense)
+    {
+        return defense == DefenseType.Normal && Services is { Options: { Any: true } options } && options.Total(player, OptionStatus.SuperArmorDefense, Time) > 0f
+            ? DefenseType.SuperArmor
+            : defense;
+    }
+
+    /// <summary>
     /// Does what the options that worked ask for: the player is told the stats that changed and gets the current values given
     /// back. A player who has fallen gets none.
     /// </summary>
@@ -95,6 +108,22 @@ public sealed partial class LuaCreatureManager
             if (act.Status == OptionStatus.Revival)
             {
                 _rising.Add(player);
+
+                continue;
+            }
+
+            // The player alone is told: its own client shows the armour and counts its time down.
+            if (act.Status == OptionStatus.SuperArmorDefense)
+            {
+                if (ecs.IsAlive(player) && ecs.TryGet<ServerSessionComponent>(player, out var session))
+                {
+                    session.Send(new SkillDefenceTypeResponse
+                    {
+                        Actor = ecs.Get<ActorComponent>(player),
+                        Defense = CreatureDefenseType.SuperArmor,
+                        Time = act.Life / 1000f
+                    });
+                }
 
                 continue;
             }
