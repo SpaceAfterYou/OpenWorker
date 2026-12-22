@@ -324,7 +324,7 @@ public sealed class BuffTest
             var connection = new RecordingConnection();
             var player = Player(world, connection);
 
-            world.Add(player, new SkillCooldownComponent { Groups = new Dictionary<int, TimeSpan> { [1] = TimeSpan.FromSeconds(30) }, Global = TimeSpan.FromSeconds(5) });
+            world.Add(player, new SkillCooldownComponent { Groups = new Dictionary<int, SkillCooldown> { [1] = new SkillCooldown(TimeSpan.Zero, TimeSpan.FromSeconds(30)) }, Global = TimeSpan.FromSeconds(5) });
 
             var maze = Maze(world, player);
 
