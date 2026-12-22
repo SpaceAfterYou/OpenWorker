@@ -24,6 +24,34 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// The effects the options of the gear put on the players end when their time is out; a player whose stats changed with it is
+    /// told them.
+    /// </summary>
+    private void StepOptions()
+    {
+        if (creatureManager.Services is not { Options: { Any: true } options } services)
+        {
+            return;
+        }
+
+        for (var index = 0; index < _members.Count && !Closed; index++)
+        {
+            if (_members[index] is { Loaded: true, Gone: false } member && options.Expire(member.Player, Clock.Time))
+            {
+                services.Stats?.Send(member.Player);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A player leaves the maze: what the options of its gear put on it stays behind.
+    /// </summary>
+    private void LeaveOptions(Entity player)
+    {
+        creatureManager.Services?.Options?.Leave(player);
+    }
+
+    /// <summary>
     /// The buffs of the players and monsters of the maze, for whatever gives one outside the attacks of a skill.
     /// </summary>
     [LuaIgnoreMember]

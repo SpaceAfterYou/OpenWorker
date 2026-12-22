@@ -213,6 +213,7 @@ public partial class LuaMaze(
             member.Chains.Clear();
             member.Playback = null;
             _buffs.Detach(member.Player);
+            LeaveOptions(member.Player);
         }
 
         RemoveSceneAttacker();
@@ -312,6 +313,7 @@ public partial class LuaMaze(
         _members.Remove(member);
         creatureManager.Detach(player);
         _buffs.Detach(player);
+        LeaveOptions(player);
 
         // The others do not wait for a player who is gone.
         _portalWait?.Remove(player);
@@ -395,6 +397,7 @@ public partial class LuaMaze(
         }
 
         _buffs.Step((float)elapsed.TotalSeconds);
+        StepOptions();
 
         creatureManager.Step(elapsed);
         StepHealthMarks();
