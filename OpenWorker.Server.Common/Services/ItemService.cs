@@ -22,11 +22,11 @@ public sealed class ItemService(
     ItemUseService use,
     IPlayerAudience audience,
     AppearanceManager appearances,
+    QuickSlots quickSlots,
+    HandlerExecutor errors,
     HiddenEventCounter? hiddenEvents = null,
     SocialItems? socialItems = null,
-    OpenTitleManager? openTitles = null,
-    QuickSlots? quickSlots = null,
-    HandlerExecutor? errors = null)
+    OpenTitleManager? openTitles = null)
     : ItemServiceBase(world, inventory, use, appearances, quickSlots, errors)
 {
     protected override ushort MoveHeldBack(Entity player, MoveItemValue src, MoveItemValue dest)

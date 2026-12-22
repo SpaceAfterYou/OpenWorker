@@ -26,8 +26,8 @@ public abstract class ItemServiceBase(
     InventoryService inventory,
     ItemUseService use,
     AppearanceManager appearances,
-    QuickSlots? quickSlots = null,
-    HandlerExecutor? errors = null) :
+    QuickSlots quickSlots,
+    HandlerExecutor errors) :
     IHotspotHandler<ItemInventoryInfoRequest>,
     IHotspotHandler<ItemBankInfoRequest>,
     IHotspotHandler<ItemMoveRequest>,
@@ -257,7 +257,7 @@ public abstract class ItemServiceBase(
             return ValueTask.CompletedTask;
         }
 
-        var update = quickSlots?.SetCards(context.Player, request.Cards) ?? QuickSlotUpdate.Refused;
+        var update = quickSlots.SetCards(context.Player, request.Cards);
 
         Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
 
@@ -276,7 +276,7 @@ public abstract class ItemServiceBase(
             return ValueTask.CompletedTask;
         }
 
-        var update = quickSlots?.SetItems(context.Player, request.Items) ?? QuickSlotUpdate.Refused;
+        var update = quickSlots.SetItems(context.Player, request.Items);
 
         Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotItemResponse { Items = bag.QuickSlotItems });
 
@@ -301,7 +301,7 @@ public abstract class ItemServiceBase(
         // The last, for it may close the session.
         if (update == QuickSlotUpdate.Refused)
         {
-            errors?.Charge(player, opcode, HandlerErrorReason.Violation);
+            errors.Charge(player, opcode, HandlerErrorReason.Violation);
         }
     }
 
