@@ -26,7 +26,8 @@ public sealed partial class LuaCreatureManager
     private readonly List<Entity> _rising = [];
 
     /// <summary>
-    /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work.
+    /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work, those for a
+    /// player caught in the air or on the ground among them.
     /// </summary>
     private void AnswerOptions(Entity player, Entity attacker, in DamageResult result)
     {
@@ -35,7 +36,22 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        ApplyOptions(player, options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage), attacker);
+        CombatStats Stats() => tables.GetPlayer(ecs, player);
+
+        var outcome = options.AnswerBlowTaken(player, result.Flags, attacker, Time, Stats, result.Damage);
+
+        // How the player was when the blow came: the throw of this blow is not dealt yet.
+        if (IsInTheAir(player))
+        {
+            outcome = outcome.And(options.Answer(player, OptionCondition.KnockedBack, attacker, Time, Stats, result.Damage));
+        }
+
+        if (IsLying(player))
+        {
+            outcome = outcome.And(options.Answer(player, OptionCondition.KnockedDown, attacker, Time, Stats, result.Damage));
+        }
+
+        ApplyOptions(player, outcome, attacker);
     }
 
     /// <summary>

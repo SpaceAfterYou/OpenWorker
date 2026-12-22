@@ -52,6 +52,7 @@ public sealed class OptionEffectsFightTest
     private const short ReflectsOnDamaged = 1071;
     private const short StrongerOnLanded = 1072;
     private const short StrongerOnMissed = 1073;
+    private const short OnCaughtInTheAir = 1074;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -78,7 +79,8 @@ public sealed class OptionEffectsFightTest
         Option(ArmouredOnDamaged, OptionCondition.Damaged, OptionStatus.SuperArmorDefense, 2000),
         Option(ReflectsOnDamaged, OptionCondition.Damaged, OptionStatus.Reflection, 1),
         Option(StrongerOnLanded, OptionCondition.AttackLands, OptionStatus.DamageRate, 5000),
-        Option(StrongerOnMissed, OptionCondition.AttackMissed, OptionStatus.DamageRate, 5000));
+        Option(StrongerOnMissed, OptionCondition.AttackMissed, OptionStatus.DamageRate, 5000),
+        Option(OnCaughtInTheAir, OptionCondition.KnockedBack, OptionStatus.Defense, 0));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -347,5 +349,23 @@ public sealed class OptionEffectsFightTest
         }
 
         Assert.IsGreaterThan(plain * 5, most);
+    });
+
+    [TestMethod]
+    public Task ABlowThatCatchesThePlayerInTheAirWorksTheOptionsThatNameAKnockBack() => WithArenaAsync([OnCaughtInTheAir], (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0f, 0f, 500f, 500f, 0f, DamageRate: 1f);
+        var body = maze.Creatures.BodyOf(monster)!;
+
+        maze.Creatures.HitPlayers(body, 0, blow, [player]);
+
+        Assert.IsEmpty(options.BookOf(player)?.Applied ?? []);
+
+        maze.Ecs.Add(player, PlayerStance.Thrown(maze.Clock.Time, ReactionKind.LaunchUp, 100f, default));
+        maze.Creatures.HitPlayers(body, 0, blow, [player]);
+
+        CollectionAssert.AreEqual(new[] { OnCaughtInTheAir }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        return Task.CompletedTask;
     });
 }
