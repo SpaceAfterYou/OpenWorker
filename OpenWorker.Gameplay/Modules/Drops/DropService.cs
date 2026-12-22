@@ -62,7 +62,8 @@ public sealed partial class DropService(
     ItemUseService? use = null,
     HiddenEventCounter? hiddenEvents = null,
     ILogger<DropService>? logger = null,
-    CombatTables? combat = null)
+    CombatTables? combat = null,
+    IGoldPickup? goldPickup = null)
 {
     public const int GoldObject = 800000001;
     public const int SoulObject = 800000002;
@@ -429,7 +430,7 @@ public sealed partial class DropService(
 
         var taken = drop.ObjectId switch
         {
-            GoldObject => (added = inventory.AddUpToLimit(player, ShopCurrency.Gold, drop.Count, MoneyEarnFlow.PickUp)) >= 0,
+            GoldObject => (added = inventory.AddUpToLimit(player, ShopCurrency.Gold, (long)drop.Count + (goldPickup?.Gathered(player, drop.Count) ?? 0), MoneyEarnFlow.PickUp)) >= 0,
             BattlePointObject => inventory.AddUpToLimit(player, ShopCurrency.Bp, drop.Count) >= 0,
             EtherObject => (added = inventory.AddUpToLimit(player, ShopCurrency.Ether, drop.Count)) >= 0,
             SoulObject => Gain(player, drop.Count),

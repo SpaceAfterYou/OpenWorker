@@ -59,6 +59,35 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// The player picks money up: the options of its gear that name it work, and may add to it.
+    /// </summary>
+    /// <returns>The money they add.</returns>
+    [LuaIgnoreMember]
+    public int Gathered(Entity player, int gold)
+    {
+        if (!Started || Find(player) is null || creatureManager.Services is not { Options: { Any: true } options })
+        {
+            return 0;
+        }
+
+        var outcome = options.Answer(player, OptionCondition.GainsGold, player, Clock.Time, () => combat.GetPlayer(Ecs, player), gold);
+
+        creatureManager.ApplyOptions(player, outcome);
+
+        var added = 0;
+
+        foreach (var act in outcome.Acts ?? [])
+        {
+            if (act.Status == OptionStatus.Gold)
+            {
+                added += Math.Max(0, (int)act.Value);
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>
     /// The effects the options of the gear put on the players end when their time is out; a player whose stats changed with it is
     /// told them.
     /// </summary>

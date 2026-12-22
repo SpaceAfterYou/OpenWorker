@@ -53,6 +53,7 @@ public sealed class OptionEffectsFightTest
     private const short StrongerOnLanded = 1072;
     private const short StrongerOnMissed = 1073;
     private const short OnCaughtInTheAir = 1074;
+    private const short MoreGold = 1075;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -80,7 +81,8 @@ public sealed class OptionEffectsFightTest
         Option(ReflectsOnDamaged, OptionCondition.Damaged, OptionStatus.Reflection, 1),
         Option(StrongerOnLanded, OptionCondition.AttackLands, OptionStatus.DamageRate, 5000),
         Option(StrongerOnMissed, OptionCondition.AttackMissed, OptionStatus.DamageRate, 5000),
-        Option(OnCaughtInTheAir, OptionCondition.KnockedBack, OptionStatus.Defense, 0));
+        Option(OnCaughtInTheAir, OptionCondition.KnockedBack, OptionStatus.Defense, 0),
+        Option(MoreGold, OptionCondition.GainsGold, OptionStatus.Gold, 1));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -365,6 +367,14 @@ public sealed class OptionEffectsFightTest
         maze.Creatures.HitPlayers(body, 0, blow, [player]);
 
         CollectionAssert.AreEqual(new[] { OnCaughtInTheAir }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task AnOptionOfGoldAddsToTheMoneyThePlayerPicksUp() => WithArenaAsync([MoreGold], (options, maze, player, monster) =>
+    {
+        Assert.AreEqual(7, maze.Gathered(player, 100));
 
         return Task.CompletedTask;
     });
