@@ -136,6 +136,41 @@ public sealed class CutsceneWatchTest
     }
 
     [TestMethod]
+    public void APlayerWhoWatchedEarlierAndLeavesWhileTheScriptHoldsTheMazeLetsItStay()
+    {
+        using var maze = new Maze();
+        var player = maze.Player();
+
+        maze.Watch.Start(player, "one");
+        maze.Watch.Skip(player);
+        maze.Step();
+
+        // The script holds the maze for a cinematic of its own.
+        maze.Held = true;
+        maze.Told.Clear();
+
+        maze.Watch.Remove(player);
+
+        Assert.IsEmpty(maze.Told);
+        Assert.IsTrue(maze.Held);
+    }
+
+    [TestMethod]
+    public void AskingAgainForTheCutsceneBeingWatchedDoesNotGiveItAnotherMinute()
+    {
+        using var maze = new Maze();
+        var player = maze.Player();
+
+        maze.Watch.Start(player, "one");
+        maze.Step(CutsceneWatch.Limit - TimeSpan.FromSeconds(1));
+        maze.Watch.Start(player, "one");
+        maze.Told.Clear();
+        maze.Step(TimeSpan.FromSeconds(2));
+
+        CollectionAssert.AreEqual(new[] { $"unshield {player.Id}", "release", "over one", "ended" }, maze.Told);
+    }
+
+    [TestMethod]
     public void TheScriptHearsACutsceneOnceAndOnlyFromAMazeThatWasHeld()
     {
         using var maze = new Maze();

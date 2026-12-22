@@ -87,7 +87,8 @@ public sealed class CutsceneWatch(Func<TimeSpan> time, CutsceneWatch.IHost host)
     private bool _playing;
 
     /// <summary>
-    /// The client of the player plays the cutscene of this name. One who plays another already is watching this one now.
+    /// The client of the player plays the cutscene of this name. One who plays another already is watching this one now; one who
+    /// asks again for the cutscene it is watching does not get another minute.
     /// </summary>
     public void Start(Entity player, string name)
     {
@@ -100,6 +101,10 @@ public sealed class CutsceneWatch(Func<TimeSpan> time, CutsceneWatch.IHost host)
         {
             watcher = new Watcher();
             _watchers.Add(player, watcher);
+        }
+        else if (watcher.Name == name && watcher.End > TimeSpan.Zero)
+        {
+            return;
         }
 
         watcher.Name = name;
@@ -123,11 +128,12 @@ public sealed class CutsceneWatch(Func<TimeSpan> time, CutsceneWatch.IHost host)
     }
 
     /// <summary>
-    /// The player has left the maze: the others do not wait for their cutscene.
+    /// The player has left the maze: the others do not wait for their cutscene. One who watched none changes nothing, so a maze
+    /// its script holds is not let go.
     /// </summary>
     public void Remove(Entity player)
     {
-        if (_watchers.Remove(player))
+        if (_watchers.Remove(player, out var watcher) && (watcher.Name.Length > 0 || watcher.Changed))
         {
             Change();
         }
