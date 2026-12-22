@@ -469,6 +469,20 @@ public static class BuffRules
     }
 
     /// <summary>
+    /// Takes a buff away from its carrier by its number, without what it calls when it runs out. A buff that stands side by
+    /// side with those of other givers stays, for whoever takes it names no giver.
+    /// </summary>
+    public static void Take(BuffBook book, BuffCatalog catalog, int buff, in BuffCarrier carrier, List<BuffChange> changes)
+    {
+        var index = book.IndexOf((ushort)buff);
+
+        if (index >= 0 && book.Active[index].Definition.Effect != BuffEffect.PerOwner)
+        {
+            Remove(book, catalog, index, false, carrier, changes);
+        }
+    }
+
+    /// <summary>
     /// Lets time pass for the buffs of a carrier: the ones that wait begin, the ones that hurt or give back act at their
     /// ticks, and the ones that run out end and call what follows them.
     /// </summary>

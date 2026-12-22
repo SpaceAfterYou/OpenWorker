@@ -12,4 +12,6 @@ public sealed class DistrictItemBuffs(DistrictBuffs buffs) : IItemField
     public ItemPlace PlaceOf(Entity player) => ItemPlace.District;
 
     public bool GiveBuff(Entity player, int buff) => buffs.Give(player, buff);
+
+    public void TakeBuff(Entity player, int buff) => buffs.Take(player, buff);
 }

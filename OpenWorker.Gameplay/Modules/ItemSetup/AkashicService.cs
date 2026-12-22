@@ -23,7 +23,7 @@ namespace OpenWorker.Gameplay.Modules.ItemSetup;
 /// needs; a full card, or a material item, makes the card of a row of <c>tb_Akashic_Make</c> at an NPC; using a card puts it
 /// into the akashic record book of the person, one card per place of the book; and a card taken out of the book comes back
 /// into the bag, as the row of <c>tb_Akashic_Disassemble</c> says and for its price, with the experience it went in with, and
-/// leaves the quick slots that held it.
+/// leaves the quick slots that held it, with the buff it gave.
 /// </summary>
 /// <remarks>Runs on the world loop. Every refusal answers the request, so the dialog of the client never waits.</remarks>
 public sealed class AkashicService(
@@ -32,6 +32,7 @@ public sealed class AkashicService(
     ReadOnlyCollection<AkashicMakeRow> makes,
     ReadOnlyCollection<AkashicDisassembleRow> disassembles,
     ItemSetupAnswers answers,
+    QuickSlots quickSlots,
     QuestManager? quests = null)
 {
     /// <summary>The item does not fit the recipe: not its material, not full, wrong cards, nothing to gain.</summary>
@@ -243,7 +244,7 @@ public sealed class AkashicService(
         bag.Dirty?.Mark(PersonSections.AkashicRecords);
 
         // The client keeps the card in its own quick slots until it is told.
-        if (QuickSlots.Release(bag, record.Card))
+        if (quickSlots.Release(player, bag, record.Card))
         {
             answers.Send(player, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
         }

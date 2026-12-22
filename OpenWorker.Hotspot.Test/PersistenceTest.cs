@@ -434,6 +434,10 @@ public sealed class PersistenceTest
                 inventory.AkashicRecords.Records.Add(new AkashicRecord { Card = 381000101, Position = 139, Exp = 40 });
                 first.World.MarkDirty(player, PersonSections.AkashicRecords);
 
+                // The second card is not in the book.
+                inventory.QuickSlotCards = [381000101, 381000102, 0, 0, 0];
+                inventory.MarkChanged();
+
                 first.World.Set(player, new LevelComponent(12, 3_400));
                 first.World.MarkDirty(player, PersonSections.Level);
 
@@ -484,6 +488,7 @@ public sealed class PersistenceTest
             var card = world.Get<InventoryComponent>(back).Value!.AkashicRecords.Records.Single();
 
             Assert.AreEqual((381000101, 139, 40), (card.Card, card.Position, card.Exp), "the card of the akashic record book");
+            CollectionAssert.AreEqual(new[] { 381000101, 0, 0, 0, 0 }, world.Get<InventoryComponent>(back).Value!.QuickSlotCards, "a slot keeps only a card of the book");
 
             var wallet = world.Get<CurrencyComponent>(back);
 

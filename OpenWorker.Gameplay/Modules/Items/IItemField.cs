@@ -38,6 +38,13 @@ public interface IItemField
     /// there are no auras.
     /// </summary>
     bool GiveAura(Entity player, int aura) => false;
+
+    /// <summary>
+    /// Takes a buff away from the person by its number, when the person carries it here.
+    /// </summary>
+    void TakeBuff(Entity player, int buff)
+    {
+    }
 }
 
 /// <summary>

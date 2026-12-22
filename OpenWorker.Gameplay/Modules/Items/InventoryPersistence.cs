@@ -53,6 +53,12 @@ public sealed partial class InventoryPersistence(
         inventory.Dirty = dirty;
         inventory.AkashicRecords = records ?? new AkashicRecordBook();
 
+        // A server that reads no book cannot say which cards the slots may hold.
+        if (documents is not null)
+        {
+            QuickSlots.KeepBooked(inventory);
+        }
+
         if (rows.Count == 0)
         {
             dirty.Mark(PersonSections.Inventory);

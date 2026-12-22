@@ -40,12 +40,14 @@ public sealed class QuickSlots
     public const int ItemSlots = 2;
 
     private readonly InventoryService _inventory;
+    private readonly IItemField _field;
     private readonly RowIndex<int, AkashicRecordsRow> _cards;
     private readonly RowIndex<int, AkashicEffectRow> _effects;
 
-    public QuickSlots(InventoryService inventory, ReadOnlyCollection<AkashicRecordsRow> cards, ReadOnlyCollection<AkashicEffectRow> effects)
+    public QuickSlots(InventoryService inventory, ReadOnlyCollection<AkashicRecordsRow> cards, ReadOnlyCollection<AkashicEffectRow> effects, IItemField field)
     {
         _inventory = inventory;
+        _field = field;
         _cards = cards.IndexBy(e => e.Id);
         _effects = effects.IndexBy(e => e.Id);
     }
@@ -101,6 +103,15 @@ public sealed class QuickSlots
             return QuickSlotUpdate.Overlap;
         }
 
+        // A card whose slot gets something else, or nothing, takes its buff with it, also when it moves to another slot.
+        for (var slot = 0; slot < kept.Length && slot < bag.QuickSlotCards.Length; slot++)
+        {
+            if (bag.QuickSlotCards[slot] != kept[slot])
+            {
+                TakeBuffOf(player, bag.QuickSlotCards[slot]);
+            }
+        }
+
         bag.QuickSlotCards = kept;
         bag.MarkChanged();
 
@@ -152,20 +163,43 @@ public sealed class QuickSlots
     }
 
     /// <summary>
-    /// A card has left the book: the slots that held it are emptied. The slots are replaced, not edited, for what reads them
-    /// (the passive cards of a maze) reads them again when they change. False when no slot held the card.
+    /// A card has left the book: the slots that held it are emptied and its buff is taken away. The slots are replaced, not
+    /// edited, for what reads them (the passive cards of a maze) reads them again when they change. False when no slot held the
+    /// card.
     /// </summary>
-    public static bool Release(Inventory bag, int card)
+    public bool Release(Entity player, Inventory bag, int card)
     {
         if (card == 0 || Array.IndexOf(bag.QuickSlotCards, card) < 0)
         {
             return false;
         }
 
+        TakeBuffOf(player, card);
+
         bag.QuickSlotCards = [.. bag.QuickSlotCards.Select(e => e == card ? 0 : e)];
         bag.MarkChanged();
 
         return true;
+    }
+
+    /// <summary>
+    /// Empties the slots of the cards the book does not hold, for slots read from storage.
+    /// </summary>
+    public static void KeepBooked(Inventory bag)
+    {
+        if (bag.QuickSlotCards.Any(card => card != 0 && !bag.AkashicRecords.Records.Exists(e => e.Card == card)))
+        {
+            bag.QuickSlotCards = [.. bag.QuickSlotCards.Select(card => bag.AkashicRecords.Records.Exists(e => e.Card == card) ? card : 0)];
+            bag.MarkChanged();
+        }
+    }
+
+    private void TakeBuffOf(Entity player, int card)
+    {
+        if (_cards.TryGet(card, out var row) && row.Buff != 0)
+        {
+            _field.TakeBuff(player, row.Buff & ushort.MaxValue);
+        }
     }
 
     /// <summary>

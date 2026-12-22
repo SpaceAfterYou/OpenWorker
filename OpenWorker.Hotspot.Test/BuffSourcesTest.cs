@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Numerics;
 using Arch.Core;
+using OpenWorker.DistrictServer.Services;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
@@ -15,11 +16,15 @@ using OpenWorker.Gameplay.Modules.Boosters.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
+using OpenWorker.Hotspot.Messages.Abstractions;
+using OpenWorker.Hotspot.Modules.Movement.Responses;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Hotspot.Modules.Skill.Types;
 using OpenWorker.Lua;
+using OpenWorker.Server.Common;
 using OpenWorker.UpdateContent.Res.Rows;
+using OpenWorker.Wire;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -46,6 +51,7 @@ public sealed class BuffSourcesTest
     private const ushort ImmuneStun = 860;
     private const ushort FarBuff = 33001;
     private const ushort Station = 32001;
+    private const ushort Shared = 870;
 
     private const byte AttackShare = 34;
     private const byte MoveSpeedShare = 31;
@@ -77,6 +83,7 @@ public sealed class BuffSourcesTest
         Row(Blood, BuffKind.Buff, BuffEffect.Blood, 10000, value: 50),
         Row(Mirror, BuffKind.Debuff, BuffEffect.Reflection, 10000, value: 25),
         Row(Slayer, BuffKind.Buff, BuffEffect.BossAttackAdd, 10000, value: 50),
+        Row(Shared, BuffKind.Buff, BuffEffect.PerOwner, 10000),
         Row(FarBuff, BuffKind.Buff, BuffEffect.Stats, 0, stat: AttackShare, value: 5),
         Row(Station, BuffKind.Combined, BuffEffect.Stats, 2000, places: BuffDefinition.BattleZone, stat: AttackShare, value: 5)
     ]);
@@ -351,6 +358,105 @@ public sealed class BuffSourcesTest
         {
             World.Destroy(world);
         }
+    }
+
+    /// <summary>
+    /// A buff is taken away from a person by its number, and the person is told; a number it does not carry changes nothing,
+    /// and a buff that stands side by side with those of other givers stays.
+    /// </summary>
+    [TestMethod]
+    public void ABuffTakenByItsNumberIsGoneAndToldToThePerson()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var player = Player(world, 100, Vector3.Zero, connection: connection);
+            var maze = Maze(world, player, Manager());
+
+            Assert.IsTrue(maze.Buffs.Give(player, CardMight, player));
+            Assert.IsTrue(maze.Buffs.Give(player, Haste, player));
+            Assert.IsTrue(maze.Buffs.Give(player, Shared, player));
+
+            maze.Buffs.Take(player, Shared);
+            Assert.IsTrue(Has(world, player, Shared), "Whoever takes a buff by its number names no giver.");
+
+            maze.Buffs.Take(player, MazeOnly);
+            maze.Buffs.Take(player, CardMight);
+
+            Assert.IsFalse(Has(world, player, CardMight));
+            Assert.IsTrue(Has(world, player, Haste));
+
+            // Sending is queued: wait for the frame to be written.
+            PlayerFrame[] told = [];
+
+            for (var deadline = DateTime.UtcNow.AddSeconds(2); told.Length == 0 && DateTime.UtcNow < deadline; Thread.Sleep(5))
+            {
+                told = connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffDeleteBt)).ToArray();
+            }
+
+            Assert.HasCount(1, told);
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// An item takes a buff by its number away from a person in a district too, and the person is told.
+    /// </summary>
+    [TestMethod]
+    public void ABuffIsTakenByItsNumberInADistrictToo()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var connection = new RecordingConnection();
+            var player = Player(world, 100, Vector3.Zero, connection: connection);
+            var tables = new CombatTables(TestMazes.None<MonsterRow>(), TestMazes.None<StatusRow>(), TestMazes.None<SkillRow>(), TestMazes.None<CharacterInfoRow>());
+            var buffs = new DistrictBuffs(world, Manager(), new Unseen(), new PlayerStatsService(world, tables), TestMazes.Clock());
+            var field = new DistrictItemBuffs(buffs);
+
+            buffs.Enter(player);
+            Assert.IsTrue(field.GiveBuff(player, Anywhere));
+
+            field.TakeBuff(player, Anywhere);
+
+            Assert.IsFalse(Has(world, player, Anywhere));
+
+            // Sending is queued: wait for the frame to be written.
+            PlayerFrame[] told = [];
+
+            for (var deadline = DateTime.UtcNow.AddSeconds(2); told.Length == 0 && DateTime.UtcNow < deadline; Thread.Sleep(5))
+            {
+                told = connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)SkillOpcode.BuffDeleteBt)).ToArray();
+            }
+
+            Assert.HasCount(1, told);
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>Nobody else sees the player of this test.</summary>
+    private sealed class Unseen : IPlayerAudience
+    {
+        public void Chat<T>(Entity player, in T message) where T : IResponseHotspotMessage { }
+
+        public void Nearby<T>(Entity player, in T message) where T : struct, IResponseHotspotMessage, IWireWritable { }
+
+        public void NearbyToOthers<T>(Entity player, in T message) where T : IResponseHotspotMessage { }
+
+        public void Move(Entity player, in MovementMoveBtResponse message) { }
+
+        public void Relocate(Entity player, Vector3 position) { }
     }
 
     /// <summary>

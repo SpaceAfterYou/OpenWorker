@@ -128,7 +128,8 @@ internal sealed class ItemSetupFixture : IDisposable
             new ItemSocketService(Inventory, Load<SocketRow>("tb_Socket"), answers),
             new ItemUpgradeService(Inventory, Load<ReinforceRow>("tb_Reinforce"), chances, answers, Random, boosters: boosters),
             Akashic = new AkashicService(Inventory, Load<AkashicRecordsRow>("tb_Akashic_Records"), Load<AkashicMakeRow>("tb_Akashic_Make"),
-                Load<AkashicDisassembleRow>("tb_Akashic_Disassemble"), answers),
+                Load<AkashicDisassembleRow>("tb_Akashic_Disassemble"), answers,
+                new QuickSlots(Inventory, Load<AkashicRecordsRow>("tb_Akashic_Records"), new([]), new DistrictItemField())),
             new ItemBroachService(
                 Inventory,
                 places,
