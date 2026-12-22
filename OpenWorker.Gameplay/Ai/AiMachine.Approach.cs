@@ -211,6 +211,42 @@ public sealed partial class AiMachine
         }
     }
 
+    private void StartBattleMove()
+    {
+        if (Target is not { } target)
+        {
+            ClearTarget();
+            ChangeState(AiState.Wait);
+
+            return;
+        }
+
+        if (_host.IsMoving)
+        {
+            _host.StopMoving(true);
+        }
+
+        StopGaze();
+
+        GoRoundTarget(target, _settings.TargetDistanceMin, _settings.TargetDistanceMax, _settings.AngleMin, _settings.AngleMax);
+    }
+
+    private Vector3 PlaceAround(AiTarget target, float distanceMin, float distanceMax, float angleMin, float angleMax)
+    {
+        var away = new Vector2(_host.Position.X - target.Position.X, _host.Position.Y - target.Position.Y);
+
+        if (away.LengthSquared() < 1f)
+        {
+            away = AiMath.Direction(_host.Yaw + 180f);
+        }
+
+        var angle = RandomBetween(angleMin, angleMax) * (_random.Next(2) == 0 ? -1 : 1);
+        var distance = RandomBetween(distanceMin, distanceMax);
+        var around = AiMath.Rotate(Vector2.Normalize(away), angle) * Math.Max(distance, target.Radius + _host.Radius);
+
+        return new Vector3(target.Position.X + around.X, target.Position.Y + around.Y, target.Position.Z);
+    }
+
     /// <summary>
     /// A battle move ends when the monster has arrived, or when it has come no farther than <see cref="MoveProgress"/> in the
     /// last <see cref="MoveCheckTime"/> seconds: it stands blocked and chooses again.
