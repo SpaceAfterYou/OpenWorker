@@ -245,11 +245,22 @@ public abstract class ItemServiceBase(
     }
 
     /// <summary>
+    /// Whether the person may not set its cards where it stands. Its request gets no answer: the client sets nothing until it
+    /// is told the slots, so its dialog stays as it was.
+    /// </summary>
+    protected virtual bool CardSlotsLocked(Entity player) => false;
+
+    /// <summary>
     /// The player sets the cards of its quick slots. The client is shown the slots as they are kept; two cards of one effect
     /// come with its message, and a card the tables do not know counts against the budget of the session as well.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotCardRequest request)
     {
+        if (CardSlotsLocked(context.Player))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         if (inventory.InventoryOf(context.Player) is not { } bag)
         {
             Refuse(context.Player, request.Opcode);

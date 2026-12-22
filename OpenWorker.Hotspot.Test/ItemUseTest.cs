@@ -246,7 +246,7 @@ public sealed class ItemUseTest
         [
             TestRows.Build<TitleInfoRow>(("Id", 10), ("Type", (byte)TitleKind.Prefix), ("OpenCondition", OpenTitleManager.ByItemUse), ("OpenValue", potion.Id))
         ])));
-        var items = new ItemService(world, rig.Fixture.Inventory, rig.Use, new Audience(), null!, null!, null!, hidden, openTitles: titles);
+        var items = new ItemService(world, rig.Fixture.Inventory, rig.Use, new Audience(), null!, null!, null!, null!, null!, hidden, openTitles: titles);
 
         world.Add(player, new OpenTitleComponent { Person = 7, Book = new OpenTitleBook() }, new TitleComponent { Primary = 0, Secondary = 0 },
             new ServerSessionComponent(new RecordingConnection()));

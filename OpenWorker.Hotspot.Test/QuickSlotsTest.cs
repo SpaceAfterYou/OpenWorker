@@ -1,17 +1,23 @@
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using Arch.Core;
+using Microsoft.Extensions.Options;
 using OpenWorker.Channel;
+using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.ItemSetup;
+using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Shop.Components;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Hotspot.Enums;
 using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Modules.Items.Responses;
+using OpenWorker.Server.Common;
+using OpenWorker.Server.Common.Services;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Hotspot.Test;
@@ -40,6 +46,15 @@ public sealed class QuickSlotsTest
         protected override void ItemUsed(Entity player, ItemUseBtResponse notice)
         {
         }
+    }
+
+    private sealed class Field : IItemField
+    {
+        public bool InMaze { get; set; }
+
+        public ItemPlace PlaceOf(Entity player) => new(InMaze, true, true, false, false);
+
+        public bool GiveBuff(Entity player, int buff) => false;
     }
 
     /// <summary>
@@ -320,6 +335,42 @@ public sealed class QuickSlotsTest
 
         Assert.IsFalse(plain.Any(e => e.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickSlotCard)), "No slot held the card");
         Assert.AreSame(kept, rig.Bag.QuickSlotCards);
+    }
+
+    /// <summary>
+    /// In a maze only a game master sets its cards: the request of anyone else gets no answer and changes nothing, while its items
+    /// are set as everywhere; in a city everybody sets its cards.
+    /// </summary>
+    [TestMethod]
+    public async Task OnlyAGameMasterSetsItsCardsInAMaze()
+    {
+        using var rig = new Rig();
+
+        var place = new Field();
+        var items = new ItemService(rig.District.Ecs, rig.Inventory, null!, null!, null!, rig.Slots, rig.District.Errors, place,
+            new CommandAccess(rig.District.Ecs, Options.Create(new CommandOptions())));
+        var context = new ServiceHandleContext(rig.Player, CancellationToken.None);
+
+        await items.OnHandleAsync(context, new ItemUpdateQuickslotCardRequest(Rig.Reader([Card, 0, 0, 0, 0])));
+
+        Assert.AreEqual(Card, BinaryPrimitives.ReadInt32LittleEndian((await rig.NextAsync(1)).Single().Body), "A city lets everybody set its cards");
+
+        place.InMaze = true;
+
+        await items.OnHandleAsync(context, new ItemUpdateQuickslotCardRequest(Rig.Reader([Other, 0, 0, 0, 0])));
+        await items.OnHandleAsync(context, new ItemUpdateQuickslotItemRequest(Rig.Reader([Potion, 0])));
+
+        var told = (await rig.NextAsync(1)).Single();
+
+        Assert.IsTrue(told.Is(GroupOpcode.Item, (byte)ItemOpcode.UpdateQuickslotItem), "The request of a card gets no answer, the one of an item does");
+        CollectionAssert.AreEqual(new[] { Card, 0, 0, 0, 0 }, rig.Bag.QuickSlotCards);
+        Assert.AreEqual(0, rig.Faults, "A request the original drops is no fault");
+
+        rig.District.Ecs.Add(rig.Player, new AccessComponent(AccessLevel.GameMaster));
+
+        await items.OnHandleAsync(context, new ItemUpdateQuickslotCardRequest(Rig.Reader([Other, 0, 0, 0, 0])));
+
+        Assert.AreEqual(Other, BinaryPrimitives.ReadInt32LittleEndian((await rig.NextAsync(1)).Single().Body), "A game master sets its cards in a maze");
     }
 
     /// <summary>
