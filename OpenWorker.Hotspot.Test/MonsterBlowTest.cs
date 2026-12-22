@@ -9,6 +9,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
@@ -159,7 +160,8 @@ public sealed class MonsterBlowTest
         return (new ReadOnlyCollection<SkillRow>([.. ids.Select(id => rows.First(e => e.Id == id))]), actions);
     }
 
-    private static async Task WithArenaAsync(Func<Arena, Task> test, MonsterRow? row = null, ReadOnlyCollection<SkillRow>? skills = null, string actions = "action", SkillChains? chains = null, MonsterRow? other = null)
+    private static async Task WithArenaAsync(Func<Arena, Task> test, MonsterRow? row = null, ReadOnlyCollection<SkillRow>? skills = null, string actions = "action", SkillChains? chains = null, MonsterRow? other = null,
+        ReadOnlyCollection<BuffRow>? buffs = null)
     {
         var folder = Directory.CreateTempSubdirectory();
         var world = World.Create();
@@ -195,7 +197,8 @@ public sealed class MonsterBlowTest
                     SuperArmor = default,
                     Speed = new SpeedComponentEntry { Move = 1f, Attack = 1f }
                 });
-            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock);
+            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock,
+                buffs: buffs is null ? null : new BuffManager(buffs));
 
             maze.SpawnSector(1);
 
@@ -374,6 +377,55 @@ public sealed class MonsterBlowTest
 
             Assert.AreEqual(3, await arena.HitsAsync(), "Who has left is hit no more, and the burst at its end is far.");
         }, trapper, skills, actions);
+    }
+
+    /// <summary>
+    /// A trap for the side of its maker that waits for somebody near does not go off for the maker: it waits for another, and
+    /// its buff is not for the maker.
+    /// </summary>
+    [TestMethod]
+    public async Task ATrapForAlliesWaitsForAnotherThanItsMaker()
+    {
+        const int skill = 41931;
+        const int gift = 35201;
+        const string file = "MOB_0000_SceneAttack_C03_BanditHighway";
+
+        if (Data(skill) is not var (skills, actions))
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_RES and OPENWORKER_TEST_ACTION are not set.");
+
+            return;
+        }
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Join(Environment.GetEnvironmentVariable("OPENWORKER_TEST_RES"), "tb_Buff.res")));
+        var buffs = new BuffRow[reader.ReadInt32()];
+
+        for (var index = 0; index < buffs.Length; index++)
+        {
+            buffs[index] = new BuffRow(reader);
+        }
+
+        var trapper = TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still"), ("ActionFile", file), ("Skill1", skill));
+
+        await WithArenaAsync(arena =>
+        {
+            var owner = arena.Maze.Creatures.FindMonsters((_, _) => true).First();
+            bool Carries(Entity carrier) => arena.Maze.Buffs.Carried(carrier).Any(e => e.Buff == gift);
+
+            arena.Place(arena.Body.Position + new Vector3(0f, 3000f, 0f));
+            Assert.IsTrue(arena.Body.UseSkill(arena.Body.GetSkill(0)!, new AiTarget(100, arena.Body.Position + new Vector3(0f, -1000f, 0f), 40f, 0f, 1, 1, false)));
+            arena.Advance(0.4f);
+
+            Assert.IsFalse(Carries(owner), "The maker alone does not set it off.");
+
+            arena.Place(arena.Body.Position);
+            arena.Advance(0.2f);
+
+            Assert.IsTrue(Carries(arena.Player), "Who comes near sets it off and takes the buff.");
+            Assert.IsFalse(Carries(owner));
+
+            return Task.CompletedTask;
+        }, trapper, skills, actions, buffs: new ReadOnlyCollection<BuffRow>(buffs));
     }
 
     /// <summary>

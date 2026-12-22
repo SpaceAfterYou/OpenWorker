@@ -113,6 +113,31 @@ public sealed class AllyBuffTest
         CollectionAssert.Contains(maze.Buffed(), maze.Player);
     }
 
+    [TestMethod]
+    public async Task ACastForThePartyInAMazeReachesItsMembers()
+    {
+        using var maze = new Stage(party: 1);
+
+        await maze.Maze.HitAsync(maze.Player, 0, Attack(AttackTrigger.SelfAndParty), []);
+
+        CollectionAssert.AreEquivalent(new[] { maze.Player, maze.Other }, maze.Buffed());
+    }
+
+    /// <summary>
+    /// The open maze of the world holds strangers, so the party is asked for.
+    /// </summary>
+    [TestMethod]
+    public async Task ACastForThePartyInAnOpenMazeReachesThoseOfThePartyInIt()
+    {
+        using var maze = new Stage(channel: 1);
+
+        maze.Maze.PartyOf = _ => ValueTask.FromResult<IReadOnlyList<Entity>>([maze.Player, maze.Other]);
+
+        await maze.Maze.HitAsync(maze.Player, 0, Attack(AttackTrigger.SelfAndParty), []);
+
+        CollectionAssert.AreEquivalent(new[] { maze.Player, maze.Other }, maze.Buffed());
+    }
+
     /// <summary>
     /// A started maze with a player, a second one, and one monster of each side, all at its origin.
     /// </summary>
@@ -121,7 +146,7 @@ public sealed class AllyBuffTest
         private readonly DirectoryInfo _scripts = Directory.CreateTempSubdirectory();
         private readonly World _world = World.Create();
 
-        public Stage(int party = 0)
+        public Stage(int party = 0, byte channel = 0)
         {
             var monsters = new ReadOnlyCollection<MonsterRow>(
             [
@@ -143,9 +168,9 @@ public sealed class AllyBuffTest
             Player = Person(1);
             Other = Person(2);
             Maze = TestMazes.Create(_world, Player, batch: batch, creatures: new LuaCreatureManager(_world, batch, tables, services), buffs: new BuffManager(buffs),
-                tables: tables, party: party);
+                tables: tables, party: party, channel: channel);
 
-            if (party != 0)
+            if (party != 0 || channel != 0)
             {
                 Assert.IsTrue(Maze.Join(Other));
                 Maze.MarkLoaded(Other);
