@@ -239,6 +239,12 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
 
             var byClock = OptionRules.EndsByClock(row);
 
+            // An effect that lasts only while its own event is processed would change nothing: the host has worked the blow out.
+            if (!byClock && OptionRules.ReleasedBy(row) == condition)
+            {
+                continue;
+            }
+
             book.Put(new AppliedOption
             {
                 Source = source,
@@ -254,6 +260,44 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
         }
 
         return new OptionOutcome(changed, cuts);
+    }
+
+    /// <summary>
+    /// A blow of a fight lands, is missed, or hurts: the effects that waited for this event end, then the options of the gear of
+    /// the player that name it work against the one on the other side. Only the options that change a stat work here. True when
+    /// a stat of the player changed with it.
+    /// </summary>
+    /// <param name="other">The monster or the player on the other side of the blow.</param>
+    /// <param name="stats">The stats of the player now, for a value that is a share of one.</param>
+    /// <param name="reference">The damage the blow dealt or took, for a value that is a share of it.</param>
+    public bool Answer(Entity player, OptionCondition condition, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float reference = 0f)
+    {
+        if (_rows.Count == 0 || !world.IsAlive(player))
+        {
+            return false;
+        }
+
+        var changed = Release(player, condition);
+
+        return Raise(player, condition, OpponentOf(other), SceneOf(player), now, OptionInvoke.Stat, stats, reference).StatsChanged || changed;
+    }
+
+    /// <summary>
+    /// Who stands on the other side of an event, as the options tell them apart: a monster by its rank and faction, a player by its hero.
+    /// </summary>
+    private OptionOpponent OpponentOf(Entity other)
+    {
+        if (!world.IsAlive(other))
+        {
+            return default;
+        }
+
+        if (world.TryGet<MonsterCombatComponent>(other, out var monster))
+        {
+            return OptionOpponent.OfMonster(monster.Rank, monster.Faction, 0);
+        }
+
+        return world.TryGet<PersonInfoComponent>(other, out var person) ? OptionOpponent.OfPlayer(person.Hero) : default;
     }
 
     /// <summary>

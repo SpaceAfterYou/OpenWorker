@@ -28,7 +28,8 @@ public sealed class OptionEffectsTest
     private const short WornWhereQuiet = 1023;
     private const short WornInBattle = 1028;
     private const short OnHit = 1017;
-    private const short OnDamaged = 1002;
+    private const short OnDodged = 1002;
+    private const short OnOwnEvent = 1019;
     private const short OnSkill = 1044;
 
     private const byte Battle = 2;
@@ -78,7 +79,8 @@ public sealed class OptionEffectsTest
         Option(WornWhereQuiet, Quiet, (byte)OptionCondition.Worn, (byte)OptionStatus.MoveSpeed, 1, 0),
         Option(WornInBattle, Battle, (byte)OptionCondition.Worn, (byte)OptionStatus.MoveSpeed, 1, 0),
         Option(OnHit, Battle, (byte)OptionCondition.AttackLands, (byte)OptionStatus.ClassDamageReduction, 1, 3000),
-        Option(OnDamaged, Battle, (byte)OptionCondition.Damaged, (byte)OptionStatus.DamageReduction, 1, 1),
+        Option(OnDodged, Battle, (byte)OptionCondition.DamageMissed, (byte)OptionStatus.DamageReduction, 1, 3),
+        Option(OnOwnEvent, Battle, (byte)OptionCondition.Damaged, (byte)OptionStatus.DamageReduction, 1, 1),
         Option(OnSkill, Battle, (byte)OptionCondition.SkillUsed, (byte)OptionStatus.Cooldown, 1, 1));
 
     private static Inventory Worn(ItemInstance weapon)
@@ -200,20 +202,69 @@ public sealed class OptionEffectsTest
     [TestMethod]
     public void AnEffectThatWaitsForAnEventEndsWithItAndNotBeforeOrWithAnotherOne()
     {
-        var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnDamaged, 2)));
+        var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnDodged, 2)));
 
         try
         {
             var monster = OptionOpponent.OfMonster(1, 6, 0);
             var scene = new OptionScene(default, default);
 
-            Assert.IsTrue(options.Raise(player, OptionCondition.Damaged, monster, scene, TimeSpan.Zero, OptionInvoke.Stat).StatsChanged);
+            Assert.IsTrue(options.Raise(player, OptionCondition.DamageMissed, monster, scene, TimeSpan.Zero, OptionInvoke.Stat).StatsChanged);
             Assert.AreEqual(2f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
 
             Assert.IsFalse(options.Expire(player, TimeSpan.FromHours(1)), "It has no time of its own.");
             Assert.IsFalse(options.Release(player, OptionCondition.AttackLands));
             Assert.IsTrue(options.Release(player, OptionCondition.Damaged));
             Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [TestMethod]
+    public void AnEffectThatLastsOnlyForItsOwnEventLeavesNothingBehind()
+    {
+        var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnOwnEvent, 2)));
+
+        try
+        {
+            var scene = new OptionScene(default, default);
+
+            Assert.IsFalse(options.Raise(player, OptionCondition.Damaged, OptionOpponent.OfMonster(1, 6, 0), scene, TimeSpan.Zero).StatsChanged);
+            Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR), "The blow is worked out already.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [TestMethod]
+    public void ABlowEndsTheEffectsThatWaitedForItThenAnswersWithTheEffectsOfTheGear()
+    {
+        var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnDodged, 2), (1, OnHit, 4)));
+
+        try
+        {
+            var monster = world.Create(new MonsterCombatComponent { Rank = 1, Faction = 6 });
+
+            Assert.IsFalse(options.Answer(player, OptionCondition.AttackLands, default, TimeSpan.Zero), "Nobody on the other side.");
+            Assert.IsTrue(options.Answer(player, OptionCondition.DamageMissed, monster, TimeSpan.Zero));
+            Assert.IsTrue(options.Answer(player, OptionCondition.AttackLands, monster, TimeSpan.Zero));
+
+            var sheet = SheetOf(gear, options, world, player);
+
+            Assert.AreEqual(2f, sheet.Added(STAT_TYPE.STAT_PDSR));
+            Assert.AreEqual(4f, sheet.Added(STAT_TYPE.STAT_PDPR));
+
+            Assert.IsTrue(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero), "The dodge's effect ends with the next blow taken.");
+            Assert.IsFalse(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero));
+            Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
+            Assert.AreEqual(4f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDPR));
         }
 
         finally

@@ -44,6 +44,39 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work, and the player is told
+    /// the stats they changed.
+    /// </summary>
+    private void AnswerOptions(Entity player, Entity target, HitResults flags, int damage)
+    {
+        if (creatureManager.Services is not { Options: { Any: true } options } services)
+        {
+            return;
+        }
+
+        var changed = false;
+
+        if (flags.HasFlag(HitResults.Miss))
+        {
+            changed = options.Answer(player, OptionCondition.AttackMissed, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
+        }
+        else
+        {
+            changed = options.Answer(player, OptionCondition.AttackLands, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
+
+            if (flags.HasFlag(HitResults.Critical))
+            {
+                changed |= options.Answer(player, OptionCondition.CriticalAttackLands, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
+            }
+        }
+
+        if (changed)
+        {
+            services.Stats?.Send(player);
+        }
+    }
+
+    /// <summary>
     /// A player leaves the maze: what the options of its gear put on it stays behind.
     /// </summary>
     private void LeaveOptions(Entity player)
