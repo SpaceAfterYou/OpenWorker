@@ -1,6 +1,8 @@
+using System.Numerics;
 using Arch.Core;
 using Arch.Core.Extensions;
 using Lua;
+using OpenWorker.Batch.Entities.Basic;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
 using OpenWorker.Hotspot.Modules.Maze.Types;
@@ -207,7 +209,8 @@ public partial class LuaMaze
     /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
     /// sight unless its row keeps it there. An object with uses left cools down for the time its row gives. In the open
     /// world every use cools down and the clients are told the object is off until the cooling ends, though it stays on in the
-    /// maze and refuses a click meanwhile. Returns what the clients are told.
+    /// maze and refuses a click meanwhile, and an object whose row names an aura gives it to the players around. Returns what
+    /// the clients are told.
     /// </summary>
     public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
     {
@@ -224,7 +227,21 @@ public partial class LuaMaze
 
         Put(Find(player), used);
 
+        // Only the click of the open world reads the aura of an object: in a maze the object gives none.
+        if (IsWorld && row is { Aura: not 0 } giving && Batch.EventBox.InterActions.Find(value.Box) is { } place)
+        {
+            _buffs.SetObjectAura(value.Box, MiddleOf(place), giving.Aura);
+        }
+
         return IsWorld ? MazeObjectRules.ToldAfterUse(used, staysInSight, cooling) : used;
+    }
+
+    /// <summary>
+    /// Where an object stands: the middle of its box on the ground, at the height of the box.
+    /// </summary>
+    private static Vector3 MiddleOf(BasicEntity box)
+    {
+        return new Vector3((box.PosTopLeft.X + box.PosBottomRight.X) / 2, (box.PosTopLeft.Y + box.PosBottomRight.Y) / 2, box.PosTopLeft.Z);
     }
 
     /// <summary>

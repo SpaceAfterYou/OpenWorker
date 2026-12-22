@@ -74,6 +74,12 @@ public sealed partial class MazeBuffs
     internal Random Random { get; } = new();
 
     /// <summary>
+    /// Where the carriers are, for the buffs a place does not allow: <see cref="BuffDefinition.Maze"/>, or
+    /// <see cref="BuffDefinition.BattleZone"/> in the open maze of the world.
+    /// </summary>
+    internal byte Place { get; set; } = BuffDefinition.Maze;
+
+    /// <summary>
     /// How many carriers have a book: the players and the monsters something has buffed.
     /// </summary>
     public int Carriers => _books.Count;
@@ -703,20 +709,20 @@ public sealed partial class MazeBuffs
 
             if (!_ecs.Has<AbilityComponent>(carrier))
             {
-                return new BuffCarrier(actor, 1, 1, false);
+                return new BuffCarrier(actor, 1, 1, false, Place);
             }
 
             // What the player resists is in the stats it was last told, which the buffs it carries are part of.
             var resist = withResistances && _ecs.TryGet<ShownStatsComponent>(carrier, out var shown) ? shown.Final.Resist : default;
 
-            return new BuffCarrier(actor, vitals.Health(carrier), vitals.MaxHealth(carrier), vitals.IsProtected(carrier), Resist: resist);
+            return new BuffCarrier(actor, vitals.Health(carrier), vitals.MaxHealth(carrier), vitals.IsProtected(carrier), Place, resist);
         }
 
         var combat = _ecs.Get<MonsterCombatComponent>(carrier);
         var monsterResist = withResistances && _books.TryGetValue(carrier, out var book) ? book.Apply(combat.Stats).Resist : combat.Stats.Resist;
 
         return new BuffCarrier(actor, _ecs.Get<CreatureComponent>(carrier).Health, (int)combat.Stats.MaxHealth, combat.Defense == DefenseType.Invincible,
-            Resist: monsterResist, Boss: combat.IsBoss);
+            Place, monsterResist, combat.IsBoss);
     }
 
     /// <summary>

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Hotspot.Modules.Items.Enums;
@@ -36,7 +37,7 @@ public sealed class MazeObjectClickTest
         $"""<root><Batchs eventtype="EventBox"><VInterActionBox boxtype="eEventBoxType_InteractionObjectBox"> <m_ID type="0" value="{Box}" /> <m_iGenerateID type="0" value="{Box}" /> <iLayerBitmask type="4" value="Common" /> <m_vPosTopLeft type="7" value="0.000,0.000,0.000" /> <m_vPosBottomRight type="7" value="100.000,100.000,100.000" /> <m_fRotation type="2" value="0.0000" /> <m_vSize type="7" value="100.000,100.000,100.000" /> <m_bShowCustomEntity type="5" value="TRUE" /> <m_ColorLDR type="132" value="0,0,0,255" /> <m_iInteractionID type="0" value="{RowId}" /> <m_sObjectKey type="12" value="Laptop" /> </VInterActionBox></Batchs><Batchs eventtype="EventPoint"/></root>""");
 
     private static InteractionObjectRow Of(short mostUses, int check = 0, int checkCount = 0, int take = 0, int takeCount = 0, int give = 0, int giveCount = 0, int coolTime = 0,
-        byte staysInSight = 0) =>
+        byte staysInSight = 0, int aura = 0) =>
         TestRows.Build<InteractionObjectRow>(
             ("Id", RowId),
             ("EnableState", 1),
@@ -49,7 +50,8 @@ public sealed class MazeObjectClickTest
             ("RemoveItem", take),
             ("RemoveItemCount", takeCount),
             ("AddItem", give),
-            ("AddItemCount", giveCount));
+            ("AddItemCount", giveCount),
+            ("Aura", aura));
 
     /// <summary>
     /// Serials that are not ready until the test lets them arrive: what a gift waits for when the supply of the database has
@@ -99,7 +101,7 @@ public sealed class MazeObjectClickTest
     {
         private readonly MazeInteractionClickRequest _click = new(new BinaryReader(new MemoryStream(BitConverter.GetBytes(Box))));
 
-        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null, IItemSerials? serials = null, byte channel = 0)
+        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null, IItemSerials? serials = null, byte channel = 0, BuffManager? buffs = null)
         {
             var items = new ItemCatalog(
                 new([.. new[] { Needed, Gift, Filler }.Select(e => TestRows.Build<ItemRow>(("Id", e), ("Stack", 6)))]),
@@ -121,7 +123,7 @@ public sealed class MazeObjectClickTest
             var quests = TestMazes.Quests(World);
             var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
 
-            Maze = TestMazes.Create(World, Player, map: Map, quests: quests, interactions: new([row]), reports: reports, clock: TestMazes.Clock(time), channel: channel);
+            Maze = TestMazes.Create(World, Player, map: Map, quests: quests, interactions: new([row]), reports: reports, clock: TestMazes.Clock(time), channel: channel, buffs: buffs);
             Service = MazeRequestGuardTest.Service(World, inventory: Inventory);
 
             World.Add(Player, Maze);
@@ -138,6 +140,8 @@ public sealed class MazeObjectClickTest
         public void Hold(int item, int count) => Assert.IsTrue(Inventory.TryGive(Player, item, count));
 
         public long Held(int item) => Inventory.CountOf(Player, item);
+
+        public bool Carries(ushort buff) => BuffBook.Of(World, Player) is { } book && book.IndexOf(buff) >= 0;
 
         public MazeInteractionValue Current()
         {
@@ -422,6 +426,28 @@ public sealed class MazeObjectClickTest
 
         Assert.IsNull(await stage.ClickAsync(), "used again");
         Assert.AreEqual(2, stage.Runs);
+    }
+
+    /// <summary>
+    /// The click on an object whose row names an aura gives the buff of the aura to the players around the object in the open
+    /// world, the one who clicked among them; in a maze the object gives none.
+    /// </summary>
+    [TestMethod]
+    public async Task AnObjectOfTheOpenWorldGivesItsAuraWhenClicked()
+    {
+        const ushort Regen = 32001;
+
+        var buff = TestRows.Build<BuffRow>(("Id", Regen), ("AllowedPlaces", (byte)10), ("Kind", (byte)BuffKind.Combined), ("Group", Regen), ("SuccessRate", 10000), ("Grade", (byte)1),
+            ("DurationMilliseconds", 2000), ("OverlapCount", (byte)1), ("Stat1", (byte)34), ("Value1", 5));
+        var aura = TestRows.Build<AuraRow>(("Id", Regen), ("Target", (byte)6), ("Distance", 500), ("CheckMilliseconds", 1000), ("DurationMilliseconds", 10000), ("Buff", Regen));
+
+        foreach (var channel in new byte[] { 1, 0 })
+        {
+            using var stage = new Stage(Of(0, aura: Regen), channel: channel, buffs: new BuffManager(new([buff]), auras: new([aura])));
+
+            Assert.IsNull(await stage.ClickAsync(), $"channel {channel}");
+            Assert.AreEqual(channel == 1, stage.Carries(Regen), $"channel {channel}");
+        }
     }
 
     /// <summary>

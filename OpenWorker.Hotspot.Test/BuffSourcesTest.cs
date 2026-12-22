@@ -45,6 +45,7 @@ public sealed class BuffSourcesTest
     private const ushort Slayer = 852;
     private const ushort ImmuneStun = 860;
     private const ushort FarBuff = 33001;
+    private const ushort Station = 32001;
 
     private const byte AttackShare = 34;
     private const byte MoveSpeedShare = 31;
@@ -54,6 +55,8 @@ public sealed class BuffSourcesTest
     private const int Card = 38100;
     private const int Aura = 500;
     private const int FarAura = 60001;
+    private const int StationAura = 32001;
+    private const int StationBox = 801;
     private const int ComboAt = 3;
 
     private static BuffRow Row(ushort id, BuffKind kind, BuffEffect effect, int duration, byte places = 10, byte stat = 0, int value = 0, byte stat2 = 0, int value2 = 0) =>
@@ -74,7 +77,8 @@ public sealed class BuffSourcesTest
         Row(Blood, BuffKind.Buff, BuffEffect.Blood, 10000, value: 50),
         Row(Mirror, BuffKind.Debuff, BuffEffect.Reflection, 10000, value: 25),
         Row(Slayer, BuffKind.Buff, BuffEffect.BossAttackAdd, 10000, value: 50),
-        Row(FarBuff, BuffKind.Buff, BuffEffect.Stats, 0, stat: AttackShare, value: 5)
+        Row(FarBuff, BuffKind.Buff, BuffEffect.Stats, 0, stat: AttackShare, value: 5),
+        Row(Station, BuffKind.Combined, BuffEffect.Stats, 2000, places: BuffDefinition.BattleZone, stat: AttackShare, value: 5)
     ]);
 
     private static Entity Player(World world, int actor, Vector3 position, int health = 1000, RecordingConnection? connection = null, params object[] extra)
@@ -385,6 +389,52 @@ public sealed class BuffSourcesTest
 
             Assert.HasCount(1, told);
             Assert.AreEqual(FarAura, BinaryPrimitives.ReadUInt16LittleEndian(told[0].Body.AsSpan(4)));
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// An aura of an object of the open world gives its buff, which only a battle zone allows, to the players within its reach,
+    /// now and at every check, and to nobody farther away; the same aura again changes nothing while it lasts, and it is gone
+    /// when it runs out. A maze that is no open world allows that buff to nobody.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectOfTheOpenWorldGivesItsAuraToThePlayersAround()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var auras = Rows(TestRows.Build<AuraRow>(("Id", (ushort)StationAura), ("Target", (byte)6), ("Distance", 500), ("CheckType", (byte)0), ("CheckMilliseconds", 1000),
+                ("DurationMilliseconds", 3000), ("Buff", Station)));
+            var near = Player(world, 100, new Vector3(300, 0, 0));
+            var far = Player(world, 101, new Vector3(2000, 0, 0));
+            var alone = Player(world, 102, new Vector3(300, 0, 0));
+            var open = TestMazes.Create(world, near, map: PartyMazeTest.MapWithMonster(1000), buffs: Manager(auras: auras), channel: 1);
+            var plain = Maze(world, alone, Manager(auras: auras));
+
+            Assert.IsTrue(open.Join(far));
+
+            Assert.IsTrue(open.Buffs.SetObjectAura(StationBox, Vector3.Zero, StationAura));
+            Assert.AreEqual(StationAura, open.Buffs.ObjectAuraOf(StationBox));
+            Assert.IsFalse(open.Buffs.SetObjectAura(StationBox, Vector3.Zero, StationAura), "The same aura again changes nothing.");
+            Assert.IsTrue(Has(world, near, Station));
+            Assert.IsFalse(Has(world, far, Station), "Out of reach.");
+
+            // The one who walks into its reach later gets the buff at the next check.
+            world.Set(far, world.Get<WorldComponent>(far) with { Position = new Vector3(100, 0, 0) });
+            open.Buffs.Step(1.1f);
+            Assert.IsTrue(Has(world, far, Station));
+
+            open.Buffs.Step(2f);
+            Assert.AreEqual(0, open.Buffs.ObjectAuraOf(StationBox), "It ran out.");
+
+            Assert.IsTrue(plain.Buffs.SetObjectAura(StationBox, Vector3.Zero, StationAura));
+            Assert.IsFalse(Has(world, alone, Station), "A maze is no battle zone.");
         }
 
         finally

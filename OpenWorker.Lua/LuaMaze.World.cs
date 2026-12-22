@@ -2,6 +2,7 @@ using Arch.Core;
 using Lua;
 using OpenWorker.Batch.Extensions;
 using OpenWorker.Domain.Batch.Enums;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person;
 
 namespace OpenWorker.Lua;
@@ -17,7 +18,15 @@ public partial class LuaMaze
     /// The channel of the open maze of the world this instance plays, zero for any other maze.
     /// </summary>
     [LuaIgnoreMember]
-    public byte World { get; init; }
+    public byte World
+    {
+        get;
+        init
+        {
+            field = value;
+            _buffs.Place = value != 0 ? BuffDefinition.BattleZone : BuffDefinition.Maze;
+        }
+    }
 
     /// <summary>
     /// Whether the instance is an open maze of the world.
