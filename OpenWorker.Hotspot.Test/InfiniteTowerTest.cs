@@ -198,19 +198,9 @@ public sealed class InfiniteTowerTest
         public InfiniteTowerBook Book => World.Get<InfiniteTowerComponent>(Player).Book!;
 
         /// <summary>
-        /// What the client was sent, once the writer has delivered at least <paramref name="count"/> frames.
+        /// Everything the client was sent so far, once the writer has delivered all of it.
         /// </summary>
-        public PlayerFrame[] Sent(int count)
-        {
-            var until = DateTime.UtcNow.AddSeconds(5);
-
-            while (Connection.Frames.Length < count && DateTime.UtcNow < until)
-            {
-                Thread.Sleep(10);
-            }
-
-            return Connection.Frames.Select(PlayerFrame.Open).ToArray();
-        }
+        public Task<PlayerFrame[]> SentAsync() => QueueMarker.SentAsync(World.Get<ServerSessionComponent>(Player), Connection);
 
         public void Dispose()
         {
@@ -262,7 +252,7 @@ public sealed class InfiniteTowerTest
     }
 
     [TestMethod]
-    public void TheFirstStageOfAChapterCountsAnEntryOfTheDayAndTellsTheClient()
+    public async Task TheFirstStageOfAChapterCountsAnEntryOfTheDayAndTellsTheClient()
     {
         using var f = new Fixture();
 
@@ -271,11 +261,11 @@ public sealed class InfiniteTowerTest
 
         Assert.AreEqual(1, f.Book.Entries, "the second stage is the same climb");
         Assert.IsTrue(f.Dirty.Sections.HasFlag(PersonSections.MiscState), "the flush writes the book");
-        Assert.AreEqual(((short)0, (short)0, 0L, (short)1), LoadInfo(f.Sent(1).Single()));
+        Assert.AreEqual(((short)0, (short)0, 0L, (short)1), LoadInfo((await f.SentAsync()).Single()));
     }
 
     [TestMethod]
-    public void AClearedStageGivesItsRewardTellsTheClientRaisesTheClimbAndIsRanked()
+    public async Task AClearedStageGivesItsRewardTellsTheClientRaisesTheClimbAndIsRanked()
     {
         using var f = new Fixture();
 
@@ -287,7 +277,7 @@ public sealed class InfiniteTowerTest
         Assert.AreEqual((1, 5), (f.Book.ClearChapter, f.Book.ClearStage), "the last stage clears the chapter");
         Assert.AreEqual((RankingKind.InfiniteTower, 20105, Person, 61), f.Ranks.Submitted.Single());
 
-        var sent = f.Sent(2);
+        var sent = await f.SentAsync();
         var reward = sent.Single(e => e.Is(GroupOpcode.InfiniteTower, (byte)InfiniteTowerOpcode.Reward)).Body;
 
         // The item and its count, the battle points, no extra item, the time in seconds.
@@ -334,7 +324,7 @@ public sealed class InfiniteTowerTest
     }
 
     [TestMethod]
-    public void ANewGameDayAndATicketOnceTheEntriesAreUsedUpClearTheCount()
+    public async Task ANewGameDayAndATicketOnceTheEntriesAreUsedUpClearTheCount()
     {
         using var f = new Fixture();
 
@@ -347,9 +337,9 @@ public sealed class InfiniteTowerTest
 
         f.Tower.Entered(f.Player, 20101);
         f.Time.Advance(TimeSpan.FromDays(1));
-        f.Tower.TickAsync(CancellationToken.None).AsTask().Wait();
+        await f.Tower.TickAsync(CancellationToken.None);
 
         Assert.AreEqual(0, f.Book.Entries, "a new game day clears the count");
-        Assert.AreEqual(((short)0, (short)0, 0L, (short)0), LoadInfo(f.Sent(5)[^1]), "and the client is told");
+        Assert.AreEqual(((short)0, (short)0, 0L, (short)0), LoadInfo((await f.SentAsync())[^1]), "and the client is told");
     }
 }
