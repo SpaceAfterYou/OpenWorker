@@ -203,6 +203,34 @@ public static class OptionRules
     /// <summary>The longest an effect that lasts by the clock may be told apart from one that waits for an event, in milliseconds.</summary>
     public const int ClockLifeFrom = 1000;
 
+    private static readonly OptionCondition[] DealtMissed = [OptionCondition.AttackMissed];
+    private static readonly OptionCondition[] DealtLanded = [OptionCondition.AttackLands];
+    private static readonly OptionCondition[] DealtCritical = [OptionCondition.AttackLands, OptionCondition.CriticalAttackLands];
+    private static readonly OptionCondition[] TakenMissed = [OptionCondition.DamageMissed, OptionCondition.Damaged];
+    private static readonly OptionCondition[] TakenLanded = [OptionCondition.Damaged];
+    private static readonly OptionCondition[] TakenCritical = [OptionCondition.Damaged, OptionCondition.DamagedCritically];
+
+    /// <summary>
+    /// The events a blow of a fight is for the player's gear, in the order they work. A blow the player deals is a landed blow, and
+    /// also a critical one when it is, or a missed blow. A blow the player takes is always a hurting one that reaches it, and
+    /// also a missed one on the dodge, or a critical one when it is.
+    /// </summary>
+    /// <param name="taken">Whether the player takes the blow instead of dealing it.</param>
+    public static IReadOnlyList<OptionCondition> ConditionsOfBlow(HitResults flags, bool taken)
+    {
+        if (flags.HasFlag(HitResults.Miss))
+        {
+            return taken ? TakenMissed : DealtMissed;
+        }
+
+        if (flags.HasFlag(HitResults.Critical))
+        {
+            return taken ? TakenCritical : DealtCritical;
+        }
+
+        return taken ? TakenLanded : DealtLanded;
+    }
+
     /// <summary>
     /// Whether the place of the player is one the option works in. The rows that name one maze or raid are in no row of this
     /// client's table, so they never work.

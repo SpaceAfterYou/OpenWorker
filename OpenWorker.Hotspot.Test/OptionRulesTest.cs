@@ -24,6 +24,20 @@ public sealed class OptionRulesTest
     private static CreateOptionRow Row(params (string Column, object Value)[] values) => TestRows.Build<CreateOptionRow>(values);
 
     [TestMethod]
+    public void ABlowIsSeveralEventsForTheGearOfThePlayer()
+    {
+        OptionCondition[] Of(HitResults flags, bool taken) => [.. OptionRules.ConditionsOfBlow(flags, taken)];
+
+        CollectionAssert.AreEqual(new[] { OptionCondition.AttackLands }, Of(HitResults.None, false));
+        CollectionAssert.AreEqual(new[] { OptionCondition.AttackLands, OptionCondition.CriticalAttackLands }, Of(HitResults.Critical, false), "A critical blow lands too.");
+        CollectionAssert.AreEqual(new[] { OptionCondition.AttackMissed }, Of(HitResults.Miss, false));
+
+        CollectionAssert.AreEqual(new[] { OptionCondition.Damaged }, Of(HitResults.None, true));
+        CollectionAssert.AreEqual(new[] { OptionCondition.Damaged, OptionCondition.DamagedCritically }, Of(HitResults.Critical, true), "A critical blow hurts too.");
+        CollectionAssert.AreEqual(new[] { OptionCondition.DamageMissed, OptionCondition.Damaged }, Of(HitResults.Miss, true), "A dodged blow still reaches the player.");
+    }
+
+    [TestMethod]
     public void AnOptionWorksOnlyInThePlacesItsRowNames()
     {
         var anywhere = Row(("Area", AnyPlace));

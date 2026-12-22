@@ -1775,9 +1775,7 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        var condition = result.Flags.HasFlag(HitResults.Critical) ? OptionCondition.DamagedCritically : result.Flags.HasFlag(HitResults.Miss) ? OptionCondition.DamageMissed : OptionCondition.Damaged;
-
-        if (options.Answer(player, condition, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage))
+        if (options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage))
         {
             services.Stats?.Send(player);
         }

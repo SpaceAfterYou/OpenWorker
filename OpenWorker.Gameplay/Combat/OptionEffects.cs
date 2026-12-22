@@ -283,6 +283,42 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
     }
 
     /// <summary>
+    /// A blow of the player lands, is critical or is missed: the effects that waited for each event of the blow end and the options
+    /// of the gear that name it work against the monster hit (see <see cref="OptionRules.ConditionsOfBlow"/>). True when a stat of
+    /// the player changed with it.
+    /// </summary>
+    /// <param name="other">The monster the blow is dealt to.</param>
+    /// <param name="damage">The damage the blow dealt.</param>
+    public bool AnswerBlowDealt(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
+    {
+        return AnswerBlow(player, flags, false, other, now, stats, damage);
+    }
+
+    /// <summary>
+    /// A blow of a monster hurts the player, is dodged or is critical: the effects that waited for each event of the blow end and
+    /// the options of the gear that name it work against the monster (see <see cref="OptionRules.ConditionsOfBlow"/>). True when a
+    /// stat of the player changed with it.
+    /// </summary>
+    /// <param name="other">The monster that strikes.</param>
+    /// <param name="damage">The damage the blow took.</param>
+    public bool AnswerBlowTaken(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
+    {
+        return AnswerBlow(player, flags, true, other, now, stats, damage);
+    }
+
+    private bool AnswerBlow(Entity player, HitResults flags, bool taken, Entity other, TimeSpan now, Func<CombatStats>? stats, float damage)
+    {
+        var changed = false;
+
+        foreach (var condition in OptionRules.ConditionsOfBlow(flags, taken))
+        {
+            changed |= Answer(player, condition, other, now, stats, damage);
+        }
+
+        return changed;
+    }
+
+    /// <summary>
     /// Who stands on the other side of an event, as the options tell them apart: a monster by its rank and faction, a player by its hero.
     /// </summary>
     private OptionOpponent OpponentOf(Entity other)

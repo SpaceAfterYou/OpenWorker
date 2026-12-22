@@ -54,23 +54,7 @@ public partial class LuaMaze
             return;
         }
 
-        var changed = false;
-
-        if (flags.HasFlag(HitResults.Miss))
-        {
-            changed = options.Answer(player, OptionCondition.AttackMissed, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
-        }
-        else
-        {
-            changed = options.Answer(player, OptionCondition.AttackLands, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
-
-            if (flags.HasFlag(HitResults.Critical))
-            {
-                changed |= options.Answer(player, OptionCondition.CriticalAttackLands, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage);
-            }
-        }
-
-        if (changed)
+        if (options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage))
         {
             services.Stats?.Send(player);
         }

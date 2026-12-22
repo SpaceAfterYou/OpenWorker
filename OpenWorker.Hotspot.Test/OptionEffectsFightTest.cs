@@ -1,0 +1,194 @@
+using System.Collections.ObjectModel;
+using System.Numerics;
+using Arch.Core;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Batch.Actions;
+using OpenWorker.Domain.Components;
+using OpenWorker.Domain.Enums;
+using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Combat;
+using OpenWorker.Gameplay.Messages.Response.Person;
+using OpenWorker.Gameplay.Messages.Response.Person.Components;
+using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Persons.Components;
+using OpenWorker.Gameplay.Modules.Skill.Components;
+using OpenWorker.Hotspot.Modules.Items.Enums;
+using OpenWorker.Hotspot.Modules.World.Responses;
+using OpenWorker.Lua;
+using OpenWorker.Lua.Ai;
+using OpenWorker.Lua.Managers;
+using OpenWorker.Navigation;
+using OpenWorker.Res.Types;
+using OpenWorker.UpdateContent.Res.Rows;
+
+namespace OpenWorker.Hotspot.Test;
+
+/// <summary>
+/// The options of the gear of a player are asked where the game asks them: when the stats of the player are worked out, and when a
+/// blow of a fight reaches or misses it or a monster.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class OptionEffectsFightTest
+{
+    private const int Monster = 1000;
+    private const int Weapon = 100;
+
+    private const short WornAttack = 1060;
+    private const short OnDamaged = 1061;
+    private const short OnLanded = 1062;
+    private const short OnMissed = 1063;
+
+    private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
+
+    private sealed class InBattle : IOptionPlace
+    {
+        public OptionPlace PlaceOf(Entity player) => OptionPlace.Battle;
+    }
+
+    private static CreateOptionRow Option(short id, OptionCondition condition, OptionStatus status, int life) => TestRows.Build<CreateOptionRow>(
+        ("Id", id), ("Group", (byte)3), ("Area", (byte)2), ("Target", (byte)1), ("Condition", (byte)condition), ("Chance", (byte)100), ("ApplyTarget", (byte)1),
+        ("Status", (int)status), ("ValueKind", (byte)1), ("Life", life));
+
+    private static readonly ReadOnlyCollection<CreateOptionRow> Table = Rows(
+        Option(WornAttack, OptionCondition.Worn, OptionStatus.Attack, 0),
+        Option(OnDamaged, OptionCondition.Damaged, OptionStatus.Defense, 5000),
+        Option(OnLanded, OptionCondition.AttackLands, OptionStatus.Defense, 5000),
+        Option(OnMissed, OptionCondition.AttackMissed, OptionStatus.Defense, 5000));
+
+    private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
+    {
+        var columns = new List<(string Column, object Value)> { ("Id", Weapon), ("Classify", 1), ("Level", (short)1) };
+
+        for (var index = 0; index < options.Length; index++)
+        {
+            columns.Add(($"StatClass{index + 1}", (byte)1));
+            columns.Add(($"StatType{index + 1}", options[index]));
+            columns.Add(($"StatValue{index + 1}", 7));
+        }
+
+        var catalog = new ItemCatalog(
+            Rows(TestRows.Build<ItemRow>([.. columns])),
+            Rows(TestRows.Build<ItemClassifyRow>(("Id", 1), ("ItemUseType", ItemUseType.ABILITY), ("SlotType", (byte)1))),
+            Rows<InvenSlotExtendRow>(),
+            Rows<BankSlotExtendRow>());
+
+        var inventory = new Inventory(7);
+
+        inventory.Add(StorageGroup.AbilityEquip, 20);
+        inventory.Place(StorageGroup.AbilityEquip, 0, new ItemInstance { Serial = 1, Item = Weapon, Count = 1 });
+
+        return (catalog, inventory);
+    }
+
+    private static Entity Person(World world, Inventory inventory) => world.Create(
+        new ActorComponent(100, ActorType.User),
+        new ServerSessionComponent(new RecordingConnection()),
+        new WorldComponent { Location = 0, Position = Vector3.Zero, Rotation = 0f, Jump = 0 },
+        new LevelComponent(10, 0),
+        new PersonInfoComponent { Name = "Haru", Hero = Hero.Haru },
+        new InventoryComponent(inventory),
+        new AbilityComponent
+        {
+            Health = new AbilityComponentEntry { Current = 100000, Max = 100000 },
+            SoulGain = default,
+            SoulVapor = default,
+            Stamina = default,
+            SuperArmor = default,
+            Speed = new SpeedComponentEntry { Move = 1f, Attack = 1f }
+        });
+
+    [TestMethod]
+    public void TheStatsOfAPlayerAreWorkedOutWithTheOptionsItsGearWorks()
+    {
+        var (catalog, inventory) = Wearing(WornAttack);
+        var world = World.Create();
+
+        try
+        {
+            var options = new OptionEffects(world, new GearStats(catalog), Table, new InBattle());
+            var tables = new CombatTables(TestMazes.None<MonsterRow>(), TestMazes.None<StatusRow>(), TestMazes.None<SkillRow>(), TestMazes.None<CharacterInfoRow>(), items: catalog, options: options);
+            var player = Person(world, new Inventory(7));
+            var bare = tables.GetPlayer(world, player).Physical.AttackMax;
+
+            world.Set(player, new InventoryComponent(inventory));
+
+            Assert.AreEqual(bare + 7f, tables.GetPlayer(world, player).Physical.AttackMax, "The option that works while worn is in the stats the player is told.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// A maze with one monster that stands still, and a player in it whose weapon carries the options.
+    /// </summary>
+    private static async Task WithArenaAsync(short[] worn, Func<OptionEffects, LuaMaze, Entity, Entity, Task> test)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var world = World.Create();
+
+        try
+        {
+            File.WriteAllText(Path.Join(folder.FullName, "Ai_Still.lua"),
+                "function Initial_Normal(self, monster)\n  local ai = monster:GetAi()\n  ai:SetAiCheckTime(0.1)\n  ai:SetFindEnemyInfo(0, 1.0, 100.0)\nend\n");
+
+            var (catalog, inventory) = Wearing(worn);
+            var time = new FakeTimeProvider();
+            var clock = TestMazes.Clock(time);
+            var options = new OptionEffects(world, new GearStats(catalog), Table, new InBattle());
+            var monsters = Rows(TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still")));
+            var skills = TestMazes.None<SkillRow>();
+            var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>(), items: catalog, options: options);
+            var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills),
+                new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), clock, new NavMeshProvider(), options: options);
+            var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(Monster));
+            var player = Person(world, inventory);
+            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock);
+
+            Assert.IsTrue(maze.TryStart());
+            Assert.IsTrue(maze.MarkLoaded(player));
+            maze.SpawnSector(1);
+
+            var monster = maze.Creatures.FindMonsters((_, _) => true).First();
+
+            world.Set(monster, world.Get<CreatureComponent>(monster) with { Health = 100000 });
+
+            await test(options, maze, player, monster);
+        }
+
+        finally
+        {
+            World.Destroy(world);
+            folder.Delete(true);
+        }
+    }
+
+    [TestMethod]
+    public Task ABlowOfAMonsterOnThePlayerWorksTheOptionsOfItsGearThatNameTheBlowsTaken() => WithArenaAsync([OnDamaged], (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0f, 0f, 500f, 500f, 0f, DamageRate: 1f);
+
+        Assert.IsEmpty(options.BookOf(player)?.Applied ?? []);
+        Assert.AreNotEqual(0, maze.Creatures.HitPlayers(maze.Creatures.BodyOf(monster)!, 0, blow, [player]));
+        CollectionAssert.AreEqual(new[] { OnDamaged }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray(), "Whether the blow was dodged, critical or neither, it hurt.");
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task ABlowOfThePlayerOnAMonsterWorksTheOptionsOfItsGearThatNameTheBlowsDealt() => WithArenaAsync([OnLanded, OnMissed], async (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 1f);
+
+        await maze.HitAsync(player, 0, blow, [monster]);
+
+        var worked = options.BookOf(player)!.Applied.Select(e => e.Option).ToArray();
+
+        Assert.HasCount(1, worked, "A blow is landed or missed, never both.");
+        Assert.IsTrue(worked[0] is OnLanded or OnMissed);
+    });
+}
