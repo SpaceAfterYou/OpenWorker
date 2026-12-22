@@ -12,8 +12,6 @@ public sealed partial class AiMachine
         return _host.MaxHealth <= 0 ? 0 : (int)(_host.Health * 100f / _host.MaxHealth);
     }
 
-    private AiTarget? Target => _targetId == NoTarget ? null : _host.GetTarget(_targetId);
-
     private double Read(AiVariable variable, int argument)
     {
         switch (variable)

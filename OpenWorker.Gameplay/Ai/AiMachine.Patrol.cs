@@ -3,8 +3,9 @@ using System.Numerics;
 namespace OpenWorker.Gameplay.Ai;
 
 /// <summary>
-/// What a monster does that patrols with its weapon drawn. Whatever skill its script lets it use, it uses on its way, with
-/// nobody in front of it, the moment the skill is ready. It does not look for an enemy.
+/// A monster on patrol: it walks the way of its spawn box, to the way point it is given, or to a place drawn near it and kept
+/// within reach of its home, and looks for enemies as it walks, if it seeks them. One that patrols with its weapon drawn does
+/// not look for an enemy, and uses on its way, with nobody in front of it, a skill its script allows the moment it is ready.
 /// </summary>
 public sealed partial class AiMachine
 {

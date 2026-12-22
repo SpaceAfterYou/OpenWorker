@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace OpenWorker.Gameplay.Ai;
 
 /// <summary>
@@ -7,6 +5,8 @@ namespace OpenWorker.Gameplay.Ai;
 /// </summary>
 public sealed partial class AiMachine
 {
+    private AiTarget? Target => _targetId == NoTarget ? null : _host.GetTarget(_targetId);
+
     private void AddAggro(int id, float value)
     {
         if (!_aggro.TryGetValue(id, out var aggro))

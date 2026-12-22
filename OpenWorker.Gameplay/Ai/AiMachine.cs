@@ -325,8 +325,6 @@ public sealed partial class AiMachine
         ClearTarget();
     }
 
-    // ---- States -------------------------------------------------------------------------------
-
     private void OnEntered(AiState state)
     {
         switch (state)
