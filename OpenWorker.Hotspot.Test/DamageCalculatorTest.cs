@@ -80,6 +80,26 @@ public sealed class DamageCalculatorTest
     }
 
     [TestMethod]
+    public void WhatARollOfTheBlowChangesOfTheAttackerCountsForTheRestOfIt()
+    {
+        var told = new List<HitResults>();
+        var plain = Attacker with { Physical = Weapon with { CriticalChance = -100 } };
+
+        CombatStats Rolled(HitResults rolled)
+        {
+            told.Add(rolled);
+
+            return Attacker with { Physical = Weapon with { CriticalDamage = rolled == HitResults.Critical ? 1000 : 50 } };
+        }
+
+        var result = DamageCalculator.Calculate(plain, Target, Skill, DefenseType.Normal, 1f, Lucky, rolled: Rolled);
+
+        CollectionAssert.AreEqual(new[] { HitResults.None, HitResults.Critical }, told, "The blow lands, then it is critical.");
+        Assert.AreEqual(HitResults.Critical, result.Flags, "The chance raised by the landing counts for the critical roll.");
+        Assert.IsGreaterThan(1000, result.Damage, "The critical damage raised by the critical roll counts for the damage.");
+    }
+
+    [TestMethod]
     public void CriticalAddsItsDamage()
     {
         var result = DamageCalculator.Calculate(Attacker, Target, Skill, DefenseType.Normal, 1f, Lucky);

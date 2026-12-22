@@ -110,7 +110,7 @@ public partial class LuaMaze
 
     /// <summary>
     /// A monster died of a buff: it counts as the kill of the player who gave the buff, or of the first player when the one
-    /// who gave it is gone or was not a player.
+    /// who gave it is gone or was not a player. The options of gear hear only of the kills of blows.
     /// </summary>
     private async ValueTask KillByBuffAsync(Entity monster, int owner)
     {
@@ -128,8 +128,6 @@ public partial class LuaMaze
                 killer = member.Player;
             }
         }
-
-        AnswerEvent(killer, OptionCondition.Killed, monster);
 
         var (identifier, place, fell) = RemoveDead(monster);
 

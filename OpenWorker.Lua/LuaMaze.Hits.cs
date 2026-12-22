@@ -73,8 +73,9 @@ public partial class LuaMaze
         var skillDamage = combat.GetSkill(skill);
         var dealt = strength ?? attackerStats;
         var deck = card is null ? DeckLink.DamageShare(Ecs, player) : 0f;
+        var heard = HearAttack(player, dealt, ofWeapon: strength is not null);
         var hits = targets.Select((target, i) => ApplyDamage(player, target, parts is null ? creatureManager.StruckPart(target) : parts[i], dealt, skillDamage, trigger.DamageRate * (shares?[i] ?? 1f), trigger, skill,
-            HitKinds.Of(trigger), origin, deck)).ToArray();
+            HitKinds.Of(trigger), origin, deck, heard)).ToArray();
 
         // The combo of the player goes into the message of the hit: the client shows it. The blows of a card do not count.
         var now = (long)Clock.Time.TotalMilliseconds;
@@ -107,7 +108,7 @@ public partial class LuaMaze
 
             _buffs.OnCondition(player, flags.HasFlag(HitResults.Miss) ? MazeBuffs.OnMissedAttack : MazeBuffs.OnAttack);
 
-            AnswerOptions(player, targets[i], flags, hits[i].Damage);
+            heard?.End(flags);
 
             if (flags.HasFlag(HitResults.Critical))
             {
@@ -173,7 +174,7 @@ public partial class LuaMaze
         // The options of the gear hear of each kill while the dead are still there to be looked at.
         for (var i = 0; i < targets.Length; i++)
         {
-            if (Ecs.Get<CreatureComponent>(targets[i]).Health == 0)
+            if (heard is not null && Ecs.Get<CreatureComponent>(targets[i]).Health == 0)
             {
                 AnswerEvent(player, OptionCondition.Killed, targets[i], hits[i].Damage);
             }
@@ -223,8 +224,9 @@ public partial class LuaMaze
     }
 
     /// <param name="part">The part of the monster the blow landed on; zero for none.</param>
+    /// <param name="heard">The attack for the options of the gear of the player who deals it.</param>
     private SkillDmgValue ApplyDamage(Entity attacker, Entity target, byte part, in CombatStats attackerStats, in SkillDamage skill, float attackRate, in AttackTrigger trigger, int skillId = 0, AiHitKind kind = AiHitKind.Skill,
-        Vector3? origin = null, float deckShare = 0f)
+        Vector3? origin = null, float deckShare = 0f, HeardAttack? heard = null)
     {
         // An armor whose time is up is whole for this hit: what the hit deals and how it is taken are read after that.
         creatureManager.RestoreSuperArmor(target);
@@ -235,7 +237,7 @@ public partial class LuaMaze
         // A super armor that was broken before this hit lets half as much again through.
         var broken = body.MaxSuperArmor > 0f && body.SuperArmor <= 0f;
         var context = creatureManager.ContextOf(target) with { PlayerAttacks = !Ecs.Has<MonsterCombatComponent>(attacker) };
-        var result = DamageCalculator.Calculate(attackerStats, _buffs.StatsOf(target, body.Stats), skill, defense, attackRate, Random.Shared, broken, context);
+        var result = DamageCalculator.Calculate(heard?.Stats ?? attackerStats, _buffs.StatsOf(target, body.Stats), skill, defense, attackRate, Random.Shared, broken, context, heard?.On(target));
 
         // The damage bonus of the deck place the skill was linked from.
         if (deckShare > 0f)
@@ -253,6 +255,8 @@ public partial class LuaMaze
         Ecs.Set(target, creature with { Health = health });
 
         creatureManager.OnMonsterHit(target, attacker, result.Damage, skillId, kind);
+
+        heard?.Dealt(target, result);
 
         var armorShare = skill.SuperArmorAttack * (1f + attackerStats.Special.Of(SpecialEffect.SuperArmorDamage) * 0.01f) *
             (1f + OptionTotal(attacker, OptionStatus.SuperArmorAttackDecrease) * 0.01f);
