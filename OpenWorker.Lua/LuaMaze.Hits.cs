@@ -170,6 +170,15 @@ public partial class LuaMaze
         // The buff of the attack reaches the targets it hit and left standing.
         _buffs.GiveFromHit(player, trigger, targets);
 
+        // The options of the gear hear of each kill while the dead are still there to be looked at.
+        for (var i = 0; i < targets.Length; i++)
+        {
+            if (Ecs.Get<CreatureComponent>(targets[i]).Health == 0)
+            {
+                AnswerEvent(player, OptionCondition.Killed, targets[i], hits[i].Damage);
+            }
+        }
+
         // Another hit can land while a script runs, so the dead leave the fight before the first script starts.
         var dead = targets
             .Select((target, i) => (Target: target, Hit: hits[i]))

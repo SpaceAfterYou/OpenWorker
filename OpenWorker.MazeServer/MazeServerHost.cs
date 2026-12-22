@@ -32,6 +32,7 @@ using OpenWorker.Lua.Managers;
 using OpenWorker.Navigation;
 using OpenWorker.MazeServer.Services;
 using OpenWorker.Res.Extensions;
+using OpenWorker.Server.Common;
 using OpenWorker.Server.Common.Extensions;
 
 namespace OpenWorker.MazeServer;
@@ -109,6 +110,7 @@ public static class MazeServerHost
         services.AddGateOptions();
         services.AddPlayerTransfer();
         services.AddServerCommon<MazeAudience>();
+        services.AddSingleton<IPlayerRuns, MazeRuns>();
         services.AddSingleton<MazeInstances>();
         services.AddSingleton<WorldMazeKeeper>().AddHostedService<WorldMazeRenewal>();
         services.AddSingleton<WorldMazeParties>().AddSingleton<WorldMazeSight>();

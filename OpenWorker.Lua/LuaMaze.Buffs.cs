@@ -24,45 +24,6 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// The effects the options of the gear put on the players end when their time is out; a player whose stats changed with it is
-    /// told them.
-    /// </summary>
-    private void StepOptions()
-    {
-        if (creatureManager.Services is not { Options: { Any: true } options } services)
-        {
-            return;
-        }
-
-        for (var index = 0; index < _members.Count && !Closed; index++)
-        {
-            if (_members[index] is { Loaded: true, Gone: false } member && options.Expire(member.Player, Clock.Time))
-            {
-                services.Stats?.Send(member.Player);
-            }
-        }
-    }
-
-    /// <summary>
-    /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work.
-    /// </summary>
-    private void AnswerOptions(Entity player, Entity target, HitResults flags, int damage)
-    {
-        if (creatureManager.Services is { Options: { Any: true } options })
-        {
-            creatureManager.ApplyOptions(player, options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage));
-        }
-    }
-
-    /// <summary>
-    /// A player leaves the maze: what the options of its gear put on it stays behind.
-    /// </summary>
-    private void LeaveOptions(Entity player)
-    {
-        creatureManager.Services?.Options?.Leave(player);
-    }
-
-    /// <summary>
     /// The buffs of the players and monsters of the maze, for whatever gives one outside the attacks of a skill.
     /// </summary>
     [LuaIgnoreMember]
@@ -128,6 +89,8 @@ public partial class LuaMaze
                 killer = member.Player;
             }
         }
+
+        AnswerEvent(killer, OptionCondition.Killed, monster);
 
         var (identifier, place, fell) = RemoveDead(monster);
 

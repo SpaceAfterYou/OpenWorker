@@ -41,6 +41,9 @@ public sealed class OptionEffectsFightTest
     private const short OnMissed = 1063;
     private const short HealOnLanded = 1064;
     private const short HealOnMissed = 1065;
+    private const short OnKilled = 1066;
+    private const short OnDashed = 1067;
+    private const short OnEvaded = 1068;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -59,7 +62,10 @@ public sealed class OptionEffectsFightTest
         Option(OnLanded, OptionCondition.AttackLands, OptionStatus.Defense, 5000),
         Option(OnMissed, OptionCondition.AttackMissed, OptionStatus.Defense, 5000),
         Option(HealOnLanded, OptionCondition.AttackLands, OptionStatus.Health, 1),
-        Option(HealOnMissed, OptionCondition.AttackMissed, OptionStatus.Health, 1));
+        Option(HealOnMissed, OptionCondition.AttackMissed, OptionStatus.Health, 1),
+        Option(OnKilled, OptionCondition.Killed, OptionStatus.Defense, 30000),
+        Option(OnDashed, OptionCondition.Dashes, OptionStatus.MoveSpeed, 5000),
+        Option(OnEvaded, OptionCondition.Evades, OptionStatus.Defense, 5000));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -151,7 +157,9 @@ public sealed class OptionEffectsFightTest
                 new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), clock, new NavMeshProvider(), options: options);
             var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(Monster));
             var player = Person(world, inventory);
-            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock);
+            var quests = TestMazes.Quests(world);
+            var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
+            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock, quests: quests, reports: reports);
 
             Assert.IsTrue(maze.TryStart());
             Assert.IsTrue(maze.MarkLoaded(player));
@@ -209,5 +217,35 @@ public sealed class OptionEffectsFightTest
 
         Assert.AreEqual(57, world.Get<AbilityComponent>(player).Health.Current);
         Assert.IsEmpty(options.BookOf(player)?.Applied ?? [], "Nothing is left to wear off.");
+    });
+
+    [TestMethod]
+    public Task AMonsterThePlayerKillsWorksTheOptionsOfItsGearThatNameAKill() => WithArenaAsync([OnKilled], async (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 1f);
+
+        maze.Ecs.Set(monster, maze.Ecs.Get<CreatureComponent>(monster) with { Health = 1 });
+
+        // A blow may be dodged.
+        for (var i = 0; i < 100 && maze.Ecs.IsAlive(monster) && maze.Ecs.Get<CreatureComponent>(monster).Health > 0; i++)
+        {
+            await maze.HitAsync(player, 0, blow, [monster]);
+        }
+
+        CollectionAssert.AreEqual(new[] { OnKilled }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+    });
+
+    [TestMethod]
+    public Task ADashIsHeardOfByTheOptionsOfTheGearAndAnEvadeTheServerDidNotAllowIsNot() => WithArenaAsync([OnDashed, OnEvaded], (options, maze, player, monster) =>
+    {
+        maze.Ran(player, 2);
+
+        Assert.IsEmpty(options.BookOf(player)?.Applied ?? []);
+
+        maze.Ran(player, 100);
+
+        CollectionAssert.AreEqual(new[] { OnDashed }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        return Task.CompletedTask;
     });
 }
