@@ -79,11 +79,12 @@ public sealed class MonsterBehaviorTables
     }
 
     /// <summary>
-    /// Whether a monster of one side fights one of the other side. Sides the table does not pair fight each other.
+    /// Whether a monster of one side fights one of the other side. A side never fights its own; two sides the table does not
+    /// pair fight each other.
     /// </summary>
     public bool AreEnemies(byte side, byte other)
     {
-        return !Relations.TryGetValue((side, other), out var relation) || relation != Friendly;
+        return side != other && (!Relations.TryGetValue((side, other), out var relation) || relation != Friendly);
     }
 
     public MonsterBehavior? Get(int monster)

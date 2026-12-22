@@ -76,9 +76,10 @@ public sealed class MapTrap
     public bool ReachesPlayers => !Trigger.ForAllies;
 
     /// <summary>
-    /// Whether the trap reaches the monsters, which stand on the side of its owner.
+    /// Whether the trap reaches the monsters as well as the players. A trap for the side of its owner reaches by the sides
+    /// instead.
     /// </summary>
-    public bool ReachesMonsters => Trigger.TargetType is AttackTrigger.SelfAndFriends or AttackTrigger.Friends or AnyoneButSelf or Anyone;
+    public bool ReachesMonsters => Trigger.TargetType is AnyoneButSelf or Anyone;
 
     /// <summary>
     /// What a lingering trap covers: a ball of the radius of its event around it, or, laid in a box, the area of its event turned

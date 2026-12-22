@@ -352,10 +352,16 @@ internal partial class MonsterBody
     }
 
     /// <summary>
-    /// Whom the traps of the monster reach in a space: the players, by the way they stand.
+    /// Whom the traps of the monster reach in a space: the players, by the way they stand; a trap for the side of the monster
+    /// reaches its allies there.
     /// </summary>
     protected virtual IReadOnlyList<Entity> TrapTargets(AttackTrigger trigger, AttackArea area)
     {
+        if (trigger.ForAllies)
+        {
+            return _manager.Buffs?.AlliesIn(Entity, trigger, area) ?? [];
+        }
+
         return Reachable(trigger, _manager.PlayersTouching(area));
     }
 
@@ -365,6 +371,13 @@ internal partial class MonsterBody
     /// </summary>
     protected virtual void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round)
     {
+        if (trigger.ForAllies)
+        {
+            _manager.Buffs?.GiveFromHit(Entity, trigger, targets);
+
+            return;
+        }
+
         foreach (var target in targets)
         {
             _manager.HitPlayers(Entity, skill, trigger, [target], place);

@@ -491,60 +491,6 @@ public sealed partial class MazeBuffs
     }
 
     /// <summary>
-    /// An attack for the side of the attacker gives its buff to the attacker, its friends or its party, by its target type:
-    /// the attacker wherever it is, the others when the area of the attack reaches their bodies. It hurts nobody.
-    /// </summary>
-    public void GiveToAllies(Entity attacker, in AttackTrigger trigger)
-    {
-        if ((trigger.Buff <= 0 && trigger.Aura <= 0) || !_ecs.IsAlive(attacker))
-        {
-            return;
-        }
-
-        var owner = (int)_ecs.Get<ActorComponent>(attacker);
-
-        if (trigger.TargetType == AttackTrigger.Self)
-        {
-            GiveOne(attacker, trigger, owner);
-
-            return;
-        }
-
-        var place = _ecs.Get<WorldComponent>(attacker);
-        var area = new AttackArea(trigger, place.Position, place.Rotation);
-        var player = _ecs.Get<ActorComponent>(attacker).Type == ActorType.User;
-        var includesAttacker = trigger.IncludesAttacker;
-
-        IEnumerable<Entity> side = player
-            ? _creatures.Members.Where(e => _ecs.IsAlive(e) && area.Touches(_creatures.Vitals.PositionOf(e), PlayerVitals.BodyRadius, PlayerVitals.BodyHeight)).ToArray()
-            : _creatures.MonstersIn(area);
-
-        foreach (var target in side)
-        {
-            if (target != attacker || includesAttacker)
-            {
-                GiveOne(target, trigger, owner);
-            }
-        }
-    }
-
-    /// <summary>
-    /// What an attack gives one target it reached: its buff, and the aura it names.
-    /// </summary>
-    private void GiveOne(Entity target, in AttackTrigger trigger, int owner)
-    {
-        if (trigger.Buff > 0)
-        {
-            Give(target, trigger.Buff, owner);
-        }
-
-        if (trigger.Aura > 0)
-        {
-            SetAura(target, trigger.Aura);
-        }
-    }
-
-    /// <summary>
     /// Time passes for every buff of the maze.
     /// </summary>
     public void Step(float seconds)

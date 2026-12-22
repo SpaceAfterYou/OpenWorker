@@ -131,6 +131,11 @@ public sealed class CombatTables(
 
     private const int HeroRowStep = 1000;
 
+    /// <summary>
+    /// The side the players are on, one for every hero of the client's table.
+    /// </summary>
+    public byte PlayerFaction { get; } = characters.Count > 0 ? characters[0].PC_Faction : default;
+
     private const byte PlainMonster = 0;
     private const byte EquippedMonster = 3;
     private const byte BrokenPartsMonster = 11;
