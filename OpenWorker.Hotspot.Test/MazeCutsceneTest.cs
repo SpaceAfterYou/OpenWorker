@@ -33,12 +33,12 @@ public sealed class MazeCutsceneTest
         public Entity Second { get; }
         public LuaMaze Maze { get; }
 
-        public Party()
+        public Party(byte channel = 0)
         {
             Clock = TestMazes.Clock(Time);
             First = Player(1, FirstLine);
             Second = Player(2, SecondLine);
-            Maze = TestMazes.Create(World, First, clock: Clock);
+            Maze = TestMazes.Create(World, First, clock: Clock, channel: channel);
 
             Maze.MarkLoaded(First);
             Maze.TryStart();
@@ -149,5 +149,18 @@ public sealed class MazeCutsceneTest
 
         CollectionAssert.AreEqual(new byte[][] { [2], [0] }, await party.ToldAsync(party.Second, PlayCutscene));
         Assert.AreNotEqual(MazeState.StartBoss, party.Maze.MazeState);
+    }
+
+    [TestMethod]
+    public async Task TheOpenMazeOfTheWorldWaitsForNoCutscene()
+    {
+        using var party = new Party(channel: 1);
+
+        await party.Maze.UpdateCutsceneAsync(party.First, true, Cutscene);
+
+        Assert.IsTrue(party.Maze.IsWorld);
+        Assert.IsFalse(party.Maze.Creatures.Vitals.IsProtected(party.First));
+        Assert.AreNotEqual(MazeState.StartBoss, party.Maze.MazeState);
+        Assert.IsEmpty(await party.ToldAsync(party.Second, PlayCutscene));
     }
 }

@@ -71,12 +71,13 @@ public partial class LuaMaze
 
     /// <summary>
     /// A cutscene starts or is skipped on the client. While a player watches one nothing hurts them, the monsters hold, and the
-    /// party is told to wait; when the last cutscene is over the maze goes on and its script hears it.
+    /// party is told to wait; when the last cutscene is over the maze goes on and its script hears it. The open maze of the world
+    /// is shared by a whole channel and waits for no cutscene.
     /// </summary>
     [LuaIgnoreMember]
     public async ValueTask UpdateCutsceneAsync(Entity player, bool play, string name)
     {
-        if (!Started || Closed || Find(player) is null || !TrySession(player, out _))
+        if (IsWorld || !Started || Closed || Find(player) is null || !TrySession(player, out _))
         {
             return;
         }
