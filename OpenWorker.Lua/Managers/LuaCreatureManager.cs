@@ -2018,6 +2018,12 @@ public sealed partial class LuaCreatureManager
             var defense = DefenseOfPlayer(victim);
             var shielded = Vitals.IsProtected(victim) || defense == DefenseType.Invincible;
             var harmless = shielded || trigger.DamageRate <= 0f;
+
+            if (!harmless)
+            {
+                ForeseeBlow(victim, attacker);
+            }
+
             var guard = Vitals.StatsOf(victim);
             var result = harmless
                 ? new DamageResult(0, HitResults.None)

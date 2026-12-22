@@ -246,6 +246,28 @@ public sealed class OptionEffectsTest
     }
 
     [TestMethod]
+    public void AStatRaisedBeforeABlowIsWorkedOutCountsForItAndEndsWhenItIsAnswered()
+    {
+        var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnOwnEvent, 2)));
+
+        try
+        {
+            var monster = world.Create(new MonsterCombatComponent { Rank = 1, Faction = 6 });
+
+            Assert.IsTrue(options.Foresee(player, monster, TimeSpan.Zero).StatsChanged);
+            Assert.AreEqual(2f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
+
+            options.AnswerBlowTaken(player, HitResults.None, monster, TimeSpan.Zero, foreseen: true);
+            Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [TestMethod]
     public void ABlowEndsTheEffectsThatWaitedForItThenAnswersWithTheEffectsOfTheGear()
     {
         var (world, player, options, gear, _) = Create(Piece(Weapon, WeaponClassify, (1, OnDodged, 2), (1, OnHit, 4)));

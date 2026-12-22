@@ -26,6 +26,17 @@ public sealed partial class LuaCreatureManager
     private readonly List<Entity> _rising = [];
 
     /// <summary>
+    /// A blow of a monster is about to be worked out against a player: what its gear raises when it is hurt counts for it.
+    /// </summary>
+    private void ForeseeBlow(Entity player, Entity attacker)
+    {
+        if (Services is { Options: { Any: true } options })
+        {
+            ApplyOptions(player, options.Foresee(player, attacker, Time, () => tables.GetPlayer(ecs, player)), attacker);
+        }
+    }
+
+    /// <summary>
     /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work, those for a
     /// player caught in the air or on the ground among them.
     /// </summary>
@@ -38,7 +49,7 @@ public sealed partial class LuaCreatureManager
 
         CombatStats Stats() => tables.GetPlayer(ecs, player);
 
-        var outcome = options.AnswerBlowTaken(player, result.Flags, attacker, Time, Stats, result.Damage);
+        var outcome = options.AnswerBlowTaken(player, result.Flags, attacker, Time, Stats, result.Damage, foreseen: true);
 
         // How the player was when the blow came: the throw of this blow is not dealt yet.
         if (IsInTheAir(player))

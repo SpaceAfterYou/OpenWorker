@@ -273,8 +273,9 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
                 }
             }
 
-            // An effect that lasts only while its own event is processed would change nothing: the host has worked the blow out.
-            if (!byClock && OptionRules.ReleasedBy(row) == condition)
+            // An effect that lasts only while its own event is processed changes something only before the blow is worked out,
+            // when the stats alone are raised; afterwards it would change nothing.
+            if (!byClock && invoke != OptionInvoke.Stat && OptionRules.ReleasedBy(row) == condition)
             {
                 continue;
             }
@@ -308,7 +309,8 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
     /// <param name="other">The monster or the player on the other side of the blow.</param>
     /// <param name="stats">The stats of the player now, for a value that is a share of one.</param>
     /// <param name="reference">The damage the blow dealt or took, for a value that is a share of it.</param>
-    public OptionOutcome Answer(Entity player, OptionCondition condition, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float reference = 0f)
+    public OptionOutcome Answer(Entity player, OptionCondition condition, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float reference = 0f,
+        OptionInvoke invoke = OptionInvoke.All)
     {
         if (_rows.Count == 0 || !world.IsAlive(player))
         {
@@ -317,7 +319,24 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
 
         var released = new OptionOutcome(Release(player, condition), null);
 
-        return released.And(Raise(player, condition, OpponentOf(other), SceneOf(player), now, OptionInvoke.All, stats, reference));
+        return released.And(Raise(player, condition, OpponentOf(other), SceneOf(player), now, invoke, stats, reference));
+    }
+
+    /// <summary>
+    /// A blow of a monster is about to be worked out against the player: the options of its gear that change a stat when it is
+    /// hurt work first, so that they change this blow too. Those that last only for their own event end when the blow is
+    /// answered.
+    /// </summary>
+    public OptionOutcome Foresee(Entity player, Entity other, TimeSpan now, Func<CombatStats>? stats = null)
+    {
+        if (_rows.Count == 0 || !world.IsAlive(player))
+        {
+            return OptionOutcome.None;
+        }
+
+        var released = new OptionOutcome(Release(player, OptionCondition.Damaged), null);
+
+        return released.And(Raise(player, OptionCondition.Damaged, OpponentOf(other), SceneOf(player), now, OptionInvoke.Stat, stats));
     }
 
     /// <summary>
@@ -337,18 +356,22 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
     /// </summary>
     /// <param name="other">The monster that strikes.</param>
     /// <param name="damage">The damage the blow took.</param>
-    public OptionOutcome AnswerBlowTaken(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
+    /// <param name="foreseen">The blow was told before it was worked out (<see cref="Foresee"/>), so the stats of being hurt
+    /// are raised already.</param>
+    public OptionOutcome AnswerBlowTaken(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f, bool foreseen = false)
     {
-        return AnswerBlow(player, flags, true, other, now, stats, damage);
+        return AnswerBlow(player, flags, true, other, now, stats, damage, foreseen);
     }
 
-    private OptionOutcome AnswerBlow(Entity player, HitResults flags, bool taken, Entity other, TimeSpan now, Func<CombatStats>? stats, float damage)
+    private OptionOutcome AnswerBlow(Entity player, HitResults flags, bool taken, Entity other, TimeSpan now, Func<CombatStats>? stats, float damage, bool foreseen = false)
     {
         var outcome = OptionOutcome.None;
 
         foreach (var condition in OptionRules.ConditionsOfBlow(flags, taken))
         {
-            outcome = outcome.And(Answer(player, condition, other, now, stats, damage));
+            var invoke = foreseen && condition == OptionCondition.Damaged ? OptionInvoke.Other : OptionInvoke.All;
+
+            outcome = outcome.And(Answer(player, condition, other, now, stats, damage, invoke));
         }
 
         return outcome;
