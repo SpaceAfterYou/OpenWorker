@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Hotspot.Modules.Items.Enums;
@@ -35,11 +36,13 @@ public sealed class MazeObjectClickTest
     private static readonly string Map = FormattableString.Invariant(
         $"""<root><Batchs eventtype="EventBox"><VInterActionBox boxtype="eEventBoxType_InteractionObjectBox"> <m_ID type="0" value="{Box}" /> <m_iGenerateID type="0" value="{Box}" /> <iLayerBitmask type="4" value="Common" /> <m_vPosTopLeft type="7" value="0.000,0.000,0.000" /> <m_vPosBottomRight type="7" value="100.000,100.000,100.000" /> <m_fRotation type="2" value="0.0000" /> <m_vSize type="7" value="100.000,100.000,100.000" /> <m_bShowCustomEntity type="5" value="TRUE" /> <m_ColorLDR type="132" value="0,0,0,255" /> <m_iInteractionID type="0" value="{RowId}" /> <m_sObjectKey type="12" value="Laptop" /> </VInterActionBox></Batchs><Batchs eventtype="EventPoint"/></root>""");
 
-    private static InteractionObjectRow Of(short mostUses, int check = 0, int checkCount = 0, int take = 0, int takeCount = 0, int give = 0, int giveCount = 0, int coolTime = 0) =>
+    private static InteractionObjectRow Of(short mostUses, int check = 0, int checkCount = 0, int take = 0, int takeCount = 0, int give = 0, int giveCount = 0, int coolTime = 0,
+        byte staysInSight = 0, int aura = 0) =>
         TestRows.Build<InteractionObjectRow>(
             ("Id", RowId),
             ("EnableState", 1),
             ("ShowSight", 1),
+            ("ChangeShowSights", staysInSight),
             ("CountMax", mostUses),
             ("CoolTime", coolTime),
             ("CheckItem", check),
@@ -47,7 +50,8 @@ public sealed class MazeObjectClickTest
             ("RemoveItem", take),
             ("RemoveItemCount", takeCount),
             ("AddItem", give),
-            ("AddItemCount", giveCount));
+            ("AddItemCount", giveCount),
+            ("Aura", aura));
 
     /// <summary>
     /// Serials that are not ready until the test lets them arrive: what a gift waits for when the supply of the database has
@@ -97,7 +101,7 @@ public sealed class MazeObjectClickTest
     {
         private readonly MazeInteractionClickRequest _click = new(new BinaryReader(new MemoryStream(BitConverter.GetBytes(Box))));
 
-        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null, IItemSerials? serials = null)
+        public Stage(InteractionObjectRow row, int slots = 4, FakeTimeProvider? time = null, IItemSerials? serials = null, byte channel = 0, BuffManager? buffs = null)
         {
             var items = new ItemCatalog(
                 new([.. new[] { Needed, Gift, Filler }.Select(e => TestRows.Build<ItemRow>(("Id", e), ("Stack", 6)))]),
@@ -119,7 +123,7 @@ public sealed class MazeObjectClickTest
             var quests = TestMazes.Quests(World);
             var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
 
-            Maze = TestMazes.Create(World, Player, map: Map, quests: quests, interactions: new([row]), reports: reports, clock: TestMazes.Clock(time));
+            Maze = TestMazes.Create(World, Player, map: Map, quests: quests, interactions: new([row]), reports: reports, clock: TestMazes.Clock(time), channel: channel, buffs: buffs);
             Service = MazeRequestGuardTest.Service(World, inventory: Inventory);
 
             World.Add(Player, Maze);
@@ -136,6 +140,8 @@ public sealed class MazeObjectClickTest
         public void Hold(int item, int count) => Assert.IsTrue(Inventory.TryGive(Player, item, count));
 
         public long Held(int item) => Inventory.CountOf(Player, item);
+
+        public bool Carries(ushort buff) => BuffBook.Of(World, Player) is { } book && book.IndexOf(buff) >= 0;
 
         public MazeInteractionValue Current()
         {
@@ -154,6 +160,19 @@ public sealed class MazeObjectClickTest
         /// How many times the maze told the player that the object ran.
         /// </summary>
         public int Runs => Answers().Count(Ran);
+
+        /// <summary>
+        /// Whether the player was told the object is on, for each time it was told: after a use (the answer, with the result in
+        /// front of the state) and when the maze turned it on again.
+        /// </summary>
+        public bool[] ToldOn => [.. Connection.Frames.Select(PlayerFrame.Open).Where(e => Ran(e) || Enabled(e)).Select(e => Ran(e) ? e.Body[2] != 0 : e.Body[1] != 0)];
+
+        /// <summary>
+        /// How many times the maze turned the object on again.
+        /// </summary>
+        public int TurnedOn => Connection.Frames.Select(PlayerFrame.Open).Count(Enabled);
+
+        private static bool Enabled(PlayerFrame frame) => frame.Is(GroupOpcode.Maze, (byte)MazeOpcode.eSUB_CMD_INTERACTION_ENABLE);
 
         /// <summary>
         /// How many answers the player has had to clicks.
@@ -359,9 +378,9 @@ public sealed class MazeObjectClickTest
     }
 
     /// <summary>
-    /// How long an object cools down after a use: the time its row gives while it has uses left, and for when a script turns it
-    /// on again after a use of one with a negative number; none after the last use, for one without a number (a single use) or
-    /// in the open world.
+    /// How long an object cools down after a use in a maze: the time its row gives while it has uses left, and for when a script
+    /// turns it on again after a use of one with a negative number; none after the last use or for one without a number (a
+    /// single use).
     /// </summary>
     [TestMethod]
     public void AnObjectCoolsDownOnlyWhileItHasUsesLeft()
@@ -372,10 +391,63 @@ public sealed class MazeObjectClickTest
 
         Assert.AreEqual(cool, MazeObjectRules.CoolingAfter(left, 3, 5000, false), "uses left");
         Assert.AreEqual(TimeSpan.Zero, MazeObjectRules.CoolingAfter(spent, 3, 5000, false), "the last use");
-        Assert.AreEqual(TimeSpan.Zero, MazeObjectRules.CoolingAfter(left, 3, 5000, true), "the open world");
         Assert.AreEqual(TimeSpan.Zero, MazeObjectRules.CoolingAfter(left, 3, 0, false), "a row with no time");
         Assert.AreEqual(TimeSpan.Zero, MazeObjectRules.CoolingAfter(spent, 0, 5000, false), "no number of uses: a single use");
         Assert.AreEqual(cool, MazeObjectRules.CoolingAfter(spent, -1, 5000, false), "a negative number of uses");
+    }
+
+    /// <summary>
+    /// An object of the open world that cools down is told off after a use and refuses a click while it cools, though it stays on
+    /// in the maze; when the cooling is over the maze turns it on again for everybody, and it can be used again. A maze
+    /// elsewhere never tells that.
+    /// </summary>
+    [TestMethod]
+    public async Task AnObjectOfTheOpenWorldIsTurnedOnAgainWhenItHasCooled()
+    {
+        var time = new FakeTimeProvider();
+
+        using var stage = new Stage(Of(0, coolTime: 100, staysInSight: 1), time: time, channel: 1);
+
+        Assert.IsNull(await stage.ClickAsync(), "the first use");
+        await MetricAssertions.UntilAsync(() => stage.ToldOn.Length == 1, "The use is told.");
+        Assert.IsFalse(stage.ToldOn[0], "off while it cools");
+        Assert.IsTrue(stage.Current().Enable, "but on in the maze");
+        Assert.AreEqual(Busy, await stage.ClickAsync(), "a click while it cools");
+
+        time.Advance(TimeSpan.FromMilliseconds(60));
+        stage.Maze.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.AreEqual(0, stage.TurnedOn, "still cooling");
+
+        time.Advance(TimeSpan.FromMilliseconds(90));
+        stage.Maze.Advance(TimeSpan.FromMilliseconds(50));
+        stage.Maze.Advance(TimeSpan.FromMilliseconds(50));
+        await MetricAssertions.UntilAsync(() => stage.TurnedOn == 1, "The object is turned on again, once.");
+        Assert.IsTrue(stage.ToldOn[^1]);
+
+        Assert.IsNull(await stage.ClickAsync(), "used again");
+        Assert.AreEqual(2, stage.Runs);
+    }
+
+    /// <summary>
+    /// The click on an object whose row names an aura gives the buff of the aura to the players around the object in the open
+    /// world, the one who clicked among them; in a maze the object gives none.
+    /// </summary>
+    [TestMethod]
+    public async Task AnObjectOfTheOpenWorldGivesItsAuraWhenClicked()
+    {
+        const ushort Regen = 32001;
+
+        var buff = TestRows.Build<BuffRow>(("Id", Regen), ("AllowedPlaces", (byte)10), ("Kind", (byte)BuffKind.Combined), ("Group", Regen), ("SuccessRate", 10000), ("Grade", (byte)1),
+            ("DurationMilliseconds", 2000), ("OverlapCount", (byte)1), ("Stat1", (byte)34), ("Value1", 5));
+        var aura = TestRows.Build<AuraRow>(("Id", Regen), ("Target", (byte)6), ("Distance", 500), ("CheckMilliseconds", 1000), ("DurationMilliseconds", 10000), ("Buff", Regen));
+
+        foreach (var channel in new byte[] { 1, 0 })
+        {
+            using var stage = new Stage(Of(0, aura: Regen), channel: channel, buffs: new BuffManager(new([buff]), auras: new([aura])));
+
+            Assert.IsNull(await stage.ClickAsync(), $"channel {channel}");
+            Assert.AreEqual(channel == 1, stage.Carries(Regen), $"channel {channel}");
+        }
     }
 
     /// <summary>

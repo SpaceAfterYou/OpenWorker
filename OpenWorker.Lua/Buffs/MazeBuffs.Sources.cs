@@ -52,6 +52,7 @@ public sealed partial class MazeBuffs
     private readonly BuffManager? _manager;
     private readonly Dictionary<Entity, PersonSources> _sources = [];
     private readonly Dictionary<Entity, AuraState> _auras = [];
+    private readonly Dictionary<int, ObjectAura> _objectAuras = [];
     private float _now;
 
     /// <summary>
@@ -88,6 +89,45 @@ public sealed partial class MazeBuffs
 
         /// <summary>Seconds it has left, zero for one that lasts until it is replaced.</summary>
         public float Left { get; set; } = left;
+
+        /// <summary>
+        /// Counts the aura on by a step. False when it has run out; otherwise <paramref name="due"/> tells whether it is time to
+        /// give its buff again.
+        /// </summary>
+        public bool Step(float seconds, out bool due)
+        {
+            due = false;
+
+            if (Left > 0f)
+            {
+                Left -= seconds;
+
+                if (Left <= 0f)
+                {
+                    return false;
+                }
+            }
+
+            Check -= seconds;
+
+            if (Check <= 0f)
+            {
+                Check = Row.CheckMilliseconds * 0.001f;
+                due = true;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The aura of an object of the open world: the place it gives its buff from, as the object has no actor.
+    /// </summary>
+    private sealed class ObjectAura(AuraState state, Vector3 origin)
+    {
+        public AuraState State { get; } = state;
+
+        public Vector3 Origin { get; } = origin;
     }
 
     private void StartSources(Entity player)
@@ -145,6 +185,57 @@ public sealed partial class MazeBuffs
     /// The aura of someone, zero for none.
     /// </summary>
     public int AuraOf(Entity source) => _auras.TryGetValue(source, out var state) ? state.Row.Id : 0;
+
+    /// <summary>
+    /// An object of the open world, named by its box and standing at <paramref name="origin"/>, puts an aura on itself: its buff goes
+    /// to the players around it now (when the aura is checked from the start) and again at every check, until the aura runs out.
+    /// The same aura again changes nothing while it lasts. No actor is told: the object has none on the clients. False when
+    /// nothing changed or the table has no such aura.
+    /// </summary>
+    public bool SetObjectAura(int box, Vector3 origin, int aura)
+    {
+        if (_manager is null || !_manager.TryGetAura(aura, out var row) || (_objectAuras.TryGetValue(box, out var current) && current.State.Row.Id == aura))
+        {
+            return false;
+        }
+
+        if (row.CheckType == 0)
+        {
+            ApplyObjectAura(origin, row);
+        }
+
+        _objectAuras[box] = new ObjectAura(new AuraState(row, row.CheckMilliseconds * 0.001f, row.DurationMilliseconds * 0.001f), origin);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The aura of an object of the world, zero for none.
+    /// </summary>
+    public int ObjectAuraOf(int box) => _objectAuras.TryGetValue(box, out var state) ? state.State.Row.Id : 0;
+
+    /// <summary>
+    /// Gives the buff of an aura of an object to the players within its reach. The friends of an object are the players, so
+    /// only an aura for friends (target types 2, 6 and 7) reaches anybody; every aura the objects of the table name is for
+    /// friends. Its giver is no actor.
+    /// </summary>
+    private void ApplyObjectAura(Vector3 origin, in AuraRow row)
+    {
+        if (row.Target is not (2 or 6 or 7) || !_catalog.TryGet(row.Buff, out _))
+        {
+            return;
+        }
+
+        var reach = (float)row.Distance * row.Distance;
+
+        foreach (var player in _creatures.Members)
+        {
+            if (_ecs.IsAlive(player) && IsUp(player) && Vector3.DistanceSquared(origin, PlaceOf(player)) < reach)
+            {
+                Give(player, row.Buff, 0);
+            }
+        }
+    }
 
     /// <summary>
     /// Gives the buff of an aura to the ones it is for, who are close enough to its carrier: the carrier alone for an aura that is
@@ -247,25 +338,27 @@ public sealed partial class MazeBuffs
                 continue;
             }
 
-            if (aura.Left > 0f)
+            if (!aura.Step(seconds, out var due))
             {
-                aura.Left -= seconds;
-
-                if (aura.Left <= 0f)
-                {
-                    SetAura(carrier, 0);
-
-                    continue;
-                }
+                SetAura(carrier, 0);
             }
 
-            aura.Check -= seconds;
-
-            if (aura.Check <= 0f)
+            else if (due)
             {
-                aura.Check = aura.Row.CheckMilliseconds * 0.001f;
-
                 ApplyAura(carrier, aura.Row);
+            }
+        }
+
+        foreach (var (box, aura) in _objectAuras.ToArray())
+        {
+            if (!aura.State.Step(seconds, out var due))
+            {
+                _objectAuras.Remove(box);
+            }
+
+            else if (due)
+            {
+                ApplyObjectAura(aura.Origin, aura.State.Row);
             }
         }
     }
