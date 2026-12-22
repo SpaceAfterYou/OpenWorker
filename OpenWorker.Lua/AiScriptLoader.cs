@@ -291,6 +291,7 @@ public sealed class AiScriptLoader
             }
         });
 
+        Add("SetPatrolMonster", c => { if (N(c, 1, out var a) && a > 0) { builder.SetPatrolMonster(); } });
         Add("SetFirstAttacker", c => { if (N(c, 1, out var a) && N(c, 2, out var b)) { builder.SetFirstAttacker(a != 0, (float)b); } });
         Add("SetTakeTargetInfo", c => { if (N(c, 1, out var a)) { builder.SetTakeTargetInfo((float)a); } });
         Add("SetTargetLostInfo", c => { if (N(c, 1, out var a)) { builder.SetTargetLostInfo((float)a); } });

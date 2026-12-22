@@ -181,6 +181,18 @@ public interface IAiHost
     Vector3? WayPoint => null;
 
     /// <summary>
+    /// The way of points the spawn box gives the monster to patrol, or nothing for a monster without one.
+    /// </summary>
+    WayRoute? Route => null;
+
+    /// <summary>
+    /// The place the monster returns to is the point it has gone on to.
+    /// </summary>
+    void MoveHome(Vector3 point)
+    {
+    }
+
+    /// <summary>
     /// The spawn box keeps the monster where it stands while it is not fighting: it never patrols, it only looks around.
     /// </summary>
     bool IsStatic => false;

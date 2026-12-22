@@ -144,6 +144,7 @@ internal partial class MonsterBody : IAiHost
         _hiding.Clear();
         _hidings.Clear();
         Group = default;
+        Route = null;
         IsStatic = false;
         SightRatio = 1f;
         SightFloor = 0f;
@@ -188,6 +189,15 @@ internal partial class MonsterBody : IAiHost
     public Vector3 Position => _ecs.Get<WorldComponent>(Entity).Position;
 
     public virtual Vector3 HomePosition => _home;
+
+    public void MoveHome(Vector3 point) => _home = point;
+
+    /// <summary>
+    /// The way of points the spawn box gives the monster to patrol.
+    /// </summary>
+    public WayRoute? Route { get; private set; }
+
+    public void SetRoute(WayRoute? route) => Route = route;
 
     public float Yaw => _ecs.Get<WorldComponent>(Entity).Rotation;
 

@@ -152,6 +152,11 @@ public sealed class AiProfile
     /// </summary>
     public bool SeeksEnemies { get; init; }
 
+    /// <summary>
+    /// Patrols with its weapon drawn, never looks for an enemy and uses its skills on the way, with nobody to use them on.
+    /// </summary>
+    public bool PatrolMonster { get; init; }
+
     public float SearchDelay { get; init; } = 0.1f;
     public float SightDistance { get; init; }
     public float TargetLostDistance { get; init; }
@@ -311,6 +316,7 @@ public sealed class AiProfileBuilder
     private string _name = string.Empty;
     private float _checkTime = 1f;
     private bool _seeks;
+    private bool _patrols;
     private float _searchDelay = 0.1f;
     private float _sight;
     private float _lost;
@@ -356,6 +362,8 @@ public sealed class AiProfileBuilder
         _searchDelay = delay;
         _sight = Math.Max(_sight, distance);
     }
+
+    public void SetPatrolMonster() => _patrols = true;
 
     public void SetFirstAttacker(bool seeks, float delay)
     {
@@ -648,6 +656,7 @@ public sealed class AiProfileBuilder
             Name = _name,
             CheckTime = _checkTime,
             SeeksEnemies = _seeks,
+            PatrolMonster = _patrols,
             SearchDelay = _searchDelay,
             SightDistance = _sight,
             TargetLostDistance = _lost,
