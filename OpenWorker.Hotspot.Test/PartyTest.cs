@@ -1,14 +1,20 @@
+using Arch.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using OpenWorker.Channel;
 using OpenWorker.Channel.Community;
 using OpenWorker.Domain.Types;
 using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
 using OpenWorker.Gameplay.Modules.Persons.Components;
+using OpenWorker.Hotspot.Handler.DataTypes;
 using OpenWorker.Hotspot.Modules.Party.Enums;
+using OpenWorker.Hotspot.Modules.Party.Requests;
+using OpenWorker.Server.Common.Services;
+using OpenWorker.Wire;
 using StackExchange.Redis;
 
 namespace OpenWorker.Hotspot.Test;
@@ -441,6 +447,62 @@ public sealed class PartyTest
                 player.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// A player in a trade or with a shop open is not put into the auto matching and is answered nothing; another player
+    /// asking the same is put into a group.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerInATradeIsNotPutIntoTheMatchingAndIsAnsweredNothing()
+    {
+        var redis = await RedisAsync();
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var people = People(2);
+        var maze = (short)Random.Shared.Next(20_000, 30_000);
+
+        using var server = new TestServer(new MemoryCommunity());
+
+        var book = new PartyBook(redis, time);
+        var matching = new PartyMatching(server.Network, Notifier(server, book), redis, time);
+        var players = people.Select(e => server.Join(e, "P" + e)).ToArray();
+        var service = new PartyMatchingService(
+            server.World, server.Network, book, matching, new([MazeResultsTest.MazeRow(maze, level: 1, fatigue: 0)]), busy: new Busy(players[0].Entity));
+
+        try
+        {
+            foreach (var player in players)
+            {
+                server.Run(() => service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None), MatchingEnter(maze)).AsTask());
+            }
+
+            Assert.IsNull(await matching.OfAsync(people[0]), "The player in a trade does not wait.");
+            Assert.IsNotNull(await matching.OfAsync(people[1]), "The player with nothing open waits.");
+            Assert.IsFalse(players[0].Read().Any(e => e.Group == (byte)GroupOpcode.Party), "The player in a trade is told nothing.");
+        }
+
+        finally
+        {
+            foreach (var person in people)
+            {
+                await matching.ExitAsync(person, PartyMatchingExit.None);
+            }
+
+            foreach (var player in players)
+            {
+                player.Dispose();
+            }
+        }
+    }
+
+    private static PartyMatchingEnterRequest MatchingEnter(int maze)
+    {
+        return MazeRequestGuardTest.Read(BitConverter.GetBytes(maze), (ref PacketReader r) => PartyMatchingEnterRequest.Read(ref r));
+    }
+
+    private sealed class Busy(Entity player) : IPlayerBusy
+    {
+        public bool IsBusy(Entity other) => other == player;
     }
 
     private sealed class Blocks(int blocker, int blocked) : IPersonRelations
