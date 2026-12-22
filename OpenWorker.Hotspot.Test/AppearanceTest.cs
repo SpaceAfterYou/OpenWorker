@@ -91,7 +91,7 @@ public sealed class AppearanceTest
     /// <summary>
     /// The request of the appearance window as a server answers it.
     /// </summary>
-    private sealed class Items(World world, AppearanceManager appearances) : ItemServiceBase(world, null!, null!, appearances)
+    private sealed class Items(World world, AppearanceManager appearances) : ItemServiceBase(world, null!, null!, appearances, null!, null!)
     {
         protected override void WornChanged(Entity player, ItemMoveBtResponse notice) { }
 

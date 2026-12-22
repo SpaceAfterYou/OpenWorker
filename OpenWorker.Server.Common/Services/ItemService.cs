@@ -4,6 +4,7 @@ using OpenWorker.Gameplay.Modules.HiddenEvents;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons;
 using OpenWorker.Gameplay.Modules.SocialItems;
+using OpenWorker.Hotspot.Enums;
 using OpenWorker.Hotspot.Handler;
 using OpenWorker.Hotspot.Modules.Items.Requests;
 using OpenWorker.Hotspot.Handler.Attributes;
@@ -14,7 +15,7 @@ namespace OpenWorker.Server.Common.Services;
 /// <summary>
 /// The inventory in a district and in a maze; a change of what a player wears goes to those who see it. In a district the stack a
 /// player's social object was put down from stays in its storage while the object stands. An item used from the bag counts once
-/// for the hidden event of the maze and opens the titles of its use.
+/// for the hidden event of the maze and opens the titles of its use. In a maze only a game master sets its cards.
 /// </summary>
 public sealed class ItemService(
     World world,
@@ -22,16 +23,23 @@ public sealed class ItemService(
     ItemUseService use,
     IPlayerAudience audience,
     AppearanceManager appearances,
+    QuickSlots quickSlots,
+    HandlerExecutor errors,
+    IItemField place,
+    CommandAccess access,
     HiddenEventCounter? hiddenEvents = null,
     SocialItems? socialItems = null,
-    OpenTitleManager? openTitles = null,
-    QuickSlots? quickSlots = null,
-    HandlerExecutor? errors = null)
+    OpenTitleManager? openTitles = null)
     : ItemServiceBase(world, inventory, use, appearances, quickSlots, errors)
 {
     protected override ushort MoveHeldBack(Entity player, MoveItemValue src, MoveItemValue dest)
     {
         return socialItems?.HoldsStack(player, src, dest) == true ? SocialItemCodes.ItemInUse : (ushort)0;
+    }
+
+    protected override bool CardSlotsLocked(Entity player)
+    {
+        return place.PlaceOf(player).InMaze && access.LevelOf(player) < AccessLevel.GameMaster;
     }
 
     protected override void ItemSpent(Entity player, int item)

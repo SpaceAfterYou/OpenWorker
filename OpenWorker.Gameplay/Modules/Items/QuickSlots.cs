@@ -152,6 +152,23 @@ public sealed class QuickSlots
     }
 
     /// <summary>
+    /// A card has left the book: the slots that held it are emptied. The slots are replaced, not edited, for what reads them
+    /// (the passive cards of a maze) reads them again when they change. False when no slot held the card.
+    /// </summary>
+    public static bool Release(Inventory bag, int card)
+    {
+        if (card == 0 || Array.IndexOf(bag.QuickSlotCards, card) < 0)
+        {
+            return false;
+        }
+
+        bag.QuickSlotCards = [.. bag.QuickSlotCards.Select(e => e == card ? 0 : e)];
+        bag.MarkChanged();
+
+        return true;
+    }
+
+    /// <summary>
     /// The effect a card gives: its group, or the card itself when the server has no group for it.
     /// </summary>
     private int EffectOf(int card)

@@ -64,7 +64,7 @@ public sealed class WornGearTest
         using var district = new DistrictHarness();
 
         var inventory = new InventoryService(district.Ecs, catalog, serials);
-        var items = new ItemService(district.Ecs, inventory, null!, new ChannelAudience(district.Ecs, district.Channels), null!);
+        var items = new ItemService(district.Ecs, inventory, null!, new ChannelAudience(district.Ecs, district.Channels), null!, null!, district.Errors, null!, null!);
 
         var wearer = district.Join(100f, 100f);
         var near = district.Join(WorldOptionsCell * 1.5f, 100f);

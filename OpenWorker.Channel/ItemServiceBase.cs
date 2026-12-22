@@ -26,8 +26,8 @@ public abstract class ItemServiceBase(
     InventoryService inventory,
     ItemUseService use,
     AppearanceManager appearances,
-    QuickSlots? quickSlots = null,
-    HandlerExecutor? errors = null) :
+    QuickSlots quickSlots,
+    HandlerExecutor errors) :
     IHotspotHandler<ItemInventoryInfoRequest>,
     IHotspotHandler<ItemBankInfoRequest>,
     IHotspotHandler<ItemMoveRequest>,
@@ -237,11 +237,22 @@ public abstract class ItemServiceBase(
     }
 
     /// <summary>
+    /// Whether the person may not set its cards where it stands. Its request gets no answer: the client sets nothing until it
+    /// is told the slots, so its dialog stays as it was.
+    /// </summary>
+    protected virtual bool CardSlotsLocked(Entity player) => false;
+
+    /// <summary>
     /// The player sets the cards of its quick slots. The client is shown the slots as they are kept; two cards of one effect
     /// come with its message, and a card the tables do not know counts against the budget of the session as well.
     /// </summary>
     public ValueTask OnHandleAsync(ServiceHandleContext context, ItemUpdateQuickslotCardRequest request)
     {
+        if (CardSlotsLocked(context.Player))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         if (inventory.InventoryOf(context.Player) is not { } bag)
         {
             Refuse(context.Player, request.Opcode);
@@ -249,7 +260,7 @@ public abstract class ItemServiceBase(
             return ValueTask.CompletedTask;
         }
 
-        var update = quickSlots?.SetCards(context.Player, request.Cards) ?? QuickSlotUpdate.Refused;
+        var update = quickSlots.SetCards(context.Player, request.Cards);
 
         Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotCardResponse { Cards = bag.QuickSlotCards });
 
@@ -268,7 +279,7 @@ public abstract class ItemServiceBase(
             return ValueTask.CompletedTask;
         }
 
-        var update = quickSlots?.SetItems(context.Player, request.Items) ?? QuickSlotUpdate.Refused;
+        var update = quickSlots.SetItems(context.Player, request.Items);
 
         Answer(context.Player, request.Opcode, update, new ItemUpdateQuickslotItemResponse { Items = bag.QuickSlotItems });
 
@@ -293,7 +304,7 @@ public abstract class ItemServiceBase(
         // The last, for it may close the session.
         if (update == QuickSlotUpdate.Refused)
         {
-            errors?.Charge(player, opcode, HandlerErrorReason.Violation);
+            errors.Charge(player, opcode, HandlerErrorReason.Violation);
         }
     }
 

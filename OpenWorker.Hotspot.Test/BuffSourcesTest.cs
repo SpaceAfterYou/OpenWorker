@@ -313,6 +313,43 @@ public sealed class BuffSourcesTest
     }
 
     /// <summary>
+    /// The passive cards follow the quick slots: when the slots are replaced (a card taken apart leaves them, or another card
+    /// takes its place), a card that is no longer in them gives nothing, though nothing else has been told to the maze.
+    /// </summary>
+    [TestMethod]
+    public void APassiveCardThatLeftTheQuickSlotsGivesNothingAnyMore()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var cards = Rows(TestRows.Build<AkashicRecordsRow>(("Id", Card), ("Position", (short)1), ("InvokeCondition", (byte)1), ("InvokeRate", (short)10000), ("Buff", (int)CardMight)));
+            var bag = new Inventory(7) { QuickSlotCards = [Card, 0, 0, 0, 0] };
+
+            bag.AkashicRecords.Records.Add(new AkashicRecord { Card = Card, Position = 1 });
+
+            var player = Player(world, 100, Vector3.Zero, extra: new InventoryComponent(bag));
+            var maze = Maze(world, player, Manager(cards: cards));
+
+            maze.Buffs.OnCondition(player, 1);
+            Assert.IsTrue(Has(world, player, CardMight), "The card is in its slot and in the book.");
+
+            BuffRules.Clear(BuffBook.Of(world, player)!, new BuffCatalog(Buffs), null, new BuffCarrier(100, 1000, 1000, false), []);
+
+            bag.AkashicRecords.Records.Clear();
+            bag.QuickSlotCards = [0, 0, 0, 0, 0];
+
+            maze.Buffs.OnCondition(player, 1);
+            Assert.IsFalse(Has(world, player, CardMight), "The card left its slot.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// An aura gives its buff to the friends of its carrier who are within its reach, now and at every check, and takes nothing
     /// to those farther away; an aura that runs out is gone and so is its message.
     /// </summary>
