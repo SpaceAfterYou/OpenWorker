@@ -84,8 +84,25 @@ public sealed class OptionBook
     public bool Expire(TimeSpan now) => _applied.RemoveAll(e => e.Until is { } until && until <= now) > 0;
 
     /// <summary>The effects that wait for the event end with it.</summary>
-    /// <returns>Whether one ended.</returns>
-    public bool Release(OptionCondition condition) => _applied.RemoveAll(e => e.Until is null && e.ReleasedBy == condition) > 0;
+    /// <returns>Whether one that changes a stat ended.</returns>
+    public bool Release(OptionCondition condition)
+    {
+        var changed = false;
+
+        _applied.RemoveAll(e =>
+        {
+            if (e.Until is not null || e.ReleasedBy != condition)
+            {
+                return false;
+            }
+
+            changed |= OptionRules.StatEffect(e.Status) != 0;
+
+            return true;
+        });
+
+        return changed;
+    }
 
     /// <summary>The player left the place: every effect ends.</summary>
     /// <returns>Whether one ended.</returns>

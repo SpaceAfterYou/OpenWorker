@@ -129,14 +129,59 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work.
+    /// One attack of a player as the options of its gear hear of it. The targets are struck one after the other: what an option
+    /// changes on the roll of a blow counts for that blow and for the targets after it.
     /// </summary>
-    private void AnswerOptions(Entity player, Entity target, HitResults flags, int damage)
+    private sealed class HeardAttack(LuaMaze maze, OptionEffects options, CombatTables tables, Entity player, CombatStats stats)
     {
-        if (creatureManager.Services is { Options: { Any: true } options })
+        /// <summary>
+        /// The stats the next blow of the attack is dealt with.
+        /// </summary>
+        public CombatStats Stats { get; private set; } = stats;
+
+        /// <summary>
+        /// What is told how the blow on the target is rolled, and gives the stats for the rest of it.
+        /// </summary>
+        public Func<HitResults, CombatStats> On(Entity target) => rolled =>
         {
-            creatureManager.ApplyOptions(player, options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage), target);
+            var outcome = options.ForeseeBlowDealt(player, rolled, target, maze.Clock.Time, Now);
+
+            maze.Creatures.ApplyOptions(player, outcome, target);
+
+            if (outcome.StatsChanged)
+            {
+                Stats = Now();
+            }
+
+            return Stats;
+        };
+
+        /// <summary>
+        /// The blow on the target is worked out: the options that change no stat work.
+        /// </summary>
+        public void Dealt(Entity target, in DamageResult result)
+        {
+            maze.Creatures.ApplyOptions(player, options.AnswerBlowDealt(player, result.Flags, target, maze.Clock.Time, Now, result.Damage), target);
         }
+
+        /// <summary>
+        /// Every target is struck: what lasted for the events of this blow, or waited for them, ends.
+        /// </summary>
+        public void End(HitResults flags)
+        {
+            maze.Creatures.ApplyOptions(player, new OptionOutcome(options.EndBlowDealt(player, flags), null));
+        }
+
+        private CombatStats Now() => tables.GetPlayer(maze.Ecs, player);
+    }
+
+    /// <summary>
+    /// The attack of a player for the options of its gear, or null when there are none. The blows of a weapon the player fires are
+    /// the weapon's own: its gear hears of none.
+    /// </summary>
+    private HeardAttack? HearAttack(Entity player, in CombatStats stats, bool ofWeapon)
+    {
+        return !ofWeapon && creatureManager.Services is { Options: { Any: true } options } ? new HeardAttack(this, options, combat, player, stats) : null;
     }
 
     /// <summary>

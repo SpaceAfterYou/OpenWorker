@@ -48,6 +48,8 @@ public static class DamageCalculator
     private const float BrokenSuperArmorDamage = 1.5f;
     private const float FlyingTargetDamage = 1.5f;
 
+    /// <param name="rolled">Told how the blow is rolled, first whether it lands or misses, then that it is critical; what it returns
+    /// are the stats of the attacker for the rest of the blow.</param>
     public static DamageResult Calculate(
         in CombatStats attacker,
         in CombatStats target,
@@ -56,15 +58,19 @@ public static class DamageCalculator
         float attackRate,
         Random random,
         bool superArmorBroken = false,
-        in DamageContext context = default)
+        in DamageContext context = default,
+        Func<HitResults, CombatStats>? rolled = null)
     {
         if (defense == DefenseType.Invincible)
         {
+            rolled?.Invoke(HitResults.None);
+
             return new DamageResult(0, HitResults.None);
         }
 
         var magical = skill.Attribute == SkillDamage.MagicalAttribute;
-        var own = magical ? attacker.Magical : attacker.Physical;
+        var dealer = attacker;
+        var own = magical ? dealer.Magical : dealer.Physical;
         var other = magical ? target.Magical : target.Physical;
         var flags = HitResults.None;
         var accuracyEdge = 0f;
@@ -89,6 +95,12 @@ public static class DamageCalculator
             flags |= HitResults.Miss;
         }
 
+        if (rolled is not null)
+        {
+            dealer = rolled(flags);
+            own = magical ? dealer.Magical : dealer.Physical;
+        }
+
         if ((flags & HitResults.Miss) == 0)
         {
             var criticalChance = 100 * (int)(own.CriticalChance + accuracyEdge - other.CriticalResist);
@@ -96,6 +108,12 @@ public static class DamageCalculator
             if (Math.Clamp(criticalChance, 0, Certain) > random.Next(Certain))
             {
                 flags |= HitResults.Critical;
+
+                if (rolled is not null)
+                {
+                    dealer = rolled(flags);
+                    own = magical ? dealer.Magical : dealer.Physical;
+                }
             }
         }
 
@@ -103,7 +121,7 @@ public static class DamageCalculator
 
         if ((flags & HitResults.Miss) != 0)
         {
-            result *= attacker.GrazeDamage * Percent;
+            result *= dealer.GrazeDamage * Percent;
         }
 
         if ((flags & HitResults.Critical) != 0)
@@ -128,7 +146,7 @@ public static class DamageCalculator
         }
 
         // What gear adds to the damage to a kind of monster, and takes off the damage of one.
-        afterDefense = SpecialDamage.Apply(afterDefense, attacker, target, context, (flags & HitResults.Miss) != 0);
+        afterDefense = SpecialDamage.Apply(afterDefense, dealer, target, context, (flags & HitResults.Miss) != 0);
 
         if (attackRate > 0)
         {
