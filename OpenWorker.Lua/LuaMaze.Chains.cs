@@ -67,7 +67,7 @@ public partial class LuaMaze
         var session = ++member.ProjectileSession;
         var first = chain.Targets.Count > 0 ? new ActorValue(chain.Targets[0], ActorType.Monster) : (ActorValue)(-1);
 
-        creatureManager.Broadcast(new SkillChainBroadcastResponse
+        creatureManager.BroadcastAround(player, new SkillChainBroadcastResponse
         {
             Owner = Ecs.Get<ActorComponent>(player),
             SkillChainPosition = default(SkillChainPosition) with
@@ -125,7 +125,7 @@ public partial class LuaMaze
 
                 foreach (var change in run.Changes)
                 {
-                    creatureManager.Broadcast(new SkillChainUpdateTargetResponse
+                    creatureManager.BroadcastAround(member.Player, new SkillChainUpdateTargetResponse
                     {
                         Session = run.Session,
                         IsAdd = change.Added,
