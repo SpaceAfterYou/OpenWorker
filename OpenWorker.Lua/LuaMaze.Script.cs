@@ -164,8 +164,8 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// The state only tells scripts what the maze is doing. The client does not read it, and a maze waiting
-    /// to die goes on by itself.
+    /// The state tells scripts what the maze is doing, and the monsters do nothing while it is the cinematic one. The client
+    /// does not read it, and a maze waiting to die goes on by itself.
     /// </summary>
     [LuaIgnoreMember]
     public void SetMazeState(MazeState state)
