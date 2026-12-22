@@ -1299,7 +1299,7 @@ public sealed partial class AiMachine
 
             case AiState.Patrol:
                 CheckFloor(elapsed);
-                UpdateMovement(state);
+                UpdateWalk(elapsed);
                 break;
 
             case AiState.BattleMove:
@@ -1513,6 +1513,21 @@ public sealed partial class AiMachine
     }
 
     /// <summary>
+    /// A monster on a random patrol looks for enemies as it walks, if it seeks them, and waits once it has arrived.
+    /// </summary>
+    private void UpdateWalk(float elapsed)
+    {
+        if (!_host.IsMoving)
+        {
+            ChangeState(AiState.Wait);
+
+            return;
+        }
+
+        UpdateWait(elapsed);
+    }
+
+    /// <summary>
     /// Most movements end when the monster has arrived.
     /// </summary>
     private void UpdateMovement(AiState state)
@@ -1530,7 +1545,7 @@ public sealed partial class AiMachine
             return;
         }
 
-        ChangeState(state == AiState.Patrol ? AiState.Wait : AiState.SelectAction);
+        ChangeState(AiState.SelectAction);
     }
 
     private void StartBattleMove()
