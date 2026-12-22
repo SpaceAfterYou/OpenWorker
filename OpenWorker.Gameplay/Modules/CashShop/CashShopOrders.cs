@@ -128,7 +128,7 @@ public sealed class CashShopOrders(CashShopCatalog catalog, ItemCatalog items)
             }
 
             price += choice.Price;
-            given.Add(new PostItemPersistent { Item = choice.Item, Count = choice.Count, Endurance = 100 });
+            given.Add(PostLetters.New(choice.Item, choice.Count));
         }
 
         var limits = counts.Values

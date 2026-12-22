@@ -309,7 +309,7 @@ public sealed partial class MazeResults(
 
         if (item is { } given && inventory is not null && !inventory.TryGive(player, given.Item, given.Count))
         {
-            mail.Add(new PostItemPersistent { Item = given.Item, Count = given.Count, Endurance = 100 });
+            mail.Add(PostLetters.New(given.Item, given.Count));
         }
 
         // The item of a met hidden event goes by post too when it does not fit, and the window says so.
@@ -317,7 +317,7 @@ public sealed partial class MazeResults(
 
         if (hidden is { } paid && inventory is not null && !inventory.TryGive(player, paid.Item, paid.Count))
         {
-            mail.Add(new PostItemPersistent { Item = paid.Item, Count = paid.Count, Endurance = 100 });
+            mail.Add(PostLetters.New(paid.Item, paid.Count));
             eventItemByPost = true;
         }
 

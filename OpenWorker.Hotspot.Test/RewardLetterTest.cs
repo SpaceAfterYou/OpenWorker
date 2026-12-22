@@ -165,7 +165,7 @@ public sealed class RewardLetterTest
 
         Assert.AreEqual(2, f.Post.Deliveries, "it is delivered once and not tried again");
         Assert.HasCount(0, f.Post.Pending);
-        Assert.AreEqual(Gear, f.Post.Letters[0].Items.Single().Item, "the item is made when the letter is delivered");
+        Assert.AreEqual(Gear, f.Post.Letters[0].Items.Single().Item);
     }
 
     [TestMethod]

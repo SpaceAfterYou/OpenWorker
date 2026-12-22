@@ -52,7 +52,7 @@ internal sealed partial class MailCommand : ICommand
             "Mail",
             "A letter of the game master.",
             gold,
-            [new PostItemPersistent { Item = item, Count = count, Endurance = 100 }]));
+            [PostLetters.New(item, count)]));
 
         var (_, unread) = await Post.CountUnreadAsync(0, account);
 

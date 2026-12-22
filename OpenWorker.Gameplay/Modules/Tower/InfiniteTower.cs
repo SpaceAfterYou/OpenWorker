@@ -489,7 +489,7 @@ public sealed partial class InfiniteTower : IMiscTick
                 "Steel Grave",
                 "The reward of a stage that did not fit.",
                 0,
-                [new PostItemPersistent { Item = item, Count = (short)Math.Clamp(count, 0, short.MaxValue), Endurance = 100 }],
+                [PostLetters.New(item, count)],
                 GameLetters.AccountKind,
                 GameLetters.MazeRewardKept));
 

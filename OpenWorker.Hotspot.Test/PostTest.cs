@@ -25,6 +25,7 @@ using OpenWorker.Hotspot.Modules.Post;
 using OpenWorker.Hotspot.Modules.Post.Requests;
 using OpenWorker.Hotspot.Modules.Post.Types;
 using OpenWorker.Persistence;
+using OpenWorker.Res.Types;
 using OpenWorker.UpdateContent.Res.Rows;
 
 namespace OpenWorker.Hotspot.Test;
@@ -393,6 +394,75 @@ public sealed class PostTest
         Assert.AreEqual(taken.Serial, BitConverter.ToInt64(gems.Content, 1));
         Assert.AreEqual(taken.Serial, BitConverter.ToInt64(worn.Content, 1));
         Assert.AreEqual((byte)PostOpcode.AccountReceipt, told.Single(e => e.Group == (byte)GroupOpcode.Post).Command);
+    }
+
+    /// <summary>
+    /// An item the game writes into a letter by its number is made when the letter is taken: it has the options, sockets, binding
+    /// and endurance any new item has. An item that was somebody's comes back as it was, even when it has none of them.
+    /// </summary>
+    [TestMethod]
+    public async Task AnItemOfTheGameIsMadeWhenItsLetterIsTakenAndAnItemOfAPersonIsNot()
+    {
+        const int Kind = 1;
+        const int Sockets = 1;
+
+        var (account, person) = await CreatePersonAsync("geartaker");
+        var store = new PostStore(Factory);
+        var options = PlayerStatsTest.OptionRow();
+
+        var catalog = new ItemCatalog(
+            new([TestRows.Build<ItemRow>(("Id", Sword), ("Classify", Kind), ("Stack", (short)1), ("Option", options.Id), ("Socket", Sockets),
+                ("Endurance", (byte)80), ("BindType", (byte)ItemBindType.OnPickUp))]),
+            new([TestRows.Build<ItemClassifyRow>(("Id", Kind), ("ItemUseType", ItemUseType.ABILITY))]),
+            new([]),
+            new([]));
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "geartaker");
+
+        var roller = new ItemOptionRoller(
+            new([options]),
+            new([TestRows.Build<SocketRow>(("Id", Sockets), ("MaxSockets", (byte)3), ("FixedSockets", (byte)2))]),
+            roll: (low, _) => low);
+
+        var inventory = new InventoryService(server.World, catalog, new LocalItemSerials(), options: roller);
+        var factory = new InventoryFactory(catalog, new([]), new LocalItemSerials());
+
+        var service = new PostService(server.World, store, inventory, server.Network, TestPersonFlush.Written,
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
+
+        var row = new PersonPersistent
+        {
+            Id = person, Name = "geartaker", Hero = Hero.Lily,
+            DefaultHairStyle = 0, DefaultHairColor = 0, DefaultEyeColor = 0, DefaultSkinColor = 0,
+            EquippedHairStyle = 0, EquippedHairColor = 0, EquippedEyeColor = 0, EquippedSkinColor = 0,
+            Location = 0, PositionX = 0, PositionY = 0, PositionZ = 0, RotationX = 0, FatiguePointCommon = 0,
+            Account = null!, Gate = null!
+        };
+
+        server.World.Add(player.Entity, new InventoryComponent(factory.CreateNew(row)), new CurrencyComponent(), new ClaimsComponent(account, 0));
+
+        var plain = new ItemInstance { Serial = 91, Item = Sword, Count = 1, Endurance = 7 };
+
+        var letter = await store.SendToAccountAsync(new PostAccountDraft(account, "game", "Title", "Body", 0,
+            [PostLetters.New(Sword, 1), PostLetters.Attach(plain, 1)]));
+
+        server.Run(async () => await service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None),
+            new PostAccountReceiptRequest(Serial(letter.Id))));
+
+        var taken = server.World.Get<InventoryComponent>(player.Entity).Value!.Items.Where(e => e.Item == Sword).OrderBy(e => e.Serial).ToArray();
+
+        Assert.HasCount(2, taken);
+
+        Assert.AreEqual(options.Min, taken[0].Options.Count(e => e.Type != 0), "the options are rolled");
+        Assert.AreEqual(2, taken[0].SocketActive, "the sockets are open");
+        Assert.AreEqual(ItemBindState.Bound, taken[0].BindState);
+        Assert.AreEqual(80, taken[0].Endurance);
+
+        Assert.IsTrue(taken[1].Options.All(e => e.Type == 0), "nothing is rolled for an item that was somebody's");
+        Assert.AreEqual(0, taken[1].SocketActive);
+        Assert.AreEqual(ItemBindState.Free, taken[1].BindState);
+        Assert.AreEqual(7, taken[1].Endurance);
     }
 
     /// <summary>

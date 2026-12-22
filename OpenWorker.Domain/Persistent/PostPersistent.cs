@@ -55,7 +55,7 @@ public enum PostState : byte
 
     /// <summary>
     /// A letter of the game kept for its account while it could not be written whole: nobody sees it until it is delivered,
-    /// once, with its items made.
+    /// once.
     /// </summary>
     Pending = 1 << 6,
 
@@ -66,8 +66,9 @@ public enum PostState : byte
 }
 
 /// <summary>
-/// An item that travels with a letter, as it left the inventory of the sender (or as the game made it). It is not an
-/// item of anybody while it travels: the receiver gets it under a serial of its own.
+/// An item that travels with a letter: as it left the inventory of the sender, or, from the game, its number and count only,
+/// to be made when the letter is taken (<see cref="IsMade"/>). It is not an item of anybody while it travels: the receiver
+/// gets it under a serial of its own.
 /// </summary>
 public sealed class PostItemPersistent
 {
@@ -89,12 +90,18 @@ public sealed class PostItemPersistent
     public int[] OptionValue { get; init; } = new int[ItemPersistent.OptionCount];
 
     /// <summary>
-    /// The gems and broaches of the item, as <see cref="ItemPersistent"/> keeps them; missing in the letters written before.
+    /// The gems and broaches of the item, as <see cref="ItemPersistent"/> keeps them; missing for an item that is not made yet.
     /// </summary>
     public int[]? Sockets { get; init; }
     public short[]? SocketOptionType { get; init; }
     public int[]? SocketOptionValue { get; init; }
     public int[]? Broaches { get; init; }
+
+    /// <summary>
+    /// The item was somebody's and comes back as it was. One that is not made yet has no gems written, not even an empty list:
+    /// it gets its options, sockets, binding and broach places when it is taken, as any new item.
+    /// </summary>
+    public bool IsMade => Sockets is not null;
 }
 
 /// <summary>
