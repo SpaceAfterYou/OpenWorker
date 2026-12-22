@@ -129,6 +129,11 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
+    /// The mind of a monster, or of a helper, whose animation places its hit bones.
+    /// </summary>
+    private MonsterBody? MindOf(Entity monster) => Bodies.TryGetValue(monster, out var mind) ? mind : Helpers.BodyOf(monster);
+
+    /// <summary>
     /// The part the last blow found the monster struck on; zero for none.
     /// </summary>
     public byte StruckPart(Entity monster) => StruckParts.GetValueOrDefault(monster);
@@ -151,7 +156,7 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        var (animation, time) = Bodies.TryGetValue(monster, out var mind)
+        var (animation, time) = MindOf(monster) is { } mind
             ? mind.HitAnimation()
             : (services.Behaviors.Get(identifier) is { } behavior ? services.Actions.GetAnimation(behavior.ActionFile, StandAnimation) : null, 0f);
         var scale = services.Parts?.ScaleOf(identifier) ?? 1f;
