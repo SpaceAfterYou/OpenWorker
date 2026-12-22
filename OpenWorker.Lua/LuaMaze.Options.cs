@@ -98,7 +98,7 @@ public partial class LuaMaze
             return;
         }
 
-        creatureManager.RaiseByOptions();
+        creatureManager.RaiseByOptions(services.Revival?.LetsUp(Maze) ?? true);
 
         for (var index = 0; index < _members.Count && !Closed; index++)
         {
@@ -159,6 +159,7 @@ public partial class LuaMaze
     {
         _evading.Remove(player);
         _dashing.Remove(player);
+        creatureManager.ForgetRising(player);
         creatureManager.Services?.Options?.Leave(player);
     }
 }

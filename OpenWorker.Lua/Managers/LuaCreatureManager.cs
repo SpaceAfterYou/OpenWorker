@@ -1860,9 +1860,14 @@ public sealed partial class LuaCreatureManager
     /// </summary>
     internal DefenseType DefenseOfPlayer(Entity player)
     {
+        return WithOptions(player, OwnDefenseOfPlayer(player));
+    }
+
+    private DefenseType OwnDefenseOfPlayer(Entity player)
+    {
         var frames = PlayerFrames?.Invoke(player) ?? DefenseType.Normal;
 
-        return WithOptions(player, Buffs?.DefenseOf(player, frames) ?? frames);
+        return Buffs?.DefenseOf(player, frames) ?? frames;
     }
 
     /// <summary>

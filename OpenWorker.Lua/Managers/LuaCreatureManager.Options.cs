@@ -2,7 +2,10 @@ using Arch.Core;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Combat;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes;
+using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
+using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Modules.Items.Types;
 using OpenWorker.Hotspot.Modules.Monster.Responses;
@@ -11,6 +14,7 @@ using OpenWorker.Hotspot.Modules.Persons.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
 using OpenWorker.Hotspot.Modules.Skill.Enums;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
+using OpenWorker.Hotspot.Modules.System.Responses;
 using OpenWorker.Hotspot;
 
 namespace OpenWorker.Lua.Managers;
@@ -76,7 +80,9 @@ public sealed partial class LuaCreatureManager
             return;
         }
 
-        var other = FindPlayerEntity(owner) ?? FindMonster(owner) ?? Entity.Null;
+        // The buff holds its giver as the wire names it: a monster is found by its number without its kind.
+        var giver = (ActorComponent)owner;
+        var other = FindPlayerEntity(owner) ?? (giver.Type == ActorType.Monster ? FindMonster(giver.Identifier) : null) ?? Entity.Null;
 
         ApplyOptions(player, options.AnswerBlowTaken(player, default, other, Time, () => tables.GetPlayer(ecs, player), damage), other);
     }
@@ -93,20 +99,35 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// The fallen whose gear gets them up stand again, as one who comes back by itself does.
+    /// The fallen whose gear gets them up stand again, as one who comes back by itself does. In a maze that lets nobody get up
+    /// they stay down and are told so.
     /// </summary>
-    internal void RaiseByOptions()
+    internal void RaiseByOptions(bool letsUp)
     {
         foreach (var player in _rising)
         {
-            if (ecs.IsAlive(player))
+            if (!ecs.IsAlive(player))
+            {
+                continue;
+            }
+
+            if (letsUp)
             {
                 Revive(player, ReviveType.Auto, ecs.Get<ActorComponent>(player).Identifier);
+            }
+            else if (ecs.TryGet<ServerSessionComponent>(player, out var session))
+            {
+                session.Send(new ErrorMessageResponse(MessageOpcode.From(GroupOpcode.Character, CharacterOpcode.ReviveRes), MazeRevival.NotInThisMaze));
             }
         }
 
         _rising.Clear();
     }
+
+    /// <summary>
+    /// The player has left the maze: its gear gets it up here no more.
+    /// </summary>
+    internal void ForgetRising(Entity player) => _rising.Remove(player);
 
     /// <summary>
     /// A monster gets damage back: it keeps at least one point of life, and nothing happens to one that nothing can hurt or
@@ -171,7 +192,8 @@ public sealed partial class LuaCreatureManager
             // The player alone is told: its own client shows the armour and counts its time down.
             if (act.Status == OptionStatus.SuperArmorDefense)
             {
-                if (ecs.IsAlive(player) && ecs.TryGet<ServerSessionComponent>(player, out var session))
+                // A client told of it drops the defence it holds, so not over a stronger one of an animation or a buff.
+                if (ecs.IsAlive(player) && OwnDefenseOfPlayer(player) == DefenseType.Normal && ecs.TryGet<ServerSessionComponent>(player, out var session))
                 {
                     session.Send(new SkillDefenceTypeResponse
                     {
