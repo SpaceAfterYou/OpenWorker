@@ -45,8 +45,8 @@ public sealed partial class PostService(
     InventoryService inventory,
     CommunityNetwork network,
     IPersonFlush persons,
-    ILogger<PostService> logger,
-    AppearanceManager? appearances = null
+    AppearanceManager appearances,
+    ILogger<PostService> logger
 ) :
     IHotspotHandler<PostSendListRequest>,
     IHotspotHandler<PostRecvListRequest>,
@@ -495,7 +495,7 @@ public sealed partial class PostService(
 
         foreach (var (appearance, units) in gains)
         {
-            appearances?.Grant(player, appearance, units);
+            appearances.Grant(player, appearance, units);
         }
 
         return letter;
@@ -503,7 +503,7 @@ public sealed partial class PostService(
 
     /// <summary>
     /// The code a letter is refused with when it carries an appearance that cannot be given: the person owns it already (or
-    /// it comes twice), or this server cannot give it. Null when all can be given.
+    /// it comes twice), or there is no such appearance. Null when all can be given.
     /// </summary>
     private int? AppearanceRefusal(Entity player, List<(int Appearance, int Units)> gains)
     {
@@ -511,7 +511,7 @@ public sealed partial class PostService(
 
         foreach (var (appearance, _) in gains)
         {
-            var state = appearances?.CanGrant(player, appearance) ?? AppearanceGrant.Unknown;
+            var state = appearances.CanGrant(player, appearance);
 
             if (state == AppearanceGrant.Unknown)
             {

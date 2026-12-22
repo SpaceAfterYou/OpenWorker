@@ -43,9 +43,9 @@ public sealed partial class CashShopService(
     ICashShopStore store,
     IPostStore post,
     CommunityNetwork network,
+    AppearanceManager appearances,
     ILogger<CashShopService> logger,
-    TimeProvider? time = null,
-    AppearanceManager? appearances = null
+    TimeProvider? time = null
 ) :
     IHotspotHandler<ShopCashLoadRequest>,
     IHotspotHandler<ShopCashBuyRequest>,
@@ -203,15 +203,10 @@ public sealed partial class CashShopService(
 
     /// <summary>
     /// What the grant of an appearance would come to for the one an order is for: the appearances of the buyer are known, a
-    /// receiver's only when it takes its letter. None when this server gives no appearances.
+    /// receiver's only when it takes its letter.
     /// </summary>
-    private Func<int, AppearanceGrant>? AppearanceFor(Entity buyer, bool gift)
+    private Func<int, AppearanceGrant> AppearanceFor(Entity buyer, bool gift)
     {
-        if (appearances is null)
-        {
-            return null;
-        }
-
         return gift
             ? id => appearances.Exists(id) ? AppearanceGrant.Granted : AppearanceGrant.Unknown
             : id => appearances.CanGrant(buyer, id);

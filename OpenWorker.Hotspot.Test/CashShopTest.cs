@@ -173,8 +173,7 @@ public sealed class CashShopTest
 
     /// <summary>
     /// The handlers of the shop sell an appearance to a buyer who does not own it and charge it, refuse one who owns it with
-    /// the text for it and charge nothing, send it as a present whatever the receiver owns, and sell none without the manager
-    /// of appearances.
+    /// the text for it and charge nothing, and send it as a present whatever the receiver owns.
     /// </summary>
     [TestMethod]
     public async Task TheShopSellsAnAppearanceToOneWhoDoesNotOwnItAndSendsItToAnyReceiver()
@@ -204,7 +203,7 @@ public sealed class CashShopTest
         var appearances = new AppearanceManager(world, new PersonStateStore(null!), new ReadOnlyCollection<AppearanceRow>([TestRows.Build<AppearanceRow>(("Id", Look))]),
             TimeProvider.System, null!);
 
-        var service = new CashShopService(world, orders, window, store, null!, null!, NullLogger<CashShopService>.Instance, appearances: appearances);
+        var service = new CashShopService(world, orders, window, store, null!, null!, appearances, NullLogger<CashShopService>.Instance);
         var context = new ServiceHandleContext(buyer, CancellationToken.None);
 
         MessageOpcode Answer(ShopOpcode command) => MessageOpcode.From(GroupOpcode.Shop, command);
@@ -239,16 +238,6 @@ public sealed class CashShopTest
         Assert.HasCount(2, bought);
         Assert.AreEqual(receiver.Person, bought[1].Letters.Single().ReceiverId);
         Assert.AreEqual(Hair, bought[1].Letters.Single().Items.Single().Item);
-
-        // A server without the manager sells none.
-        var without = new CashShopService(world, orders, window, store, null!, null!, NullLogger<CashShopService>.Instance);
-
-        await without.OnHandleAsync(context, Buy(Look));
-
-        var none = Drain(world, buyer, connection).Single();
-
-        Assert.AreEqual((ushort)CashShopCodes.WrongProduct, BitConverter.ToUInt16(none.Body));
-        Assert.HasCount(2, bought);
     }
 
     private static BinaryReader Body(Action<BinaryWriter> write)
@@ -552,7 +541,7 @@ public sealed class CashShopTest
         var orders = new CashShopOrders(
             new CashShopCatalog(new ReadOnlyCollection<CashShopRow>([]), new ReadOnlyCollection<CashBillingInfoRow>([]), new ReadOnlyCollection<CashBillingRow>([]), Items()),
             Items());
-        var service = new CashShopService(world, orders, window, new Balances(0), null!, null!, NullLogger<CashShopService>.Instance);
+        var service = new CashShopService(world, orders, window, new Balances(0), null!, null!, TestAppearances.None(world), NullLogger<CashShopService>.Instance);
         var connection = new RecordingConnection();
         var player = Player(world, connection, 3);
         var context = new ServiceHandleContext(player, CancellationToken.None);

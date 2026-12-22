@@ -225,7 +225,7 @@ public sealed class PostTest
         var factory = new InventoryFactory(catalog, new([]), new LocalItemSerials());
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         foreach (var (player, account) in new[] { (sender, 1), (receiver, toAccount) })
         {
@@ -371,7 +371,7 @@ public sealed class PostTest
             null!);
 
         var service = new PostService(server.World, store, inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance, appearances);
+            appearances, NullLogger<PostService>.Instance);
 
         var row = new PersonPersistent
         {
@@ -441,7 +441,7 @@ public sealed class PostTest
         var factory = new InventoryFactory(Catalog(), new([]), new LocalItemSerials());
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         foreach (var (player, account) in new[] { (sender, 1), (receiver, toAccount) })
         {
@@ -519,7 +519,7 @@ public sealed class PostTest
         var commit = new TestPersonFlush(false);
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, commit,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         var person = new PersonPersistent
         {
