@@ -81,6 +81,30 @@ public sealed class MazeObjectRulesTest
     }
 
     /// <summary>
+    /// In the open world a use counts a counted object down and never turns it off: it cools instead, after the last counted use
+    /// too, and the click is refused once the uses are spent. The clients are told it is off, and out of sight unless the table
+    /// keeps it in sight, only while it cools.
+    /// </summary>
+    [TestMethod]
+    public void AnObjectOfTheOpenWorldStaysOnAndCoolsAfterEveryUse()
+    {
+        var cool = TimeSpan.FromMilliseconds(5000);
+        var last = Ready with { CallCount = 1 };
+        var spent = last with { CallCount = 0 };
+
+        Assert.AreEqual(spent, MazeObjectRules.AfterUse(last, false, 3, true), "the last counted use leaves it on");
+        Assert.IsFalse(MazeObjectRules.HasUseLeft(spent, 3), "and refuses the next click");
+
+        Assert.AreEqual(cool, MazeObjectRules.CoolingAfter(spent, 3, 5000, true), "the last counted use cools");
+        Assert.AreEqual(cool, MazeObjectRules.CoolingAfter(spent, 0, 5000, true), "no number: a use cools");
+        Assert.AreEqual(TimeSpan.Zero, MazeObjectRules.CoolingAfter(spent, 0, 0, true), "a row with no time");
+
+        Assert.AreEqual(Ready with { Enable = false, Show = false }, MazeObjectRules.ToldAfterUse(Ready, false, cool), "off and out of sight while it cools");
+        Assert.AreEqual(Ready with { Enable = false }, MazeObjectRules.ToldAfterUse(Ready, true, cool), "kept in sight");
+        Assert.AreEqual(Ready, MazeObjectRules.ToldAfterUse(Ready, false, TimeSpan.Zero), "one that does not cool is told as it is");
+    }
+
+    /// <summary>
     /// An object whose row gives a number of uses cannot be used once they are spent, though a script turned it on again;
     /// one whose row gives none has no use to count.
     /// </summary>

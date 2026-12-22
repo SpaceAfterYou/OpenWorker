@@ -99,30 +99,34 @@ public static class MazeObjectRules
     /// <summary>
     /// How long the object cannot be used again after the use that left it as <paramref name="used"/>: the time its table
     /// gives, while it has uses left. An object with a negative number of uses turns off after each use and cools for when a
-    /// script turns it on again. One without a number has a single use and is spent by it, as one whose last use is gone.
-    /// The open world has no cooling: its objects stay on.
+    /// script turns it on again. One without a number has a single use and is spent by it, as one whose last use is gone. In
+    /// the open world every use cools for the time of the table, the last of a counted object too: nothing there turns an
+    /// object off for good.
     /// </summary>
     public static TimeSpan CoolingAfter(MazeInteractionValue used, int mostUses, int coolMilliseconds, bool inWorld)
     {
-        var cools = mostUses < 0 || (mostUses > 0 && used.CallCount > 0);
+        var cools = inWorld || mostUses < 0 || (mostUses > 0 && used.CallCount > 0);
 
-        return inWorld || coolMilliseconds <= 0 || !cools ? TimeSpan.Zero : TimeSpan.FromMilliseconds(coolMilliseconds);
+        return coolMilliseconds <= 0 || !cools ? TimeSpan.Zero : TimeSpan.FromMilliseconds(coolMilliseconds);
     }
 
     /// <summary>
     /// The object after one use. One with a number of uses turns off after the last. In a maze one without a number has a
-    /// single use and one with a negative number turns off after each use (a script turns it on again); in the open world
-    /// such an object can be used again at once. An object that turned off leaves the sight unless the table keeps it in
-    /// sight.
+    /// single use and one with a negative number turns off after each use (a script turns it on again); an object that turned
+    /// off leaves the sight unless the table keeps it in sight. In the open world a use only counts a counted object down and
+    /// never turns an object off: the cooling after it keeps it from being used again, and the click is refused after the last
+    /// counted use.
     /// </summary>
     public static MazeInteractionValue AfterUse(MazeInteractionValue value, bool staysInSight, int mostUses, bool inWorld)
     {
+        if (inWorld)
+        {
+            return value.CallCount > 0 ? value with { CallCount = value.CallCount - 1 } : value;
+        }
+
         if (mostUses <= 0)
         {
-            if (!inWorld)
-            {
-                value = value with { Enable = false };
-            }
+            value = value with { Enable = false };
         }
 
         else if (value.CallCount > 0)
@@ -133,5 +137,15 @@ public static class MazeObjectRules
         }
 
         return value with { Show = staysInSight || (value.Enable && value.Show) };
+    }
+
+    /// <summary>
+    /// What the client is told after a use in the open world: an object that cools down is shown off, and in sight as its table
+    /// says, until the maze turns it on again; the object itself stays on in the maze and refuses a click while it cools.
+    /// One that does not cool is told as it is.
+    /// </summary>
+    public static MazeInteractionValue ToldAfterUse(MazeInteractionValue used, bool staysInSight, TimeSpan cooling)
+    {
+        return cooling > TimeSpan.Zero ? used with { Enable = false, Show = staysInSight } : used;
     }
 }

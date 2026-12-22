@@ -369,6 +369,7 @@ public partial class LuaMaze(
         StepTimers((float)elapsed.TotalSeconds);
         StepQuests();
         StepObjects();
+        StepCooling();
         StepMode((float)elapsed.TotalSeconds);
         StepEscort();
         StepRides();

@@ -205,13 +205,16 @@ public partial class LuaMaze
 
     /// <summary>
     /// The player used the object: it has one use less, for the player alone or for the maze, and one used up leaves the
-    /// sight unless its row keeps it there. An object with uses left cools down for the time its row gives.
+    /// sight unless its row keeps it there. An object with uses left cools down for the time its row gives. In the open
+    /// world every use cools down and the clients are told the object is off until the cooling ends, though it stays on in the
+    /// maze and refuses a click meanwhile. Returns what the clients are told.
     /// </summary>
     public MazeInteractionValue UseObject(Entity player, MazeInteractionValue value)
     {
         var row = RowOf(value.Box);
         var mostUses = row?.CountMax ?? 0;
-        var used = MazeObjectRules.AfterUse(value, row is { ChangeShowSights: 1 }, mostUses, IsWorld);
+        var staysInSight = row is { ChangeShowSights: 1 };
+        var used = MazeObjectRules.AfterUse(value, staysInSight, mostUses, IsWorld);
         var cooling = MazeObjectRules.CoolingAfter(used, mostUses, row?.CoolTime ?? 0, IsWorld);
 
         if (cooling > TimeSpan.Zero)
@@ -219,7 +222,29 @@ public partial class LuaMaze
             Progress.StartCooling(value.Box, Clock.Time + cooling);
         }
 
-        return Put(Find(player), used);
+        Put(Find(player), used);
+
+        return IsWorld ? MazeObjectRules.ToldAfterUse(used, staysInSight, cooling) : used;
+    }
+
+    /// <summary>
+    /// An object of the open world whose cooling is over is turned on again for everybody in the maze. One that changes for
+    /// each player alone is not told: it was told to the player who used it, and nobody is told when it can be used again.
+    /// </summary>
+    private void StepCooling()
+    {
+        if (!IsWorld)
+        {
+            return;
+        }
+
+        foreach (var box in Progress.TakeCooled(Clock.Time))
+        {
+            if (RowOf(box) is { PrivateActivate: 0 } && Progress.TryGetInteraction(box, out var value))
+            {
+                creatureManager.Broadcast(Told(value with { Enable = true }));
+            }
+        }
     }
 
     /// <summary>

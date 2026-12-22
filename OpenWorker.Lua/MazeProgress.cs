@@ -64,6 +64,8 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
     /// </summary>
     private Dictionary<int, TimeSpan> CoolingUntil { get; } = [];
 
+    private List<int> CooledBoxes { get; } = [];
+
     private List<int> FallenBoxes { get; } = [];
 
     public IReadOnlyCollection<int> Cleared => ClearedSectors;
@@ -187,6 +189,30 @@ public sealed class MazeProgress(VBatchFile batch, RowIndex<int, InteractionObje
     public bool IsCooling(int box, TimeSpan now)
     {
         return CoolingUntil.TryGetValue(box, out var until) && now < until;
+    }
+
+    /// <summary>
+    /// The interaction objects whose cooling is over at the time, each told once: it forgets them. The list is the maze's own
+    /// and holds until the next call.
+    /// </summary>
+    public IReadOnlyList<int> TakeCooled(TimeSpan now)
+    {
+        CooledBoxes.Clear();
+
+        foreach (var (box, until) in CoolingUntil)
+        {
+            if (now >= until)
+            {
+                CooledBoxes.Add(box);
+            }
+        }
+
+        foreach (var box in CooledBoxes)
+        {
+            CoolingUntil.Remove(box);
+        }
+
+        return CooledBoxes;
     }
 
     /// <summary>
