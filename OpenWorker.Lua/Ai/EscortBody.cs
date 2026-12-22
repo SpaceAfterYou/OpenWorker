@@ -12,12 +12,6 @@ using OpenWorker.Lua.Managers;
 namespace OpenWorker.Lua.Ai;
 
 /// <summary>
-/// A blow of the escorted that lands on monsters, dealt by the maze once all minds have thought.
-/// </summary>
-/// <param name="Parts">The part each target was struck on when the blow landed, in the order of the targets.</param>
-internal readonly record struct EscortStrike(Entity Escorted, int Skill, AttackTrigger Trigger, Entity[] Targets, byte[] Parts);
-
-/// <summary>
 /// The escorted townsman as its mind sees it: it patrols the way of escort points the maze gives it, point after point, and
 /// fights the monsters of a side at war with its own on the way. Its blows hurt monsters, never players.
 /// </summary>
@@ -33,7 +27,7 @@ internal sealed class EscortBody : MonsterBody, IAiHost
     /// <summary>
     /// The blows that landed since the maze last dealt them.
     /// </summary>
-    public List<EscortStrike> Strikes { get; } = [];
+    public List<MonsterStrike> Strikes { get; } = [];
 
     Vector3? IAiHost.WayPoint => _way;
 
@@ -104,7 +98,7 @@ internal sealed class EscortBody : MonsterBody, IAiHost
             return false;
         }
 
-        Strikes.Add(new EscortStrike(Entity, skill, trigger, targets, [.. parts]));
+        Strikes.Add(new MonsterStrike(Entity, skill, trigger, targets, [.. parts]));
 
         return true;
     }
@@ -132,7 +126,7 @@ internal sealed class EscortBody : MonsterBody, IAiHost
     {
         if (targets.Count > 0 && trigger.AffectsTargets && !trigger.ForAllies && !(trigger.Buff > 0 && trigger.DamageRate <= 0f))
         {
-            Strikes.Add(new EscortStrike(Entity, skill, trigger, [.. targets], Manager.PartsStruck(targets, area)));
+            Strikes.Add(new MonsterStrike(Entity, skill, trigger, [.. targets], Manager.PartsStruck(targets, area)));
         }
     }
 

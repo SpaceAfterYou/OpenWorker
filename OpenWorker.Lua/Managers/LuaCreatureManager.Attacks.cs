@@ -2,6 +2,7 @@ using System.Numerics;
 using Arch.Core;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Domain.Components;
+using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
@@ -95,8 +96,8 @@ public sealed partial class LuaCreatureManager
     /// <returns>The actor of the first player the clients are told was hit, zero when none was.</returns>
     internal int HitPlayers(Entity attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims, Vector3? from = null)
     {
-        // An attack for the side of the monster, or one with neither damage nor a reaction, hurts nobody: only its buff lands. One
-        // with a reaction and no damage throws the players and deals them nothing, and its buff lands too.
+        // An attack for the side of the monster is dealt to its side; here only its buff lands. One with neither damage nor a reaction
+        // hurts nobody. One with a reaction and no damage throws the players and deals them nothing, and its buff lands too.
         if (trigger.ForAllies || (trigger.DamageRate <= 0f && trigger.ReactionType == 0))
         {
             Buffs?.GiveFromAttack(attacker, skillId, trigger, victims);
@@ -104,6 +105,46 @@ public sealed partial class LuaCreatureManager
             return 0;
         }
 
+        return DealToPlayers(attacker, skillId, trigger, victims, from);
+    }
+
+    /// <summary>
+    /// The blows of monsters on their own side that landed since the maze last dealt them.
+    /// </summary>
+    internal List<MonsterStrike> AllyStrikes { get; } = [];
+
+    /// <summary>
+    /// An attack of a monster for its side lands on those of that side it reaches. One that carries damage hurts them as it would
+    /// enemies, the attacker itself among them when the attack is for it, and its buff lands on whom it left standing. A helper
+    /// takes only the buff.
+    /// </summary>
+    /// <param name="from">Where the attack comes from when it is not the attacker: the place of its trap or where its shot burst.</param>
+    /// <returns>Whether it hurt anybody.</returns>
+    internal bool StrikeAllies(Entity attacker, int skillId, AttackTrigger trigger, AttackArea area, IReadOnlyList<Entity> allies, Vector3? from = null)
+    {
+        if (trigger.DamageRate <= 0f)
+        {
+            Buffs?.GiveFromHit(attacker, trigger, allies);
+
+            return false;
+        }
+
+        Entity[] players = [.. allies.Where(e => ecs.Get<ActorComponent>(e).Type == ActorType.User)];
+        Entity[] monsters = [.. allies.Where(e => Creatures.Contains(e) && !Helpers.Defended.Contains(e))];
+
+        Buffs?.GiveFromHit(attacker, trigger, [.. allies.Except(players).Except(monsters)]);
+        DealToPlayers(attacker, skillId, trigger, players, from);
+
+        if (monsters.Length > 0)
+        {
+            AllyStrikes.Add(new MonsterStrike(attacker, skillId, trigger, monsters, PartsStruck(monsters, area), from));
+        }
+
+        return players.Length > 0 || monsters.Length > 0;
+    }
+
+    private int DealToPlayers(Entity attacker, int skillId, AttackTrigger trigger, IReadOnlyList<Entity> victims, Vector3? from)
+    {
         if (victims.Count == 0 || !trigger.AffectsTargets || !ecs.IsAlive(attacker))
         {
             return 0;

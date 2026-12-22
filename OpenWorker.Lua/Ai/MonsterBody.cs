@@ -1042,9 +1042,16 @@ internal partial class MonsterBody : IAiHost
     /// <summary>
     /// A blow of the monster lands on an area, and on what a projectile ran into: the players and the helpers in it are hit.
     /// </summary>
-    /// <returns>Whether it struck a player.</returns>
+    /// <returns>Whether it struck a player, or hurt anybody of its own side when it is for that.</returns>
     protected virtual bool Strike(int skill, AttackTrigger trigger, AttackArea area, Explosion? collision, bool colliderOnly)
     {
+        if (trigger.ForAllies)
+        {
+            // A shot that hits only what it runs into runs into enemies.
+            return !colliderOnly && _manager.Buffs is { } buffs &&
+                _manager.StrikeAllies(Entity, skill, trigger, area, _manager.Nearest(buffs.AlliesIn(Entity, trigger, area), skill, Position), collision?.Position);
+        }
+
         var collider = collision?.Collider;
 
         IReadOnlyList<Entity> victims = [];

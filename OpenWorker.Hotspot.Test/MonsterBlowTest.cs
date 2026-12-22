@@ -651,6 +651,47 @@ public sealed class MonsterBlowTest
     }
 
     /// <summary>
+    /// A skill whose blow is for the friends of the monster and carries damage hurts another of its side, and no player.
+    /// </summary>
+    [TestMethod]
+    public async Task ABlowForFriendsHurtsAnotherOfItsSide()
+    {
+        if (Data(ComboSkill) is not var (skills, actions))
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_RES and OPENWORKER_TEST_ACTION are not set.");
+
+            return;
+        }
+
+        var scar = TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still"), ("ActionFile", ComboFile), ("Skill1", ComboSkill));
+        var blow = new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance) { Folder = actions }.GetTimeline(ComboSkill, ComboFile).Hits.First(e => e.Trigger.ForAllies);
+
+        await WithArenaAsync(async arena =>
+        {
+            // The blow lands on a ring round a point behind the monster: its middle ahead of the monster.
+            var ahead = arena.Body.Position + TrapLayout.Turn(blow.Trigger.Center, arena.Body.Yaw) + new Vector3(0f, -(blow.Trigger.StartPosition + blow.Trigger.Radius) / 2f, 0f);
+
+            arena.Maze.Creatures.CreateMonstersAt(Monster, [ahead], 0f, 1, true);
+
+            var friend = arena.Maze.Creatures.FindMonsters((_, _) => true).Single(e => e != arena.Body.Entity);
+
+            arena.World.Set(friend, arena.World.Get<CreatureComponent>(friend) with { Health = 1000 });
+
+            // The same skill has a blow for enemies too, which the player stands clear of.
+            arena.Place(arena.Body.Position + new Vector3(0f, 500f, 0f));
+
+            Assert.IsTrue(arena.Body.UseSkill(arena.Body.GetSkill(0)!, new AiTarget(100, ahead, 40f, 0f, 1, 1, false)));
+
+            arena.Advance(blow.Time + 0.1f);
+            arena.Maze.Advance(TimeSpan.Zero);
+
+            Assert.IsLessThan(1000, arena.World.Get<CreatureComponent>(friend).Health);
+            Assert.AreEqual(100000, arena.World.Get<AbilityComponent>(arena.Player).Health.Current);
+            Assert.AreEqual(1, await arena.HitsAsync(), "The blow is told.");
+        }, scar, skills, actions);
+    }
+
+    /// <summary>
     /// The clients fly the shots of a monster themselves: only a shot that follows its target is told to them.
     /// </summary>
     [TestMethod]

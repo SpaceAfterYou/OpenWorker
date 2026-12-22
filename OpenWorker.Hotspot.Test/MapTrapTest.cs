@@ -140,6 +140,38 @@ public sealed class MapTrapTest
     }
 
     /// <summary>
+    /// A trap for the friends of its owner that carries damage hurts a player of its side, and gives its buff.
+    /// </summary>
+    [TestMethod]
+    public void ATrapForTheFriendsOfItsOwnerHurtsThemWhenItCarriesDamage()
+    {
+        const int attacker = 10001002;
+        const int skill = 40910;
+        const int buff = 35023;
+
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world, attacker);
+
+            new LuaGameHelper(NullLogger<LuaGameHelper>.Instance).CreateTrap(arena.Maze, new VVector3 { X = 30f }, skill);
+            // The first look of the trap; the buff lasts a tenth of a second.
+            arena.Run(0.1f);
+
+            Assert.IsLessThan(100, world.Get<AbilityComponent>(arena.Player).Health.Current);
+            Assert.IsTrue(arena.Maze.Buffs.Carried(arena.Player).Any(e => e.Buff == buff));
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// A number holds the first trap laid under it; the script ends that trap by the number.
     /// </summary>
     [TestMethod]

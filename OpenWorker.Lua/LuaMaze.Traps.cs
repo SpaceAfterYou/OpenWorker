@@ -149,7 +149,8 @@ public partial class LuaMaze
 
     /// <summary>
     /// The trap looks at what is in it: the players it reaches take its blow as from a monster, the monsters it reaches its buff.
-    /// A trap for the side of its owner gives its buff to the owner's allies in it, players among them.
+    /// A trap for the side of its owner reaches the owner's allies in it, players among them: it hurts them when it carries damage, and
+    /// gives them its buff.
     /// </summary>
     private void LookFromTrap(Entity owner, MapTrap trap)
     {
@@ -164,7 +165,10 @@ public partial class LuaMaze
         {
             ShowSceneAttacker(owner);
 
-            _buffs.GiveFromHit(owner, trap.Trigger, hit);
+            foreach (var ally in hit)
+            {
+                creatureManager.StrikeAllies(owner, trap.Skill, trap.Trigger, trap.Area, [ally], trap.Position);
+            }
         }
         else if (hit.Count > 0)
         {

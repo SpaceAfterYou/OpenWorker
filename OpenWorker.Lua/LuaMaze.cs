@@ -377,6 +377,7 @@ public partial class LuaMaze(
         StepCooling();
         StepMode((float)elapsed.TotalSeconds);
         StepEscort();
+        Deal(creatureManager.AllyStrikes);
         StepRides();
         _portalWait?.Advance((float)elapsed.TotalSeconds);
         StepCutscenes();

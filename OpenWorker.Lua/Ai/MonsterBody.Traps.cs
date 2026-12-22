@@ -403,7 +403,10 @@ internal partial class MonsterBody
     {
         if (trigger.ForAllies)
         {
-            _manager.Buffs?.GiveFromHit(Entity, trigger, targets);
+            foreach (var target in targets)
+            {
+                _manager.StrikeAllies(Entity, skill, trigger, area, [target], place);
+            }
 
             return;
         }

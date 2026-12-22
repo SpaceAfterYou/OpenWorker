@@ -13,6 +13,7 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Modules.Helpers.Types;
+using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.Lua;
 using OpenWorker.Lua.Ai;
 using OpenWorker.Lua.Managers;
@@ -131,6 +132,31 @@ public sealed class AllyBuffTest
     }
 
     /// <summary>
+    /// An attack of a monster for its friends that carries damage takes the life of those it reaches, gives those it left standing
+    /// its buff, and the one it kills leaves the maze.
+    /// </summary>
+    [TestMethod]
+    public void AnAttackForFriendsThatCarriesDamageHurtsThem()
+    {
+        using var maze = new Stage();
+
+        var blow = Attack(AttackTrigger.Friends) with { DamageRate = 1f };
+
+        maze.Live(maze.Friend, 1000);
+        maze.Live(maze.Foe, 1000);
+        maze.Strike(maze.Caster, blow);
+
+        Assert.IsLessThan(1000, maze.Life(maze.Friend));
+        Assert.AreEqual(1000, maze.Life(maze.Foe), "It is for friends.");
+        CollectionAssert.AreEquivalent(new[] { maze.Player, maze.Friend }, maze.Buffed());
+
+        maze.Live(maze.Friend, 1);
+        maze.Strike(maze.Caster, blow);
+
+        Assert.IsFalse(maze.Maze.Creatures.FindMonsters((_, _) => true).Contains(maze.Friend), "It has died.");
+    }
+
+    /// <summary>
     /// The body that strikes for a player reaches from where it stands, and the player is one of its friends.
     /// </summary>
     [TestMethod]
@@ -231,6 +257,21 @@ public sealed class AllyBuffTest
         public Entity Foe { get; }
 
         public Entity Caster { get; }
+
+        /// <summary>
+        /// An attack of a monster for its side lands, and the maze deals it.
+        /// </summary>
+        public void Strike(Entity attacker, AttackTrigger trigger)
+        {
+            var area = new AttackArea(trigger, Vector3.Zero, 0f);
+
+            Maze.Creatures.StrikeAllies(attacker, 0, trigger, area, Maze.Buffs.AlliesIn(attacker, trigger, area));
+            Maze.Advance(TimeSpan.Zero);
+        }
+
+        public void Live(Entity creature, int health) => _world.Set(creature, _world.Get<CreatureComponent>(creature) with { Health = health });
+
+        public int Life(Entity creature) => _world.Get<CreatureComponent>(creature).Health;
 
         public void Move(Entity creature, Vector3 place) => _world.Set(creature, _world.Get<WorldComponent>(creature) with { Position = place });
 
