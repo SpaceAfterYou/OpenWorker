@@ -90,6 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommunityListener>(e => e.GetRequiredService<PartyRecruitNotifier>());
         services.AddSingleton<IPartyClock>(e => e.GetRequiredService<PartyRecruitNotifier>());
         services.AddSingleton<PartyMatching>();
+        services.AddSingleton<IMatchingRoster>(e => e.GetRequiredService<PartyMatching>());
         services.AddSingleton<IPartyClock>(e => e.GetRequiredService<PartyMatching>());
         services.AddSingleton<ICommunityListener>(e => e.GetRequiredService<PartyMatching>());
         services.AddSingleton<LeagueBook>();

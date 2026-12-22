@@ -1,3 +1,4 @@
+using OpenWorker.Channel;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Hotspot;
 
@@ -14,6 +15,7 @@ public static class TradeServiceCollectionExtensions
     {
         services.AddSingleton<TradeGoods>();
         services.AddSingleton<Trades>();
+        services.AddSingleton<IPlayerBusy>(provider => provider.GetRequiredService<Trades>());
         services.AddSingleton<PrivateShops>();
         services.AddSingleton<IItemLocks>(provider => new TradeItemLocks(
             provider.GetRequiredService<Trades>(),

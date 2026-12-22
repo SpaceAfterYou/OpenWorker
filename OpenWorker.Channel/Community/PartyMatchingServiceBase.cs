@@ -25,7 +25,8 @@ public abstract class PartyMatchingServiceBase(
     PartyBook book,
     PartyMatching matching,
     ReadOnlyCollection<MazeInfoRow> mazes,
-    MazeAdmission? admission = null
+    MazeAdmission? admission = null,
+    IPlayerBusy? busy = null
 ) :
     IHotspotHandler<PartyMatchingEnterRequest>,
     IHotspotHandler<PartyMatchingExitRequest>,
@@ -66,6 +67,12 @@ public abstract class PartyMatchingServiceBase(
             world.Get<ServerSessionComponent>(context.Player)
                 .Send(new ErrorMessageResponse(new MessageOpcode((byte)GroupOpcode.Party, (byte)PartyOpcode.MatchingEnter), refused, item > 0 ? (uint)item : null));
 
+            return;
+        }
+
+        // A player in a trade or with a shop open does not wait: it is told nothing, as the original does.
+        if (busy?.IsBusy(context.Player) == true)
+        {
             return;
         }
 

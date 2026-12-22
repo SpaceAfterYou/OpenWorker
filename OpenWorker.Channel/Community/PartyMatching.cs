@@ -57,7 +57,8 @@ public sealed class PartyMatching(
     IPersonRelations? relations = null
 ) :
     IPartyClock,
-    ICommunityListener
+    ICommunityListener,
+    IMatchingRoster
 {
     private const string GroupPrefix = "ow:party:match:";
     private const string MazePrefix = "ow:party:match-maze:";
@@ -274,6 +275,13 @@ public sealed class PartyMatching(
         var id = await Database.StringGetAsync(OfKey(person));
 
         return id.TryParse(out int group) ? await GetAsync(group) : null;
+    }
+
+    public async ValueTask<bool> IsWaitingAsync(int person)
+    {
+        var id = await Database.StringGetAsync(OfKey(person));
+
+        return id.TryParse(out int group) && await Database.KeyExistsAsync(GroupKey(group));
     }
 
     /// <summary>

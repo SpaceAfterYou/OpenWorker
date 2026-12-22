@@ -31,7 +31,7 @@ public sealed partial class Trades(
     TradeGoods goods,
     IPersonFlush persons,
     TimeProvider time,
-    ILogger<Trades> logger)
+    ILogger<Trades> logger) : IPlayerBusy
 {
     /// <summary>
     /// How long an invitation waits for its answer.
