@@ -23,6 +23,7 @@ using OpenWorker.Hotspot.Modules.Skill.Enums;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
 using OpenWorker.Lua;
 using OpenWorker.Lua.Ai;
+using OpenWorker.Lua.Buffs;
 using OpenWorker.Lua.Helpers;
 using OpenWorker.Lua.Managers;
 using OpenWorker.Navigation;
@@ -64,6 +65,11 @@ public sealed class OptionEffectsFightTest
     private const short AttackWhileLanding = 1080;
 
     private const ushort Burn = 902;
+    private const ushort LandedMight = 903;
+    private const ushort MissedMight = 904;
+
+    private const int CardOnLanded = 38100;
+    private const int CardOnMissed = 38101;
     private const int ArmourSkill = 5;
     private const int StrikeSkill = 6;
 
@@ -171,6 +177,13 @@ public sealed class OptionEffectsFightTest
         }
     }
 
+    private static BuffRow Might(ushort id) => TestRows.Build<BuffRow>(
+        ("Id", id), ("AllowedPlaces", (byte)10), ("Kind", (byte)BuffKind.Buff), ("Effect", (ushort)BuffEffect.Stats), ("Group", id), ("SuccessRate", 10000),
+        ("Grade", (byte)1), ("DurationMilliseconds", 10000), ("OverlapCount", (byte)1), ("Stat1", (byte)34), ("Value1", 10));
+
+    private static AkashicRecordsRow Card(int id, short position, byte condition, ushort buff) => TestRows.Build<AkashicRecordsRow>(
+        ("Id", id), ("Position", position), ("InvokeCondition", condition), ("InvokeRate", (short)10000), ("Buff", (int)buff));
+
     /// <summary>
     /// A maze with one monster that stands still, and a player in it whose weapon carries the options.
     /// </summary>
@@ -194,7 +207,9 @@ public sealed class OptionEffectsFightTest
                 TestRows.Build<SkillRow>(("Id", StrikeSkill), ("DamageRate", 100f)));
             var buffs = Rows(TestRows.Build<BuffRow>(
                 ("Id", Burn), ("AllowedPlaces", 10), ("Kind", (byte)BuffKind.Debuff), ("Effect", (ushort)BuffEffect.Burn), ("Group", Burn), ("SuccessRate", 10000),
-                ("Grade", (byte)1), ("DurationMilliseconds", 3500), ("TickMilliseconds", 1000), ("OverlapCount", (byte)1), ("Stat1", (byte)13), ("Value1", 10)));
+                ("Grade", (byte)1), ("DurationMilliseconds", 3500), ("TickMilliseconds", 1000), ("OverlapCount", (byte)1), ("Stat1", (byte)13), ("Value1", 10)),
+                Might(LandedMight), Might(MissedMight));
+            var cards = Rows(Card(CardOnLanded, 1, MazeBuffs.OnAttack, LandedMight), Card(CardOnMissed, 2, MazeBuffs.OnMissedAttack, MissedMight));
             var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>(), items: catalog, options: options);
             var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills),
                 new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), clock, new NavMeshProvider(), options: options, revival: revival);
@@ -203,7 +218,7 @@ public sealed class OptionEffectsFightTest
             var quests = TestMazes.Quests(world);
             var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
             var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock, quests: quests, reports: reports,
-                actions: actions, buffs: new BuffManager(buffs));
+                actions: actions, buffs: new BuffManager(buffs, cards: cards));
 
             Assert.IsTrue(maze.TryStart());
             Assert.IsTrue(maze.MarkLoaded(player));
@@ -457,6 +472,43 @@ public sealed class OptionEffectsFightTest
         await maze.HitAsync(player, 0, OwnBlow, [monster, monster]);
 
         Assert.AreEqual(57, maze.Ecs.Get<AbilityComponent>(player).Health.Current);
+    });
+
+    /// <summary>
+    /// A helper strikes with its own stats, and the passive cards of its owner answer to how its blow comes out.
+    /// </summary>
+    [TestMethod]
+    public Task ABlowOfAHelperIsDealtWithItsOwnStatsAndTheCardsOfItsOwnerAnswerIt() => WithArenaAsync([], (_, maze, player, monster) =>
+    {
+        // The owner has no accuracy: a blow dealt with its stats would never land.
+        var sure = new CombatStats { Level = 10, MaxHealth = 100, Physical = new DamageStats { Accuracy = 1000f } };
+        var record = new HelperValue { Helper = Monster, Summoned = true };
+        var helper = maze.SummonHelper(player, sure, record)!;
+        var bag = maze.Ecs.Get<InventoryComponent>(player).Value!;
+
+        bag.QuickSlotCards = [CardOnLanded, CardOnMissed, 0, 0, 0];
+        bag.AkashicRecords.Records.Add(new AkashicRecord { Card = CardOnLanded, Position = 1 });
+        bag.AkashicRecords.Records.Add(new AkashicRecord { Card = CardOnMissed, Position = 2 });
+
+        bool Has(ushort buff) => BuffBook.Of(maze.Ecs, player) is { } book && book.IndexOf(buff) >= 0;
+
+        void Strike()
+        {
+            maze.Helpers.Queue(new HelperStrike(helper, 0, OwnBlow, [monster], [0]));
+            maze.Creatures.Step(TimeSpan.FromMilliseconds(50));
+        }
+
+        Strike();
+
+        Assert.IsTrue(Has(LandedMight), "The blow landed.");
+        Assert.IsFalse(Has(MissedMight));
+
+        maze.RefitHelper(player, sure with { Physical = default }, record);
+        Strike();
+
+        Assert.IsTrue(Has(MissedMight), "The blow missed.");
+
+        return Task.CompletedTask;
     });
 
     [TestMethod]

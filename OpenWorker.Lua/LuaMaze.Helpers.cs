@@ -4,6 +4,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Ai;
 using OpenWorker.Lua.Ai;
+using OpenWorker.Lua.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Hotspot.Modules.Helpers.Types;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
@@ -96,6 +97,30 @@ public partial class LuaMaze
     }
 
     /// <summary>
+    /// The passive cards of the owner that wait for a blow that lands, misses or is critical answer the blows of its helper as
+    /// they do its own.
+    /// </summary>
+    private void AnswerByCards(Entity owner, SkillDmgValue[] hits)
+    {
+        if (!Ecs.IsAlive(owner) || Find(owner) is null)
+        {
+            return;
+        }
+
+        foreach (var hit in hits)
+        {
+            var flags = (HitResults)hit.DamageFlags;
+
+            _buffs.OnCondition(owner, flags.HasFlag(HitResults.Miss) ? MazeBuffs.OnMissedAttack : MazeBuffs.OnAttack);
+
+            if (flags.HasFlag(HitResults.Critical))
+            {
+                _buffs.OnCondition(owner, MazeBuffs.OnCriticalAttack);
+            }
+        }
+    }
+
+    /// <summary>
     /// The monsters a helper hit take the blow as from a player, and those that die are the owner's kills: what they drop,
     /// the experience, the quests and the missions.
     /// </summary>
@@ -146,6 +171,11 @@ public partial class LuaMaze
                 ContinuousHit = 1
             }
         });
+
+        if (strike.Trigger.DamageRate > 0f)
+        {
+            AnswerByCards(owner, hits);
+        }
 
         // The buff of the blow reaches the monsters it hit and left standing.
         _buffs.GiveFromHit(helper.Entity, strike.Trigger, targets);
