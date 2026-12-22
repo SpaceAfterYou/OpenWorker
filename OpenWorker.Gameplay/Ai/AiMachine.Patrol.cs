@@ -26,6 +26,95 @@ public sealed partial class AiMachine
         _lastPlace = null;
     }
 
+    private void StartPatrol()
+    {
+        if (!_host.CanMove || _host.IsStatic)
+        {
+            return;
+        }
+
+        if (_host.Route is { Stop: { } stop } route)
+        {
+            StartRoute(route, stop);
+
+            return;
+        }
+
+        if (_host.WayPoint is { } point)
+        {
+            _host.SetBattlePose(false, false);
+            WalkTo(point);
+
+            return;
+        }
+
+        var home = _host.HomePosition;
+        var angle = RandomBetween(_settings.AngleMin, _settings.AngleMax) * (_random.Next(2) == 0 ? -1 : 1);
+        var distance = RandomBetween(_settings.MoveDistanceMin, _settings.MoveDistanceMax);
+        var direction = AiMath.Direction(_host.Yaw + angle);
+        var destination = _host.Position + new Vector3(direction * distance, 0f);
+        var range = _settings.TargetDistanceMax;
+
+        if (range > 0f)
+        {
+            destination.X = Math.Clamp(destination.X, home.X - range, home.X + range);
+            destination.Y = Math.Clamp(destination.Y, home.Y - range, home.Y + range);
+        }
+
+        destination.Z = _host.Position.Z;
+
+        // A monster that patrols runs with its weapon drawn.
+        var armed = _profile.PatrolMonster;
+
+        _host.SetBattlePose(armed, false);
+
+        if (!_host.MoveTo(destination, armed))
+        {
+            ChangeState(AiState.Wait);
+        }
+    }
+
+    /// <summary>
+    /// A monster on a way does not stop patrolling at its point: it looks for enemies as it walks, and sets off again whenever
+    /// it stands away from the point it is given, for the next one once the old is passed.
+    /// </summary>
+    private void UpdateWay(Vector3 point, float elapsed)
+    {
+        UpdateWait(elapsed);
+
+        if (_state != AiState.Patrol || _host.IsMoving || _repathTime <= ApproachLook)
+        {
+            return;
+        }
+
+        _repathTime = 0f;
+
+        WalkTo(point);
+    }
+
+    private void WalkTo(Vector3 point)
+    {
+        if (_host.CanMove && AiMath.Distance2D(_host.Position, point) > PlaceReached)
+        {
+            _host.MoveTo(point, false);
+        }
+    }
+
+    /// <summary>
+    /// A monster on a random patrol looks for enemies as it walks, if it seeks them, and waits once it has arrived.
+    /// </summary>
+    private void UpdateWalk(float elapsed)
+    {
+        if (!_host.IsMoving)
+        {
+            ChangeState(AiState.Wait);
+
+            return;
+        }
+
+        UpdateWait(elapsed);
+    }
+
     /// <summary>
     /// Counts the way the monster walks, and starts counting anew when it uses a skill.
     /// </summary>
