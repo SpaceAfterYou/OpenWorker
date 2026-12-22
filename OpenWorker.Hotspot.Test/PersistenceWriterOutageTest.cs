@@ -183,7 +183,7 @@ public sealed class PersistenceWriterOutageTest
         foreach (var player in new[] { left, written, other })
         {
             Assert.IsFalse(player.Session.Closed.IsCompleted, "a player that is not gone stays connected");
-            Assert.IsEmpty(player.Connection.Frames);
+            Assert.IsEmpty(await QueueMarker.SentAsync(player.Session, player.Connection));
 
             player.Session.Abort();
         }

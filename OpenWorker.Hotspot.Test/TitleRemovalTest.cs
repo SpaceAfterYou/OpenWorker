@@ -288,6 +288,8 @@ public sealed class TitleRemovalTest
 
             CollectionAssert.AreEqual(new byte[8], seen.Body[..8]);
             Assert.AreEqual(person, new ActorComponent(BinaryPrimitives.ReadInt32LittleEndian(seen.Body.AsSpan(8))).Identifier);
+            await QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(player), own);
+
             Assert.IsEmpty(Seen(own), "The player is not told what it did.");
 
             maze.Close();

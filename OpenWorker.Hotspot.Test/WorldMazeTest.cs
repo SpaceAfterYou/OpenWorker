@@ -599,6 +599,8 @@ public sealed class WorldMazeTest
             Creatures.ShowAllTo(Far);
         }
 
+        public Task SettleAsync(Entity player, RecordingConnection connection) => QueueMarker.SettleAsync(World.Get<ServerSessionComponent>(player), connection);
+
         public void Walk(Entity player, Vector3 position)
         {
             World.Set(player, World.Get<WorldComponent>(player) with { Position = position });
@@ -673,6 +675,7 @@ public sealed class WorldMazeTest
         arena.Advance(10);
 
         await MetricAssertions.UntilAsync(() => Walks(arena.NearConnection) > 0, "the near player sees the monster walk");
+        await arena.SettleAsync(arena.Far, arena.FarConnection);
 
         Assert.HasCount(1, Told(arena.NearConnection, WorldOpcode.OtherInfosMonster), "the near player is shown the monster when it appears");
         Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the far player is shown no monster");
@@ -718,6 +721,8 @@ public sealed class WorldMazeTest
         await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.OutInfoMonster).Length == 1, "the player is told the monster is gone");
 
         CollectionAssert.AreEqual(new[] { arena.Actor }, Told(arena.FarConnection, WorldOpcode.OutInfoMonster)[0].Actors);
+        await arena.SettleAsync(arena.Near, arena.NearConnection);
+
         Assert.IsEmpty(Told(arena.NearConnection, WorldOpcode.OutInfoMonster), "the player who stays near is told nothing");
     });
 
@@ -730,6 +735,8 @@ public sealed class WorldMazeTest
     {
         arena.Start();
         arena.Walk(arena.Far, new Vector3((SightArena.Cell * 3f) + 100f, 100f, 0f));
+
+        await arena.SettleAsync(arena.Far, arena.FarConnection);
 
         Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the player is too far to be shown the monster");
 
@@ -802,6 +809,8 @@ public sealed class WorldMazeTest
 
             Assert.IsTrue(arena.Maze.Buffs.Give(player, Shield, 0, roll: false));
         }
+
+        await arena.SettleAsync(arena.Far, arena.FarConnection);
 
         Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.InInfoPc), "the far player is not shown the near one");
 
