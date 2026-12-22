@@ -447,6 +447,44 @@ public sealed class MonsterPartsTest
         });
 
     /// <summary>
+    /// An area that only picks monsters, a buff to allies or the grip of a carry, reaches each by the cylinder and the hit bones of
+    /// its file, as a blow does, and leaves the part the last blow found alone.
+    /// </summary>
+    [TestMethod]
+    public Task AnAreaThatPicksMonstersReachesThemByTheBodyOfTheirFiles() =>
+        WithMachinaAsync(stage =>
+        {
+            var (creatures, machina) = (stage.Creatures, stage.Machina);
+            var at = stage.World.Get<WorldComponent>(machina).Position;
+            var hand = stage.Actions.GetAnimation(MachinaFile, "N_Stand")!.Bones!.At(0, 0f);
+
+            // A small disc 700 away, which the table's cylinder of 800 reaches and the file's ten and its bones do not.
+            var farOff = new Vector3(700f, 0f, -500f);
+            var far = new AttackArea(Circle with { Radius = 10f, Height = 2000f, Center = new Vector3(0f, 0f, -500f) }, at + new Vector3(700f, 0f, 0f), 0f);
+
+            Assert.HasCount(1, creatures.FindMonsters((place, body) => far.Touches(place, body.BodyRadius, body.BodyHeight)), "the cylinder of the table is wide enough to reach it");
+
+            CollectionAssert.AreEqual(new[] { machina }, creatures.MonstersStruck(stage.AroundTheLeftHand()));
+            Assert.AreEqual((byte)1, creatures.StruckPart(machina));
+
+            Assert.IsEmpty(creatures.MonstersIn(far), "the cylinder of its file is narrow and the bones are elsewhere");
+            Assert.AreEqual((byte)1, creatures.StruckPart(machina), "the part of the last blow stays");
+            CollectionAssert.AreEqual(new[] { machina }, creatures.MonstersIn(stage.AroundTheLeftHand()), "a bone is reached");
+
+            var gift = Circle with { Radius = 10f, Height = 2000f, Buff = Mark, TargetType = AttackTrigger.SelfAndFriends };
+
+            stage.Maze.Buffs.GiveToAllies(machina, gift with { Center = farOff });
+
+            Assert.IsEmpty(stage.Maze.Buffs.Carried(machina), "a buff beyond its body is not given");
+
+            stage.Maze.Buffs.GiveToAllies(machina, gift with { Radius = 100f, Center = new Vector3(hand.X, hand.Y, -500f) });
+
+            Assert.AreEqual(Mark, stage.Maze.Buffs.Carried(machina).Single().Buff, "one around a bone is");
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
     /// Outside a skill the hit bones follow what the monster plays of its own, here a flinch, and then the way it stands.
     /// </summary>
     [TestMethod]
