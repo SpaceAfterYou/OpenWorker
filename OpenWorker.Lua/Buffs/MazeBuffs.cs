@@ -767,6 +767,11 @@ public sealed partial class MazeBuffs
 
         _creatures.BroadcastAround(carrier, new SkillBuffDamageBroadcastResponse { Target = actor, Buff = (short)change.Buff, Damage = change.Amount, Health = left, Owner = change.Owner });
 
+        if (player)
+        {
+            _creatures.AnswerBuffDamage(carrier, change.Owner, change.Amount);
+        }
+
         if (left > 0)
         {
             return;
@@ -778,6 +783,7 @@ public sealed partial class MazeBuffs
 
             BuffRules.ClearOnDeath(book, _catalog, Carrier(carrier), _changes);
             _creatures.Services?.Wear?.Died(carrier);
+            _creatures.AnswerDeath(carrier);
         }
         else
         {

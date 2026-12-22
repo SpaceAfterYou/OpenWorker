@@ -170,6 +170,15 @@ public partial class LuaMaze
         // The buff of the attack reaches the targets it hit and left standing.
         _buffs.GiveFromHit(player, trigger, targets);
 
+        // The options of the gear hear of each kill while the dead are still there to be looked at.
+        for (var i = 0; i < targets.Length; i++)
+        {
+            if (Ecs.Get<CreatureComponent>(targets[i]).Health == 0)
+            {
+                AnswerEvent(player, OptionCondition.Killed, targets[i], hits[i].Damage);
+            }
+        }
+
         // Another hit can land while a script runs, so the dead leave the fight before the first script starts.
         var dead = targets
             .Select((target, i) => (Target: target, Hit: hits[i]))
@@ -234,7 +243,7 @@ public partial class LuaMaze
             result = result with { Damage = result.Damage + (int)(result.Damage * deckShare) };
         }
 
-        result = result with { Damage = _buffs.Adjust(attacker, target, result.Damage) };
+        result = result with { Damage = WithOptions(attacker, _buffs.Adjust(attacker, target, result.Damage)) };
 
         // A monster with parts takes the blow on the part it lands on, never on its own life.
         var lost = creatureManager.TakeOnParts(target, part, result.Damage) ? 0 : LifeTaken(target, result.Damage);
@@ -245,7 +254,8 @@ public partial class LuaMaze
 
         creatureManager.OnMonsterHit(target, attacker, result.Damage, skillId, kind);
 
-        var armorShare = skill.SuperArmorAttack * (1f + attackerStats.Special.Of(SpecialEffect.SuperArmorDamage) * 0.01f);
+        var armorShare = skill.SuperArmorAttack * (1f + attackerStats.Special.Of(SpecialEffect.SuperArmorDamage) * 0.01f) *
+            (1f + OptionTotal(attacker, OptionStatus.SuperArmorAttackDecrease) * 0.01f);
         var effect = creatureManager.ReceiveBlow(target, BlowOf(attacker, trigger, origin), defense, result.Damage, armorShare, health > 0);
 
         CountHiddenEventBlow(attacker, target, skillId, body.SuperArmorBrokenUntil is not null, creature.Health > 0 && health == 0, context.Flying);

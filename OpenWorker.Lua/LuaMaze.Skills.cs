@@ -156,6 +156,7 @@ public partial class LuaMaze
         }
 
         CountHiddenEvent(HiddenEventTarget.Evade, 0, 1);
+        _evading.Add(player);
 
         // Gear may name a buff that every evade gives.
         var buff = combat.GetPlayer(Ecs, player).Special.Of(SpecialEffect.EvadeBuff);

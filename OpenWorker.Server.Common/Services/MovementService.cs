@@ -20,7 +20,8 @@ public sealed class MovementService(
     HandlerExecutor errors,
     ILogger<MovementService> logger,
     HiddenEventCounter? hiddenEvents = null,
-    SimulationClock? clock = null
+    SimulationClock? clock = null,
+    IPlayerRuns? runs = null
 ) :
     MovementServiceBase(world, pace, errors, logger, clock)
 {
@@ -42,6 +43,11 @@ public sealed class MovementService(
     protected override void OnPlaced(Entity player, Vector3 position)
     {
         audience.Relocate(player, position);
+    }
+
+    protected override void OnRan(Entity player, byte run)
+    {
+        runs?.Ran(player, run);
     }
 
     protected override void OnJumped(Entity player)

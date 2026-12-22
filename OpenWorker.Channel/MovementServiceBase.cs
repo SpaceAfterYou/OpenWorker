@@ -83,6 +83,13 @@ public abstract partial class MovementServiceBase(World world, MovementPace pace
     {
     }
 
+    /// <summary>
+    /// The player moves, the way its client says.
+    /// </summary>
+    protected virtual void OnRan(Entity player, byte run)
+    {
+    }
+
     public ValueTask OnHandleAsync(ServiceHandleContext context, PersonChangeMotionReqRequest request)
     {
         // The client gets its player up from a throw of the server; it never puts it on the ground.
@@ -110,6 +117,7 @@ public abstract partial class MovementServiceBase(World world, MovementPace pace
             float.IsFinite(request.fTargetPosY))
         {
             KeepRun(context.Player, position, new Vector2(request.fTargetPosX, request.fTargetPosY), request.fMoveSpeed);
+            OnRan(context.Player, request.byRunBit);
 
             Move(context.Player, new MovementMoveBtResponse
             {

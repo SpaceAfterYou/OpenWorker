@@ -1564,6 +1564,7 @@ public sealed partial class LuaCreatureManager
 
         Buffs?.OnDeath(victim);
         Services?.Wear?.Died(victim);
+        AnswerDeath(victim);
     }
 
     /// <summary>
@@ -1770,23 +1771,6 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// A monster hurts a player, or misses it: the options of the gear of the player that answer to it work, and the player is told
-    /// the stats they changed.
-    /// </summary>
-    private void AnswerOptions(Entity player, Entity attacker, in DamageResult result)
-    {
-        if (Services is not { Options: { Any: true } options } services)
-        {
-            return;
-        }
-
-        if (options.AnswerBlowTaken(player, result.Flags, attacker, Time, () => tables.GetPlayer(ecs, player), result.Damage))
-        {
-            services.Stats?.Send(player);
-        }
-    }
-
-    /// <summary>
     /// A blow throws the player to a height: it is in the air, then on the ground.
     /// </summary>
     private void Throw(Entity player, ReactionKind kind, float height)
@@ -1876,6 +1860,11 @@ public sealed partial class LuaCreatureManager
     /// How a player takes a hit now: by the animation of its skill, and a buff that makes it stronger.
     /// </summary>
     internal DefenseType DefenseOfPlayer(Entity player)
+    {
+        return WithOptions(player, OwnDefenseOfPlayer(player));
+    }
+
+    private DefenseType OwnDefenseOfPlayer(Entity player)
     {
         var frames = PlayerFrames?.Invoke(player) ?? DefenseType.Normal;
 
@@ -2035,6 +2024,12 @@ public sealed partial class LuaCreatureManager
             var defense = DefenseOfPlayer(victim);
             var shielded = Vitals.IsProtected(victim) || defense == DefenseType.Invincible;
             var harmless = shielded || trigger.DamageRate <= 0f;
+
+            if (!harmless)
+            {
+                ForeseeBlow(victim, attacker);
+            }
+
             var guard = Vitals.StatsOf(victim);
             var result = harmless
                 ? new DamageResult(0, HitResults.None)

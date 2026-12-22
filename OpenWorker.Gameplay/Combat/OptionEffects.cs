@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Arch.Core;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Skill.Components;
@@ -31,12 +32,27 @@ public enum OptionInvoke : byte
 }
 
 /// <summary>
-/// What an event made the options of gear do: whether a stat of the player changed (its stats are worked out and told again),
-/// and the cuts of running cooldowns it asks for, in percent, one for each option that works.
+/// What an option that worked asks of the one who has the place of the player: something that happens once, which the book of
+/// options does not hold (a current value given back), or what is to be told about an effect the book holds.
 /// </summary>
-public readonly record struct OptionOutcome(bool StatsChanged, IReadOnlyList<float>? Cuts)
+/// <param name="Life">How long the effect lasts, in milliseconds, for one the client is told of.</param>
+public readonly record struct OptionAct(OptionStatus Status, float Value, int Life = 0);
+
+/// <summary>
+/// What an event made the options of gear do: whether a stat of the player changed (its stats are worked out and told again),
+/// the cuts of running cooldowns it asks for, in percent, one for each option that works, and what else is to be done.
+/// </summary>
+public readonly record struct OptionOutcome(bool StatsChanged, IReadOnlyList<float>? Cuts, IReadOnlyList<OptionAct>? Acts = null)
 {
     public static OptionOutcome None => default;
+
+    /// <summary>What this and a later event did, one after the other.</summary>
+    public OptionOutcome And(in OptionOutcome later) => new(StatsChanged || later.StatsChanged, Join(Cuts, later.Cuts), Join(Acts, later.Acts));
+
+    private static IReadOnlyList<T>? Join<T>(IReadOnlyList<T>? first, IReadOnlyList<T>? second)
+    {
+        return first is null ? second : second is null ? first : [.. first, .. second];
+    }
 }
 
 /// <summary>
@@ -178,6 +194,7 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
         var place = PlaceOf(player);
         var changed = false;
         List<float>? cuts = null;
+        List<OptionAct>? acts = null;
 
         for (var source = 0; source < book.Worn.Count; source++)
         {
@@ -191,8 +208,8 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
             var status = (OptionStatus)row.Status;
             var isStat = OptionRules.IsStatKind(status);
 
-            // Only the statuses that change a stat of the player or cut its cooldowns are built.
-            if ((OptionRules.StatEffect(status) == 0 && status != OptionStatus.Cooldown) || (invoke == OptionInvoke.Stat && !isStat) || (invoke == OptionInvoke.Other && isStat))
+            // A status that is not built does nothing.
+            if (!OptionRules.IsBuilt(status) || (invoke == OptionInvoke.Stat && !isStat) || (invoke == OptionInvoke.Other && isStat))
             {
                 continue;
             }
@@ -215,6 +232,12 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
                 if (held.Until is not null)
                 {
                     held.Until = now + TimeSpan.FromMilliseconds(held.Life);
+
+                    // The client counts the time down by itself, so it is told of the new one.
+                    if (OptionRules.IsTold(status))
+                    {
+                        (acts ??= []).Add(new OptionAct(status, held.Value, held.Life));
+                    }
                 }
 
                 continue;
@@ -239,8 +262,20 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
 
             var byClock = OptionRules.EndsByClock(row);
 
-            // An effect that lasts only while its own event is processed would change nothing: the host has worked the blow out.
-            if (!byClock && OptionRules.ReleasedBy(row) == condition)
+            // What happens once is done at once; the book keeps it only for the time its row names, so as not to do it again.
+            if (OptionRules.IsInstant(status))
+            {
+                (acts ??= []).Add(new OptionAct(status, value));
+
+                if (!byClock)
+                {
+                    continue;
+                }
+            }
+
+            // An effect that lasts only while its own event is processed changes something only before the blow is worked out,
+            // when the stats alone are raised; afterwards it would change nothing.
+            if (!byClock && invoke != OptionInvoke.Stat && OptionRules.ReleasedBy(row) == condition)
             {
                 continue;
             }
@@ -256,66 +291,108 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
                 ReleasedBy = byClock ? null : OptionRules.ReleasedBy(row)
             });
 
-            changed = true;
+            changed |= OptionRules.StatEffect(status) != 0;
+
+            if (OptionRules.IsTold(status))
+            {
+                (acts ??= []).Add(new OptionAct(status, value, byClock ? row.Life : 0));
+            }
         }
 
-        return new OptionOutcome(changed, cuts);
+        return new OptionOutcome(changed, cuts, acts);
     }
 
     /// <summary>
     /// A blow of a fight lands, is missed, or hurts: the effects that waited for this event end, then the options of the gear of
-    /// the player that name it work against the one on the other side. Only the options that change a stat work here. True when
-    /// a stat of the player changed with it.
+    /// the player that name it work against the one on the other side.
     /// </summary>
     /// <param name="other">The monster or the player on the other side of the blow.</param>
     /// <param name="stats">The stats of the player now, for a value that is a share of one.</param>
     /// <param name="reference">The damage the blow dealt or took, for a value that is a share of it.</param>
-    public bool Answer(Entity player, OptionCondition condition, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float reference = 0f)
+    public OptionOutcome Answer(Entity player, OptionCondition condition, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float reference = 0f,
+        OptionInvoke invoke = OptionInvoke.All)
     {
         if (_rows.Count == 0 || !world.IsAlive(player))
         {
-            return false;
+            return OptionOutcome.None;
         }
 
-        var changed = Release(player, condition);
+        var released = new OptionOutcome(Release(player, condition), null);
 
-        return Raise(player, condition, OpponentOf(other), SceneOf(player), now, OptionInvoke.Stat, stats, reference).StatsChanged || changed;
+        return released.And(Raise(player, condition, OpponentOf(other), SceneOf(player), now, invoke, stats, reference));
+    }
+
+    /// <summary>
+    /// A blow of a monster is about to be worked out against the player: the options of its gear that change a stat when it is
+    /// hurt work first, so that they change this blow too. Those that last only for their own event end when the blow is
+    /// answered.
+    /// </summary>
+    public OptionOutcome Foresee(Entity player, Entity other, TimeSpan now, Func<CombatStats>? stats = null)
+    {
+        if (_rows.Count == 0 || !world.IsAlive(player))
+        {
+            return OptionOutcome.None;
+        }
+
+        var released = new OptionOutcome(Release(player, OptionCondition.Damaged), null);
+
+        return released.And(Raise(player, OptionCondition.Damaged, OpponentOf(other), SceneOf(player), now, OptionInvoke.Stat, stats));
     }
 
     /// <summary>
     /// A blow of the player lands, is critical or is missed: the effects that waited for each event of the blow end and the options
-    /// of the gear that name it work against the monster hit (see <see cref="OptionRules.ConditionsOfBlow"/>). True when a stat of
-    /// the player changed with it.
+    /// of the gear that name it work against the monster hit (see <see cref="OptionRules.ConditionsOfBlow"/>).
     /// </summary>
     /// <param name="other">The monster the blow is dealt to.</param>
     /// <param name="damage">The damage the blow dealt.</param>
-    public bool AnswerBlowDealt(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
+    public OptionOutcome AnswerBlowDealt(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
     {
         return AnswerBlow(player, flags, false, other, now, stats, damage);
     }
 
     /// <summary>
     /// A blow of a monster hurts the player, is dodged or is critical: the effects that waited for each event of the blow end and
-    /// the options of the gear that name it work against the monster (see <see cref="OptionRules.ConditionsOfBlow"/>). True when a
-    /// stat of the player changed with it.
+    /// the options of the gear that name it work against the monster (see <see cref="OptionRules.ConditionsOfBlow"/>).
     /// </summary>
     /// <param name="other">The monster that strikes.</param>
     /// <param name="damage">The damage the blow took.</param>
-    public bool AnswerBlowTaken(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f)
+    /// <param name="foreseen">The blow was told before it was worked out (<see cref="Foresee"/>), so the stats of being hurt
+    /// are raised already.</param>
+    public OptionOutcome AnswerBlowTaken(Entity player, HitResults flags, Entity other, TimeSpan now, Func<CombatStats>? stats = null, float damage = 0f, bool foreseen = false)
     {
-        return AnswerBlow(player, flags, true, other, now, stats, damage);
+        return AnswerBlow(player, flags, true, other, now, stats, damage, foreseen);
     }
 
-    private bool AnswerBlow(Entity player, HitResults flags, bool taken, Entity other, TimeSpan now, Func<CombatStats>? stats, float damage)
+    private OptionOutcome AnswerBlow(Entity player, HitResults flags, bool taken, Entity other, TimeSpan now, Func<CombatStats>? stats, float damage, bool foreseen = false)
     {
-        var changed = false;
+        var outcome = OptionOutcome.None;
 
         foreach (var condition in OptionRules.ConditionsOfBlow(flags, taken))
         {
-            changed |= Answer(player, condition, other, now, stats, damage);
+            var invoke = foreseen && condition == OptionCondition.Damaged ? OptionInvoke.Other : OptionInvoke.All;
+
+            outcome = outcome.And(Answer(player, condition, other, now, stats, damage, invoke));
         }
 
-        return changed;
+        return outcome;
+    }
+
+    /// <summary>
+    /// What the effects of one status on the player add up to now: zero when it has none.
+    /// </summary>
+    public float Total(Entity player, OptionStatus status, TimeSpan now)
+    {
+        var total = 0f;
+
+        foreach (var effect in BookOf(player)?.Applied ?? [])
+        {
+            if (effect.Status == status && !(effect.Until <= now))
+            {
+                total += effect.Value;
+            }
+        }
+
+        return total;
     }
 
     /// <summary>
@@ -356,7 +433,9 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
     /// </summary>
     public OptionScene SceneOf(Entity player, int party = 0)
     {
-        return new OptionScene(world.TryGet<AbilityComponent>(player, out var ability) ? VitalsOf(ability) : default, default, party);
+        var states = BuffBook.Of(world, player) is { } book ? (Func<int, bool>)(effect => book.Buffs.Any(e => (int)e.Definition.Effect == effect)) : null;
+
+        return new OptionScene(world.TryGet<AbilityComponent>(player, out var ability) ? VitalsOf(ability) : default, default, party, states);
     }
 
     private static OptionVitals VitalsOf(in AbilityComponent ability)
