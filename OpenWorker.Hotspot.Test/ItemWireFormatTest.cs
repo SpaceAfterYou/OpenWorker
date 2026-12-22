@@ -215,6 +215,28 @@ public sealed class ItemWireFormatTest
     }
 
     [TestMethod]
+    public void APersonWithoutGemsIsStillToldTheLoadSoThatTheClientDropsWhatItKept()
+    {
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(7, "nogems");
+
+        server.World.Add(player.Entity, new InventoryComponent(new Inventory(7)));
+
+        var service = new InventoryService(server.World, new ItemCatalog(new([]), new([]), new([]), new([])), new LocalItemSerials());
+
+        server.Run(() =>
+        {
+            service.TellGemLoad(player.Entity);
+
+            return Task.CompletedTask;
+        });
+
+        var told = player.Read().Where(e => e.Group == (byte)GroupOpcode.Item).Select(e => (e.Command, Convert.ToHexString(e.Content))).ToArray();
+
+        CollectionAssert.AreEqual(new[] { ((byte)ItemOpcode.SocketLoad, "00"), ((byte)ItemOpcode.BroachLoad, "00") }, told);
+    }
+
+    [TestMethod]
     public void BroachEquipAnswerIsOneBroachWithoutCount()
     {
         var broach = new ST_ITEM_BROACH

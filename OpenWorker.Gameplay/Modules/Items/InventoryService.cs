@@ -923,7 +923,8 @@ public sealed class InventoryService(
     /// <summary>
     /// Tells the client every gem and broach of the person, as the bags load. The client takes at most
     /// <see cref="ItemModuleDefines.MaxGemList"/> of either from a message, and a load clears what it holds: the first message
-    /// of a list is the load and the rest are updates, which add to it. Nothing goes for a list that is empty.
+    /// of a list is the load and the rest are updates, which add to it. The load goes for an empty list too: the client keeps
+    /// what it was told until the next load, whoever is in the game by then.
     /// </summary>
     public void TellGemLoad(Entity player)
     {
@@ -956,7 +957,7 @@ public sealed class InventoryService(
 
     private static IEnumerable<(T[] Part, bool First)> Parts<T>(T[] all)
     {
-        return all.Chunk(ItemModuleDefines.MaxGemList).Select((part, i) => (part, i == 0));
+        return all.Chunk(ItemModuleDefines.MaxGemList).DefaultIfEmpty([]).Select((part, i) => (part, i == 0));
     }
 
     /// <summary>
