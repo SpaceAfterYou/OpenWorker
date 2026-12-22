@@ -225,7 +225,7 @@ public sealed class PostTest
         var factory = new InventoryFactory(catalog, new([]), new LocalItemSerials());
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         foreach (var (player, account) in new[] { (sender, 1), (receiver, toAccount) })
         {
@@ -338,6 +338,64 @@ public sealed class PostTest
     }
 
     /// <summary>
+    /// An item given back to the box of the account keeps its gems and broaches: whoever takes the letter has them in the item,
+    /// and the client is told them under the serial the item got.
+    /// </summary>
+    [TestMethod]
+    public async Task AnItemTakenFromALetterOfTheAccountKeepsItsGemsAndBroaches()
+    {
+        var (account, person) = await CreatePersonAsync("gemtaker");
+        var store = new PostStore(Factory);
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var player = server.Join(person, "gemtaker");
+
+        var inventory = new InventoryService(server.World, Catalog(), new LocalItemSerials());
+        var factory = new InventoryFactory(Catalog(), new([]), new LocalItemSerials());
+
+        var service = new PostService(server.World, store, inventory, server.Network, TestPersonFlush.Written,
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
+
+        var row = new PersonPersistent
+        {
+            Id = person, Name = "gemtaker", Hero = Hero.Lily,
+            DefaultHairStyle = 0, DefaultHairColor = 0, DefaultEyeColor = 0, DefaultSkinColor = 0,
+            EquippedHairStyle = 0, EquippedHairColor = 0, EquippedEyeColor = 0, EquippedSkinColor = 0,
+            Location = 0, PositionX = 0, PositionY = 0, PositionZ = 0, RotationX = 0, FatiguePointCommon = 0,
+            Account = null!, Gate = null!
+        };
+
+        server.World.Add(player.Entity, new InventoryComponent(factory.CreateNew(row)), new CurrencyComponent(), new ClaimsComponent(account, 0));
+
+        var options = Enumerable.Range(1, ItemModuleDefines.OptionCount).Select(e => new ItemOption((short)e, 10 * e)).ToArray();
+        var broaches = Enumerable.Range(1, ST_ITEM_BROACH.ItemCount).ToArray();
+        var sword = new ItemInstance { Serial = 91, Item = Sword, Count = 1, SocketActive = 3, Broaches = broaches };
+
+        sword.SetSocket(2, new ItemSocket(Sword, options));
+
+        var letter = await store.SendToAccountAsync(new PostAccountDraft(account, "gemtaker", "Title", "Body", 0, [PostLetters.Attach(sword, 1)]));
+
+        server.Run(async () => await service.OnHandleAsync(new ServiceHandleContext(player.Entity, CancellationToken.None),
+            new PostAccountReceiptRequest(Serial(letter.Id))));
+
+        var taken = server.World.Get<InventoryComponent>(player.Entity).Value!.Items.Single(e => e.Item == Sword);
+
+        Assert.AreEqual(3, taken.SocketActive);
+        Assert.IsTrue(taken.SocketAt(0).IsEmpty);
+        Assert.AreEqual(Sword, taken.SocketAt(2).Gem);
+        CollectionAssert.AreEqual(options, taken.SocketAt(2).Options);
+        CollectionAssert.AreEqual(broaches, taken.Broaches);
+
+        var told = player.Read();
+        var gems = told.Single(e => e.Group == (byte)GroupOpcode.Item && e.Command == (byte)ItemOpcode.SocketUpdate);
+        var worn = told.Single(e => e.Group == (byte)GroupOpcode.Item && e.Command == (byte)ItemOpcode.BroachUpdate);
+
+        Assert.AreEqual(taken.Serial, BitConverter.ToInt64(gems.Content, 1));
+        Assert.AreEqual(taken.Serial, BitConverter.ToInt64(worn.Content, 1));
+        Assert.AreEqual((byte)PostOpcode.AccountReceipt, told.Single(e => e.Group == (byte)GroupOpcode.Post).Command);
+    }
+
+    /// <summary>
     /// An item of an appearance is not kept in a bag: taking its letter gives the appearance and tells the client what it owns.
     /// A person who owns the appearance already is refused with the text for it, and the letter keeps what it carries.
     /// </summary>
@@ -371,7 +429,7 @@ public sealed class PostTest
             null!);
 
         var service = new PostService(server.World, store, inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance, appearances);
+            appearances, NullLogger<PostService>.Instance);
 
         var row = new PersonPersistent
         {
@@ -441,7 +499,7 @@ public sealed class PostTest
         var factory = new InventoryFactory(Catalog(), new([]), new LocalItemSerials());
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, TestPersonFlush.Written,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         foreach (var (player, account) in new[] { (sender, 1), (receiver, toAccount) })
         {
@@ -519,7 +577,7 @@ public sealed class PostTest
         var commit = new TestPersonFlush(false);
 
         var service = new PostService(server.World, new PostStore(Factory), inventory, server.Network, commit,
-            NullLogger<PostService>.Instance);
+            TestAppearances.None(server.World), NullLogger<PostService>.Instance);
 
         var person = new PersonPersistent
         {
