@@ -37,6 +37,11 @@ public sealed class PlayerVitals(World ecs, CombatTables tables, Func<TimeSpan> 
     private Dictionary<Entity, TimeSpan> Protected { get; } = [];
 
     /// <summary>
+    /// The players nothing hurts until it is switched off.
+    /// </summary>
+    private HashSet<Entity> Invincible { get; } = [];
+
+    /// <summary>
     /// The life of a player has changed: the others of a party in the maze are told.
     /// </summary>
     public event Action<Entity>? HealthChanged;
@@ -67,7 +72,22 @@ public sealed class PlayerVitals(World ecs, CombatTables tables, Func<TimeSpan> 
     /// </summary>
     public bool IsProtected(Entity player)
     {
-        return Protected.TryGetValue(player, out var until) && time() < until;
+        return Invincible.Contains(player) || Protected.TryGetValue(player, out var until) && time() < until;
+    }
+
+    /// <summary>
+    /// Nothing hurts the player until it is switched off (a cutscene the player watches).
+    /// </summary>
+    public void SetInvincible(Entity player, bool on)
+    {
+        if (on)
+        {
+            Invincible.Add(player);
+        }
+        else
+        {
+            Invincible.Remove(player);
+        }
     }
 
     public void Protect(Entity player)
@@ -86,6 +106,7 @@ public sealed class PlayerVitals(World ecs, CombatTables tables, Func<TimeSpan> 
     public void Forget(Entity player)
     {
         Protected.Remove(player);
+        Invincible.Remove(player);
     }
 
     /// <summary>

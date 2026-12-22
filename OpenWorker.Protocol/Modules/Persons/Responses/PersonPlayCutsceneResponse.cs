@@ -7,7 +7,8 @@ using OpenWorker.Wire;
 namespace OpenWorker.Hotspot.Modules.Persons.Responses;
 
 /// <summary>
-/// Tells everybody in a maze that a cutscene has started or ended.
+/// Tells a maze whether a cutscene plays. Any state but zero shows its players the notice that a party member's cutscene is
+/// playing and they are to wait; zero hides it.
 /// </summary>
 [WireMessage]
 [HotspotMessage(Group, (byte)Command, HotspotMessageDirection.Response)]

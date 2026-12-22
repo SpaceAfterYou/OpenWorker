@@ -25,7 +25,8 @@ namespace OpenWorker.Hotspot.Test;
 
 /// <summary>
 /// A monster a stun holds stands where the stun found it: a walk it was on is cut there and the clients are told that place,
-/// nothing starts a walk while the stun lasts, and the monster walks again when it is over.
+/// nothing starts a walk while the stun lasts, and the monster walks again when it is over. The monsters of a maze that plays a
+/// cutscene stand still in the same way.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -216,6 +217,31 @@ public sealed class HeldMonsterTest
         arena.Advance(10);
 
         Assert.IsGreaterThan(10f, Vector3.Distance(held, arena.Position), "The monster walks.");
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// A maze that plays a cutscene holds its monsters where they are, in the middle of a walk too, and they go on when it is over.
+    /// </summary>
+    [TestMethod]
+    public Task TheMonstersOfAMazeThatPlaysACutsceneStandStillUntilItIsOver() => WithArenaAsync(arena =>
+    {
+        arena.Maze.TryStart();
+
+        var start = arena.Position;
+
+        Assert.IsTrue(arena.Body.MoveTo(arena.Far, run: true));
+
+        arena.Maze.SetMazeState(MazeState.StartBoss);
+        arena.Advance(20);
+
+        Assert.AreEqual(start, arena.Position, "The monster does not walk during the cutscene.");
+
+        arena.Maze.SetMazeState(MazeState.Run);
+        arena.Advance(20);
+
+        Assert.IsGreaterThan(10f, Vector3.Distance(start, arena.Position), "It walks when the cutscene is over.");
 
         return Task.CompletedTask;
     });
