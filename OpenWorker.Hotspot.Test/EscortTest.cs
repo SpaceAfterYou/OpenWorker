@@ -14,7 +14,6 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Quests;
 using OpenWorker.Gameplay.Modules.Quests.Components;
-using OpenWorker.Hotspot.Modules.Chat.Responses;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
 using OpenWorker.Hotspot.Modules.Maze.Types;
 using OpenWorker.Hotspot.Modules.Quests.Enums;
@@ -127,7 +126,6 @@ public sealed class EscortTest
     {
         private readonly FakeTimeProvider _time = new();
         private readonly SimulationClock _clock;
-        private int _sentinels;
 
         public Test(bool minds = false)
         {
@@ -247,20 +245,7 @@ public sealed class EscortTest
 
         private PlayerFrame[] Told(short opcode)
         {
-            var sentinel = new ChatNoticeResponse { Message = "end" };
-
-            World.Get<ServerSessionComponent>(Player).Send(sentinel);
-
-            var deadline = DateTime.UtcNow.AddSeconds(2);
-
-            _sentinels++;
-
-            while (Connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Value == sentinel.Opcode.Value) < _sentinels && DateTime.UtcNow < deadline)
-            {
-                Thread.Sleep(5);
-            }
-
-            return Connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Value == opcode).ToArray();
+            return QueueMarker.Sent(World.Get<ServerSessionComponent>(Player), Connection).Where(e => e.Opcode.Value == opcode).ToArray();
         }
 
         public void Dispose()

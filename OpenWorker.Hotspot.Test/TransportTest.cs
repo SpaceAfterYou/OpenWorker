@@ -220,6 +220,8 @@ public sealed class TransportTest
         ferry.Run(TimeSpan.FromSeconds(Seconds));
 
         Assert.IsTrue(ferry.Rides(rider));
+        await ferry.District.SettleAsync(rider);
+
         Assert.IsEmpty(Of(rider, MoveOpcode.TransportOff));
 
         ferry.Run(TransportService.Departure + SimulationClock.Period);

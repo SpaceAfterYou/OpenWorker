@@ -99,6 +99,12 @@ public sealed class ItemInstance
     }
 
     /// <summary>
+    /// The gems of the item as a letter and a listing of the exchange carry them.
+    /// </summary>
+    public IEnumerable<ItemSocketValue> SocketEntries() =>
+        SocketValues().Select(e => new ItemSocketValue { EquipSerial = e.biEquipSerial.Number, Socket = e.dwSocketID, Position = e.bySocketPos, Options = e.stExtendOption });
+
+    /// <summary>
     /// The broaches of the item as the client reads them, or <c>null</c> when it has none.
     /// </summary>
     public ST_ITEM_BROACH? BroachValue()

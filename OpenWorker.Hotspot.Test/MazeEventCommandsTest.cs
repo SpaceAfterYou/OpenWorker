@@ -18,7 +18,6 @@ using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Gameplay.Modules.UnityPoints;
-using OpenWorker.Hotspot.Modules.Chat.Responses;
 using OpenWorker.Hotspot.Modules.Drops;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
 using OpenWorker.Hotspot.Modules.Monster.Responses;
@@ -120,26 +119,10 @@ public sealed class MazeEventCommandsTest
         }
 
         /// <summary>
-        /// How many times the player was sent the message of that opcode so far, once a notice sent after them has arrived.
+        /// How many times the player was sent the message of that opcode so far.
         /// </summary>
-        public int Told(MessageOpcode opcode)
-        {
-            var sentinel = new ChatNoticeResponse { Message = "end" };
-            var before = Count(sentinel.Opcode);
-
-            World.Get<ServerSessionComponent>(Player).Send(sentinel);
-
-            var deadline = DateTime.UtcNow.AddSeconds(2);
-
-            while (Count(sentinel.Opcode) <= before && DateTime.UtcNow < deadline)
-            {
-                Thread.Sleep(5);
-            }
-
-            return Count(opcode);
-        }
-
-        private int Count(MessageOpcode opcode) => Connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Value == opcode.Value);
+        public int Told(MessageOpcode opcode) =>
+            QueueMarker.Sent(World.Get<ServerSessionComponent>(Player), Connection).Count(e => e.Opcode.Value == opcode.Value);
 
         public void Dispose()
         {

@@ -201,7 +201,8 @@ public sealed class AppearanceTest
         return [.. world.Get<OwnedAppearanceComponent>(player).Book!.Owned.Where(e => e.EndsAt == 0 || e.EndsAt > now)];
     }
 
-    private static PlayerFrame[] Told(RecordingConnection connection) => [.. connection.Frames.Select(PlayerFrame.Open)];
+    private static PlayerFrame[] Told(RecordingConnection connection) =>
+        [.. connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Value != QueueMarker.Code.Value)];
 
     [TestMethod]
     public async Task ALookIsPutOnFromWhatThePlayerOwnsAndToldToThePlayerAndToThoseWhoSeeIt()
@@ -256,7 +257,7 @@ public sealed class AppearanceTest
         await rig.Appearances.TickAsync(CancellationToken.None);
 
         Assert.AreEqual(((short)1101, (short)2101, (short)0, (short)0), rig.Worn(), "nothing ended yet");
-        Assert.IsEmpty(rig.Connection.Frames);
+        Assert.IsEmpty(await QueueMarker.SentAsync(rig.World.Get<ServerSessionComponent>(rig.Player), rig.Connection));
 
         rig.Time.Advance(TimeSpan.FromSeconds(101));
 
@@ -348,7 +349,7 @@ public sealed class AppearanceTest
         var table = ItemSetupFixture.Load<AppearanceRow>("tb_Appearance");
         var appearances = new AppearanceManager(fixture.World, new PersonStateStore(null!), table, time, new NoAppearanceAudience());
         var limits = new ItemUseLimits(fixture.World, new PersonStateStore(null!), time, Options.Create(new DailyMissionOptions()));
-        var use = new ItemUseService(fixture.World, fixture.Inventory, fixture.Catalog, limits, new([]), new([]), new([]), appearances: appearances);
+        var use = new ItemUseService(fixture.World, fixture.Inventory, fixture.Catalog, limits, new([]), new([]), new([]), appearances);
 
         fixture.World.Add(fixture.Player, new OwnedAppearanceComponent { Person = 7, Book = new AppearanceBook() }, new ServerSessionComponent(connection));
 

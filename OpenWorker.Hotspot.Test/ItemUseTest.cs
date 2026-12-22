@@ -112,7 +112,7 @@ public sealed class ItemUseTest
             Chains?.Enter(Fixture.Player);
 
             Limits = new ItemUseLimits(Fixture.World, new PersonStateStore(null!), Time, Options.Create(new DailyMissionOptions()));
-            Use = new ItemUseService(Fixture.World, Fixture.Inventory, Fixture.Catalog, Limits, new([]), new([]), new([]), Field, revive: Revives, achievements: Chains?.Manager, locks: Locks);
+            Use = new ItemUseService(Fixture.World, Fixture.Inventory, Fixture.Catalog, Limits, new([]), new([]), new([]), TestAppearances.None(Fixture.World), Field, revive: Revives, achievements: Chains?.Manager, locks: Locks);
         }
 
         /// <summary>

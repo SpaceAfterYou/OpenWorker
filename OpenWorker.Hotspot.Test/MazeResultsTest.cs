@@ -366,6 +366,8 @@ public sealed class MazeResultsTest
             return Of();
         }
 
+        public Task SettleAsync(Entity player) => QueueMarker.SettleAsync(World.Get<ServerSessionComponent>(player), _connections[player]);
+
         public PlayerFrame[] Received(Entity player, MazeOpcode command) =>
             _connections[player].Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Maze, (byte)command)).ToArray();
 
@@ -397,6 +399,8 @@ public sealed class MazeResultsTest
         Assert.AreEqual(2, f.Inventory.CountOf(player, f.ItemOfF), "the item is given once");
         Assert.AreEqual(0, f.Inventory.CountOf(player, f.ItemAbove), "F never reaches the buckets above it");
         Assert.AreEqual((byte)0, f.Results.LastClear(player)!.Value.Rank);
+        await f.SettleAsync(player);
+
         Assert.IsEmpty(f.Received(player, MazeOpcode.eSUB_CMD_MAZE_REWARD_PARTY_INFO), "a player alone gets no list of members");
     }
 

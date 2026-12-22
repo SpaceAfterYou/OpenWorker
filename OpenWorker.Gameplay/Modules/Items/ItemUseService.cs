@@ -91,6 +91,7 @@ public sealed partial class ItemUseService(
     ReadOnlyCollection<ItemPackageRow> packages,
     ReadOnlyCollection<ItemRandomBoxRow> randomBoxes,
     ReadOnlyCollection<ItemClassrewardLinkRow> classRewards,
+    AppearanceManager appearances,
     IItemField? field = null,
     IItemTitles? titles = null,
     BoosterManager? boosters = null,
@@ -102,8 +103,7 @@ public sealed partial class ItemUseService(
     IItemLocks? locks = null,
     ReadOnlyCollection<ItemPackageUnpackRow>? unpacking = null,
     ReadOnlyCollection<ReinforceRow>? reinforces = null,
-    MazeEntryLimits? entryLimits = null,
-    AppearanceManager? appearances = null)
+    MazeEntryLimits? entryLimits = null)
 {
     // The group of the classify table that holds the items taken at a meal: potions and fatigue items.
     private const int ConsumableGroup = 17;

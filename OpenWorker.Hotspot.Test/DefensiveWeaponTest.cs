@@ -10,7 +10,6 @@ using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
-using OpenWorker.Hotspot.Modules.Chat.Responses;
 using OpenWorker.Hotspot.Modules.Monster.Responses;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,24 +81,10 @@ public sealed class DefensiveWeaponTest
     }
 
     /// <summary>
-    /// The opcodes the connection was sent so far, once a notice sent after them has arrived.
+    /// The opcodes the connection was sent so far.
     /// </summary>
-    private static int[] Sent(World world, Entity player, RecordingConnection connection)
-    {
-        var sentinel = new ChatNoticeResponse { Message = "end" };
-        var before = connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Value == sentinel.Opcode.Value);
-
-        world.Get<ServerSessionComponent>(player).Send(sentinel);
-
-        var deadline = DateTime.UtcNow.AddSeconds(2);
-
-        while (connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Value == sentinel.Opcode.Value) <= before && DateTime.UtcNow < deadline)
-        {
-            Thread.Sleep(5);
-        }
-
-        return connection.Frames.Select(PlayerFrame.Open).Select(e => (int)e.Opcode.Value).Where(e => e != sentinel.Opcode.Value).ToArray();
-    }
+    private static int[] Sent(World world, Entity player, RecordingConnection connection) =>
+        QueueMarker.Sent(world.Get<ServerSessionComponent>(player), connection).Select(e => (int)e.Opcode.Value).ToArray();
 
     /// <summary>
     /// A maze with a weapon and a plain monster near it, one player far from both and one next to the weapon; the maze runs on a

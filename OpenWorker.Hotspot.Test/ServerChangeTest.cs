@@ -77,8 +77,10 @@ public sealed class ServerChangeTest
 
             await MetricAssertions.UntilAsync(() => connection.Frames.Length > 0, "The player is answered once its reservation has ended.");
 
-            Assert.HasCount(1, connection.Frames);
-            Assert.IsTrue(PlayerFrame.Open(connection.Frames[0]).Is(GroupOpcode.World, (byte)WorldOpcode.EnterReq | 0x80), "The only answer is the refusal after the reservation.");
+            var answers = await QueueMarker.SentAsync(world.Get<ServerSessionComponent>(player), connection);
+
+            Assert.HasCount(1, answers);
+            Assert.IsTrue(answers[0].Is(GroupOpcode.World, (byte)WorldOpcode.EnterReq | 0x80), "The only answer is the refusal after the reservation.");
         }
 
         finally
@@ -110,7 +112,7 @@ public sealed class ServerChangeTest
             await service.OnHandleAsync(context, Create());
             await service.OnHandleAsync(context, MazeRequestGuardTest.Read(new byte[4 + 1], (ref PacketReader r) => MazeEnterPartyAnswerRequest.Read(ref r)));
 
-            Assert.IsEmpty(connection.Frames);
+            Assert.IsEmpty(await QueueMarker.SentAsync(world.Get<ServerSessionComponent>(player), connection));
         }
 
         finally

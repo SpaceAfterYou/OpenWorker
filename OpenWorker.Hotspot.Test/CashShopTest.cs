@@ -741,8 +741,8 @@ public sealed class CashShopTest
 
         var notice = MessageOpcode.From(GroupOpcode.System, SystemOpcode.ServerOptionUpdate);
 
-        CollectionAssert.AreEqual(ShopBurst.Append(notice).ToArray(), Wait(lacking, 5).Select(e => e.Opcode).ToArray());
-        CollectionAssert.AreEqual(new[] { notice }, Wait(given, 1).Select(e => e.Opcode).ToArray());
+        CollectionAssert.AreEqual(ShopBurst.Append(notice).ToArray(), (await QueueMarker.SentAsync(world.Get<ServerSessionComponent>(players[0]), lacking)).Select(e => e.Opcode).ToArray());
+        CollectionAssert.AreEqual(new[] { notice }, (await QueueMarker.SentAsync(world.Get<ServerSessionComponent>(players[1]), given)).Select(e => e.Opcode).ToArray());
     }
 
     private static readonly MessageOpcode Balance = MessageOpcode.From(GroupOpcode.Item, ItemOpcode.UpdateCash);
@@ -823,20 +823,6 @@ public sealed class CashShopTest
         }
 
         return frames.Skip(start).TakeWhile(e => !e.Opcode.Equals(marker)).ToArray();
-    }
-
-    private static PlayerFrame[] Wait(RecordingConnection connection, int count)
-    {
-        var until = DateTime.UtcNow.AddSeconds(5);
-
-        while (connection.Frames.Length < count && DateTime.UtcNow < until)
-        {
-            Thread.Sleep(10);
-        }
-
-        Thread.Sleep(50);
-
-        return connection.Frames.Select(PlayerFrame.Open).ToArray();
     }
 
     private sealed class MemoryCashShopLogins : ICashShopLogins

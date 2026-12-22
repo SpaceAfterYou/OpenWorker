@@ -316,6 +316,7 @@ public sealed class DistrictMovementTest
         // Into the next cell: the player two cells ahead comes into sight, the one behind is still in sight.
         await district.MoveAsync(mover, Cell + 100f, 100f);
         await WaitForMovesAsync(mover, behind, ahead);
+        await district.SettleAsync(behind);
 
         Assert.HasCount(1, ahead.Arrivals(), "The player ahead is told about the mover.");
         Assert.HasCount(1, mover.Arrivals(), "The mover is told about the player ahead.");

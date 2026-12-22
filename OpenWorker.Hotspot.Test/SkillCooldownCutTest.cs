@@ -172,6 +172,8 @@ public sealed class SkillCooldownCutTest
 
             Assert.AreEqual(10 * Second, left[RunningGroup].End, "Using the skill cuts nothing: the options work once it has started.");
             Assert.AreEqual(new SkillCooldown(2 * Second, 7 * Second), left[Strike], "The skill's own cooldown begins whole.");
+            await QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(player), connection);
+
             Assert.IsEmpty(Told(connection));
 
             use.Started(player, Strike, 2 * Second);
@@ -212,7 +214,7 @@ public sealed class SkillCooldownCutTest
 
             await service.OnHandleAsync(MazeRequestGuardTest.Context(player), PlayerSkillSeenTest.Request(Strike, 0, 0, 0));
 
-            await MetricAssertions.UntilAsync(() => connection.Frames.Length >= 3, "The answer and both cuts are told.");
+            await QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(player), connection);
 
             CollectionAssert.AreEqual(
                 new[] { (byte)SkillOpcode.ActiveSkillRes, (byte)SkillOpcode.SkillCooltimeReduce, (byte)SkillOpcode.SkillCooltimeReduce },

@@ -81,7 +81,7 @@ public sealed class TradeTest
             Trades = new Trades(District.Ecs, District.Channels, goods, NoPersonFlush.Instance, District.Time, NullLogger<Trades>.Instance);
 
             var limits = new ItemUseLimits(District.Ecs, new PersonStateStore(null!), new FakeTimeProvider(), Options.Create(new DailyMissionOptions()));
-            var use = new ItemUseService(District.Ecs, Inventory, catalog, limits, new([]), new([]), new([]));
+            var use = new ItemUseService(District.Ecs, Inventory, catalog, limits, new([]), new([]), new([]), TestAppearances.None(District.Ecs));
 
             Shops = new PrivateShops(District.Ecs, Trades, goods, use, Zone, new ChannelAudience(District.Ecs, District.Channels), NoPersonFlush.Instance,
                 NullLogger<PrivateShops>.Instance);
@@ -388,6 +388,7 @@ public sealed class TradeTest
             var cancel = await WaitForAsync(player, TradeOpcode.Cancel);
 
             Assert.AreEqual(TradeCodes.ItemsUnavailable, BitConverter.ToInt32(cancel.Body, 4));
+            await market.District.SettleAsync(player);
             Assert.IsFalse(player.Received().Any(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.Result)));
         }
 
@@ -493,6 +494,8 @@ public sealed class TradeTest
 
         Assert.AreEqual(TradeCodes.Refused, BitConverter.ToUInt16((await RefusalAsync(locked, TradeOpcode.Request)).Body, 0));
         Assert.IsFalse(market.Trades.IsTrading(locked.Entity) || market.Trades.IsTrading(trusted.Entity), "Nothing was opened.");
+        await market.District.SettleAsync(trusted);
+
         Assert.IsFalse(trusted.Received().Any(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.Request)), "The other player heard nothing.");
 
         // Taking an invitation: the answer goes to both as a refusal and the trade is closed.
@@ -560,6 +563,8 @@ public sealed class TradeTest
 
         Assert.IsTrue(market.Trades.IsTrading(trader.Entity) && market.Trades.IsTrading(partner.Entity), "The trade stands.");
         Assert.IsNotNull(market.Shops.ShopOf(owner.Entity), "The shop stands.");
+        await market.District.SettleAsync(partner);
+
         Assert.IsFalse(partner.Received().Any(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.Cancel)), "The partner is not told that the trader has gone.");
     }
 
