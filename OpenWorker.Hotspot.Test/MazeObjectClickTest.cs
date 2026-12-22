@@ -37,7 +37,7 @@ public sealed class MazeObjectClickTest
         $"""<root><Batchs eventtype="EventBox"><VInterActionBox boxtype="eEventBoxType_InteractionObjectBox"> <m_ID type="0" value="{Box}" /> <m_iGenerateID type="0" value="{Box}" /> <iLayerBitmask type="4" value="Common" /> <m_vPosTopLeft type="7" value="0.000,0.000,0.000" /> <m_vPosBottomRight type="7" value="100.000,100.000,100.000" /> <m_fRotation type="2" value="0.0000" /> <m_vSize type="7" value="100.000,100.000,100.000" /> <m_bShowCustomEntity type="5" value="TRUE" /> <m_ColorLDR type="132" value="0,0,0,255" /> <m_iInteractionID type="0" value="{RowId}" /> <m_sObjectKey type="12" value="Laptop" /> </VInterActionBox></Batchs><Batchs eventtype="EventPoint"/></root>""");
 
     private static InteractionObjectRow Of(short mostUses, int check = 0, int checkCount = 0, int take = 0, int takeCount = 0, int give = 0, int giveCount = 0, int coolTime = 0,
-        byte staysInSight = 0, int aura = 0) =>
+        byte staysInSight = 0, int aura = 0, byte isPrivate = 0) =>
         TestRows.Build<InteractionObjectRow>(
             ("Id", RowId),
             ("EnableState", 1),
@@ -45,6 +45,7 @@ public sealed class MazeObjectClickTest
             ("ChangeShowSights", staysInSight),
             ("CountMax", mostUses),
             ("CoolTime", coolTime),
+            ("PrivateActivate", isPrivate),
             ("CheckItem", check),
             ("CheckItemCount", checkCount),
             ("RemoveItem", take),
@@ -426,6 +427,27 @@ public sealed class MazeObjectClickTest
 
         Assert.IsNull(await stage.ClickAsync(), "used again");
         Assert.AreEqual(2, stage.Runs);
+    }
+
+    /// <summary>
+    /// An object of the open world that is private to each player is not told when its cooling ends, though it can be used
+    /// again.
+    /// </summary>
+    [TestMethod]
+    public async Task APrivateObjectOfTheOpenWorldIsNotToldWhenItHasCooled()
+    {
+        var time = new FakeTimeProvider();
+
+        using var stage = new Stage(Of(0, coolTime: 100, staysInSight: 1, isPrivate: 1), time: time, channel: 1);
+
+        Assert.IsNull(await stage.ClickAsync(), "the first use");
+
+        time.Advance(TimeSpan.FromMilliseconds(150));
+        stage.Maze.Advance(TimeSpan.FromMilliseconds(50));
+
+        // The answer to the next click comes after anything the step sent.
+        Assert.IsNull(await stage.ClickAsync(), "used again");
+        Assert.AreEqual(0, stage.TurnedOn);
     }
 
     /// <summary>
