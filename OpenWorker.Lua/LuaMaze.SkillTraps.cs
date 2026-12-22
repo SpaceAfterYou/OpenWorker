@@ -92,7 +92,8 @@ public partial class LuaMaze
 
         // The place is read again at every hit: the player may have moved the trap since the last one.
         var area = new AttackArea(trigger, site.Position, yaw);
-        var targets = creatureManager.MonstersStruck(area);
+        var reached = creatureManager.Allowed(creatureManager.MonstersStruck(area), actions.GetPassiveType(skill));
+        Entity[] targets = [.. creatureManager.DrawFromTrap(reached, skill, info.Trap, area, member.Player)];
 
         Run(ApplyDamageAsync(member, skill, trigger, targets, position, origin: site.Position));
 

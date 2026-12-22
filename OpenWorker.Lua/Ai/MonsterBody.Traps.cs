@@ -258,7 +258,9 @@ internal partial class MonsterBody
         var interval = trap.Trigger.Projectile!.IsContinuous ? trap.Trigger.Projectile.ContinuousTime : 0f;
         List<Entity>? due = null;
 
-        foreach (var target in TrapTargets(trap.Trigger, area))
+        var (targets, among) = Drawn(trap, area);
+
+        foreach (var target in targets)
         {
             if (!trap.Waits.TryGetValue(target, out var wait))
             {
@@ -294,7 +296,7 @@ internal partial class MonsterBody
 
         trap.HasStarted = true;
 
-        StrikeByTrap(trap.Skill, trap.Trigger, trap.Position, area, due ?? [], round);
+        StrikeByTrap(trap.Skill, trap.Trigger, trap.Position, area, due ?? [], round, among);
     }
 
     /// <summary>
@@ -309,12 +311,24 @@ internal partial class MonsterBody
             return;
         }
 
-        StrikeByTrap(trap.Skill, trap.Trigger, trap.Position, BurstArea(trap, burst), BurstVictims(trap), true);
+        var area = BurstArea(trap, burst);
+        var (targets, among) = Drawn(trap, area);
+
+        StrikeByTrap(trap.Skill, trap.Trigger, trap.Position, area, targets, true, among);
     }
 
-    private IReadOnlyList<Entity> BurstVictims(PlacedTrap trap)
+    /// <summary>
+    /// Whom the trap takes at this look: any of those in a space of it, as many as its skill reaches.
+    /// </summary>
+    /// <returns>The targets it takes and, when it does not take all, everyone it takes, those a round of it hits among them.</returns>
+    private (IReadOnlyList<Entity> Targets, IReadOnlyList<Entity>? Among) Drawn(PlacedTrap trap, AttackArea area)
     {
-        return trap.Info.Burst is { Radius: > 0f } burst ? TrapTargets(trap.Trigger, BurstArea(trap, burst)) : [];
+        var targets = TrapTargets(trap.Trigger, area);
+        var others = OthersIn(trap.Trigger, area);
+        var everyone = others.Length == 0 ? targets : [.. targets, .. others];
+        var drawn = _manager.DrawFromTrap(everyone, trap.Skill, trap.Info, area, Entity);
+
+        return drawn.Count == everyone.Count ? (targets, null) : ([.. targets.Where(drawn.Contains)], drawn);
     }
 
     /// <summary>
@@ -385,7 +399,7 @@ internal partial class MonsterBody
     /// A trap of the monster hits the targets that are due, each told on its own as the clients expect; on a round of the trap
     /// the helpers in it are hit too.
     /// </summary>
-    protected virtual void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round)
+    protected virtual void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round, IReadOnlyList<Entity>? among)
     {
         if (trigger.ForAllies)
         {
@@ -401,7 +415,7 @@ internal partial class MonsterBody
 
         if (round && _manager.Helpers.HasTargets)
         {
-            _manager.Helpers.HitBy(this, skill, trigger, area, null, false, trap: true, from: place);
+            _manager.Helpers.HitBy(this, skill, trigger, area, null, false, trap: true, from: place, among: among);
         }
     }
 }

@@ -195,13 +195,14 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// The players and the monsters of the maze in an area of a trap, those the trap reaches.
+    /// The players and the monsters of the maze in an area of a trap, those the trap reaches: any of them, as many as its skill takes
+    /// at one look.
     /// </summary>
     private Func<AttackArea, IReadOnlyList<Entity>> TargetsIn(Entity owner, MapTrap trap)
     {
         if (trap.Trigger.ForAllies)
         {
-            return area => _buffs.AlliesIn(owner, trap.Trigger, area);
+            return area => Drawn(_buffs.AlliesIn(owner, trap.Trigger, area), area);
         }
 
         return area =>
@@ -210,13 +211,15 @@ public partial class LuaMaze
 
             if (!trap.ReachesMonsters)
             {
-                return players;
+                return Drawn(players, area);
             }
 
             var monsters = creatureManager.MonstersStruck(area);
 
-            return [.. players, .. monsters];
+            return Drawn([.. players, .. monsters], area);
         };
+
+        IReadOnlyList<Entity> Drawn(IReadOnlyList<Entity> targets, AttackArea area) => creatureManager.DrawFromTrap(targets, trap.Skill, trap.Trigger.Projectile?.Trap, area, owner);
     }
 
     /// <summary>

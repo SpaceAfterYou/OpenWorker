@@ -53,4 +53,16 @@ internal static class TestRows
 
         return (T)Activator.CreateInstance(typeof(T), new BinaryReader(stream, Encoding.Unicode))!;
     }
+
+    /// <summary>
+    /// The row with other values in the columns named.
+    /// </summary>
+    public static T With<T>(T row, params (string Column, object Value)[] values) where T : struct
+    {
+        var own = typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(e => values.All(value => value.Column != e.Name) && e.GetValue(row) is not null)
+            .Select(e => (e.Name, e.GetValue(row)!));
+
+        return Build<T>([.. own, .. values]);
+    }
 }

@@ -83,7 +83,7 @@ public sealed partial class LuaCreatureManager
         // A blow of a monster that deals no damage neither hurts nor throws: only its buff lands, if it has one.
         if (trigger.DamageRate <= 0f)
         {
-            Buffs?.GiveFromAttack(attacker.Entity, trigger, victims);
+            Buffs?.GiveFromAttack(attacker.Entity, skillId, trigger, victims);
 
             return 0;
         }
@@ -99,7 +99,7 @@ public sealed partial class LuaCreatureManager
         // with a reaction and no damage throws the players and deals them nothing, and its buff lands too.
         if (trigger.ForAllies || (trigger.DamageRate <= 0f && trigger.ReactionType == 0))
         {
-            Buffs?.GiveFromAttack(attacker, trigger, victims);
+            Buffs?.GiveFromAttack(attacker, skillId, trigger, victims);
 
             return 0;
         }

@@ -452,11 +452,11 @@ public sealed partial class MazeBuffs
     /// An attack that hurts nobody: one for the side of the attacker gives its buff to its side, one for its enemies to the
     /// targets it reached.
     /// </summary>
-    public void GiveFromAttack(Entity attacker, in AttackTrigger trigger, IReadOnlyList<Entity> targets)
+    public void GiveFromAttack(Entity attacker, int skill, in AttackTrigger trigger, IReadOnlyList<Entity> targets)
     {
         if (trigger.ForAllies)
         {
-            GiveToAllies(attacker, trigger);
+            GiveToAllies(attacker, trigger, null, skill);
         }
         else
         {

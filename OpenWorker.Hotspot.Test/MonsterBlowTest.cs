@@ -41,6 +41,13 @@ public sealed class MonsterBlowTest
     private const int Shot = 1303043072;
 
     /// <summary>
+    /// A monster whose shot bursts over 300 on the first it runs into: one shot, 1.33 s into the skill, at 1000 a second.
+    /// </summary>
+    private const string BursterFile = "MOB_0242_Python";
+
+    private const int BurstingShot = 1303031043;
+
+    /// <summary>
     /// A monster whose shot follows its target: one shot, 1.0 s into the skill.
     /// </summary>
     private const string GuidedShooterFile = "MOB_9066_DignitySnasher";
@@ -333,6 +340,42 @@ public sealed class MonsterBlowTest
             Assert.IsLessThan(150f, AiMath.Distance2D(told, aim), "Where the shot burst, by the player.");
             Assert.IsGreaterThan(500f, AiMath.Distance2D(told, arena.Body.Position), "Not the place of the monster.");
         }, shooter, skills, actions);
+    }
+
+    /// <summary>
+    /// A shot hits the one it ran into whatever its skill reaches, and of the others as many as the skill does.
+    /// </summary>
+    [TestMethod]
+    [DataRow(15, 2)]
+    [DataRow(0, 1)]
+    public async Task AShotHitsTheOneItRanIntoWhateverItsSkillReaches(int reach, int hit)
+    {
+        if (Data(BurstingShot) is not var (skills, actions))
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_RES and OPENWORKER_TEST_ACTION are not set.");
+
+            return;
+        }
+
+        var shooter = TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still"), ("ActionFile", BursterFile), ("Skill1", BurstingShot));
+
+        await WithArenaAsync(async arena =>
+        {
+            var aim = arena.Body.Position + new Vector3(500f, 0f, 0f);
+
+            arena.Place(aim);
+
+            var other = arena.World.Create(new ActorComponent(101, ActorType.User), new ServerSessionComponent(new RecordingConnection()), arena.World.Get<WorldComponent>(arena.Player),
+                new LevelComponent(10, 0), new PersonInfoComponent { Name = "Other", Hero = Hero.Haru }, arena.World.Get<AbilityComponent>(arena.Player));
+
+            Assert.IsTrue(arena.Maze.Join(other));
+            Assert.IsTrue(arena.Body.UseSkill(arena.Body.GetSkill(0)!, new AiTarget(100, aim, 40f, 0f, 1, 1, false)));
+
+            arena.Advance(2.5f);
+
+            Assert.AreEqual(1, await arena.HitsAsync(), "The shot lands.");
+            Assert.AreEqual(hit, arena.Hits()[0].Body[0]);
+        }, shooter, new ReadOnlyCollection<SkillRow>([TestRows.With(skills[0], ("TargetCount", reach))]), actions);
     }
 
     /// <summary>

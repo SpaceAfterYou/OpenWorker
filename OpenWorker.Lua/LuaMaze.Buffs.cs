@@ -34,7 +34,7 @@ public partial class LuaMaze
     /// a buff gives it to the monsters it reached. Neither hurts anybody. False for an attack that hurts.
     /// </summary>
     /// <param name="card">The body that strikes for the player, when it is not the player.</param>
-    private bool GivesBuffOnly(Fighter member, in AttackTrigger trigger, Entity[] targets, CardStrike? card)
+    private bool GivesBuffOnly(Fighter member, int skill, in AttackTrigger trigger, Entity[] targets, CardStrike? card)
     {
         if (!trigger.ForAllies && !((trigger.Buff > 0 || trigger.Aura > 0) && trigger.DamageRate <= 0f))
         {
@@ -52,38 +52,38 @@ public partial class LuaMaze
         }
         else if (IsWorld && PartyOf is not null && trigger.TargetType is AttackTrigger.SelfAndParty or AttackTrigger.Party)
         {
-            Run(GiveToWorldPartyAsync(member.Player, trigger, card));
+            Run(GiveToWorldPartyAsync(member.Player, skill, trigger, card));
         }
         else
         {
-            GiveToSide(member.Player, trigger, card, Party != 0 ? creatureManager.Members : null);
+            GiveToSide(member.Player, skill, trigger, card, Party != 0 ? creatureManager.Members : null);
         }
 
         return true;
     }
 
-    private void GiveToSide(Entity player, in AttackTrigger trigger, CardStrike? card, IReadOnlyList<Entity>? party)
+    private void GiveToSide(Entity player, int skill, in AttackTrigger trigger, CardStrike? card, IReadOnlyList<Entity>? party)
     {
         if (card is { } body && trigger.TargetType != AttackTrigger.Self)
         {
-            _buffs.GiveToAlliesOfBody(player, trigger, body.Place, body.Yaw, party);
+            _buffs.GiveToAlliesOfBody(player, trigger, body.Place, body.Yaw, party, skill);
         }
         else
         {
-            _buffs.GiveToAllies(player, trigger, party);
+            _buffs.GiveToAllies(player, trigger, party, skill);
         }
     }
 
     /// <summary>
     /// The open maze of the world holds strangers: a buff for the party waits to hear who of them is in it.
     /// </summary>
-    private async ValueTask GiveToWorldPartyAsync(Entity player, AttackTrigger trigger, CardStrike? card)
+    private async ValueTask GiveToWorldPartyAsync(Entity player, int skill, AttackTrigger trigger, CardStrike? card)
     {
         var party = await PartyOf!(player);
 
         if (!Closed && Ecs.IsAlive(player) && Find(player) is not null)
         {
-            GiveToSide(player, trigger, card, party.Count > 0 ? party : null);
+            GiveToSide(player, skill, trigger, card, party.Count > 0 ? party : null);
         }
     }
 

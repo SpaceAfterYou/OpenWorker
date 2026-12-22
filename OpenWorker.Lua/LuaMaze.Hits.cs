@@ -40,7 +40,7 @@ public partial class LuaMaze
         var player = member.Player;
 
         // An attack for the side of the player, or one that only gives a buff, hurts nobody.
-        if (GivesBuffOnly(member, trigger, targets, card))
+        if (GivesBuffOnly(member, skill, trigger, targets, card))
         {
             return;
         }

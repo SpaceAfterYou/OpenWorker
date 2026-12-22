@@ -39,6 +39,11 @@ public sealed class AllyBuffTest
     private const int CasterId = 1002;
     private const int HelperId = 1003;
 
+    /// <summary>
+    /// A skill whose attacks land on one target.
+    /// </summary>
+    private const int ForOne = 5;
+
     private const byte Players = 4;
     private const byte Allied = 10;
     private const byte Hostile = 6;
@@ -92,6 +97,37 @@ public sealed class AllyBuffTest
         hostile.Maze.Buffs.GiveToAllies(hostile.Foe, Attack(AttackTrigger.SelfAndFriends));
 
         CollectionAssert.AreEquivalent(new[] { hostile.Foe }, hostile.Buffed(), "a side the table pairs with no other has itself only");
+    }
+
+    /// <summary>
+    /// A buff for friends reaches as many as its skill does, the nearest to the attacker, itself first.
+    /// </summary>
+    [TestMethod]
+    public void ABuffForFriendsReachesTheNearestItsSkillDoes()
+    {
+        using var maze = new Stage();
+
+        maze.Move(maze.Caster, new Vector3(100f, 0f, 0f));
+        maze.Maze.Buffs.GiveToAllies(maze.Caster, Attack(AttackTrigger.SelfAndFriends), null, ForOne);
+
+        CollectionAssert.AreEquivalent(new[] { maze.Caster }, maze.Buffed());
+    }
+
+    /// <summary>
+    /// Those a trap does nothing to take the places of its targets when anybody sets it off, and none when only enemies do.
+    /// </summary>
+    [TestMethod]
+    [DataRow((short)0, true)]
+    [DataRow((short)4, false)]
+    public void ATrapAnybodySetsOffIsDrawnAmongAllWhoAreInIt(short setBy, bool crowded)
+    {
+        using var maze = new Stage();
+
+        var trap = new TrapInfo(0f, false, 0, 0f, 0f, 0f, Vector3.Zero, 1, 0f, null, 0f, setBy);
+        var area = new AttackArea(Attack(AttackTrigger.Enemies), Vector3.Zero, 0f);
+        var missed = Enumerable.Range(0, 200).Count(_ => maze.Maze.Creatures.DrawFromTrap([maze.Foe], ForOne, trap, area, maze.Player).Count == 0);
+
+        Assert.AreEqual(crowded, missed > 0, $"{missed} looks of 200 missed the one it is for.");
     }
 
     /// <summary>
@@ -153,7 +189,7 @@ public sealed class AllyBuffTest
                 Monster(FriendId, Allied), Monster(FoeId, Hostile), Monster(CasterId, Players), Monster(HelperId, Allied)
             ]);
             var factions = new ReadOnlyCollection<FactionRow>([Peace(Players, Allied), Peace(Allied, Players)]);
-            var skills = TestMazes.None<SkillRow>();
+            var skills = new ReadOnlyCollection<SkillRow>([TestRows.Build<SkillRow>(("Id", ForOne), ("TargetCount", (byte)1))]);
             var tables = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills,
                 new ReadOnlyCollection<CharacterInfoRow>([TestRows.Build<CharacterInfoRow>(("PC_Faction", Players))]));
             var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, _scripts.FullName), new MonsterBehaviorTables(monsters, skills, factions),
@@ -195,6 +231,8 @@ public sealed class AllyBuffTest
         public Entity Foe { get; }
 
         public Entity Caster { get; }
+
+        public void Move(Entity creature, Vector3 place) => _world.Set(creature, _world.Get<WorldComponent>(creature) with { Position = place });
 
         public Entity Summon(Entity owner)
         {

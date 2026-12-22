@@ -91,7 +91,7 @@ internal sealed class EscortBody : MonsterBody, IAiHost
     protected override bool Strike(int skill, AttackTrigger trigger, AttackArea area, Explosion? collision, bool colliderOnly)
     {
         var parts = new List<byte>();
-        var targets = colliderOnly ? [] : Touching(area, parts);
+        var targets = colliderOnly ? [] : Taken(Touching(area, parts), parts, skill);
 
         if (collision is { Collider: { } key } explosion && FindEnemyEntity(key) is { } hit && !targets.Contains(hit))
         {
@@ -126,7 +126,9 @@ internal sealed class EscortBody : MonsterBody, IAiHost
 
     protected override IReadOnlyList<Entity> TrapTargets(AttackTrigger trigger, AttackArea area) => Touching(area, null);
 
-    protected override void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round)
+    protected override Entity[] OthersIn(AttackTrigger trigger, AttackArea area) => [];
+
+    protected override void StrikeByTrap(int skill, AttackTrigger trigger, Vector3 place, AttackArea area, IReadOnlyList<Entity> targets, bool round, IReadOnlyList<Entity>? among)
     {
         if (targets.Count > 0 && trigger.AffectsTargets && !trigger.ForAllies && !(trigger.Buff > 0 && trigger.DamageRate <= 0f))
         {

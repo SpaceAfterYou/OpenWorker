@@ -1,3 +1,4 @@
+using System.Numerics;
 using Arch.Core;
 using Lua;
 using OpenWorker.Batch.Actions;
@@ -314,8 +315,7 @@ public partial class LuaMaze
     {
         var attacker = Ecs.Get<WorldComponent>(member.Player);
         var area = new AttackArea(hit.Trigger, attacker.Position, attacker.Rotation);
-        // A monster that a script has limited to other kinds of skill is not struck by this one: it holds nothing back.
-        var targets = creatureManager.Allowed(creatureManager.MonstersStruck(area), actions.GetPassiveType(run.Skill));
+        var targets = TargetsOf(area, run.Skill, attacker.Position);
 
         // A blow that lands holds the animation of the attacker for a moment, on its client as here.
         if (targets.Length > 0)
@@ -324,6 +324,15 @@ public partial class LuaMaze
         }
 
         return ApplyDamageAsync(member, run.Skill, hit.Trigger, targets, run.Position);
+    }
+
+    /// <summary>
+    /// The monsters a blow over an area lands on: the nearest to who strikes, as many as the skill reaches. A monster that a
+    /// script has limited to other kinds of skill is not struck by this one: it holds nothing back.
+    /// </summary>
+    private Entity[] TargetsOf(AttackArea area, int skill, Vector3 from)
+    {
+        return creatureManager.Nearest(creatureManager.Allowed(creatureManager.MonstersStruck(area), actions.GetPassiveType(skill)), skill, from);
     }
 
     /// <summary>

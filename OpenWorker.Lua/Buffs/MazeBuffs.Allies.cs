@@ -22,7 +22,8 @@ public sealed partial class MazeBuffs
     public void GiveToAllies(Entity attacker, in AttackTrigger trigger) => GiveToAllies(attacker, trigger, null);
 
     /// <param name="party">The players of the attacker's party in the maze, null for a player without a party.</param>
-    internal void GiveToAllies(Entity attacker, in AttackTrigger trigger, IReadOnlyList<Entity>? party)
+    /// <param name="skill">The skill of the attack, which says how many it reaches.</param>
+    internal void GiveToAllies(Entity attacker, in AttackTrigger trigger, IReadOnlyList<Entity>? party, int skill = 0)
     {
         if ((trigger.Buff <= 0 && trigger.Aura <= 0) || !_ecs.IsAlive(attacker))
         {
@@ -31,14 +32,16 @@ public sealed partial class MazeBuffs
 
         var place = _ecs.Get<WorldComponent>(attacker);
 
-        GiveFromHit(attacker, trigger, AlliesIn(attacker, trigger, new AttackArea(trigger, place.Position, place.Rotation), party));
+        var allies = AlliesIn(attacker, trigger, new AttackArea(trigger, place.Position, place.Rotation), party);
+
+        GiveFromHit(attacker, trigger, _creatures.Nearest(allies, skill, place.Position));
     }
 
     /// <summary>
     /// An attack for its side of a body that fights for a player, such as a called card: it reaches from where that body
     /// stands, and the player is one of its friends.
     /// </summary>
-    internal void GiveToAlliesOfBody(Entity player, in AttackTrigger trigger, Vector3 position, float yaw, IReadOnlyList<Entity>? party)
+    internal void GiveToAlliesOfBody(Entity player, in AttackTrigger trigger, Vector3 position, float yaw, IReadOnlyList<Entity>? party, int skill = 0)
     {
         if ((trigger.Buff <= 0 && trigger.Aura <= 0) || !_ecs.IsAlive(player))
         {
@@ -47,7 +50,7 @@ public sealed partial class MazeBuffs
 
         var friends = trigger with { TargetType = trigger.TargetType is AttackTrigger.SelfAndParty or AttackTrigger.Party ? AttackTrigger.SelfAndParty : AttackTrigger.SelfAndFriends };
 
-        GiveFromHit(player, trigger, AlliesIn(player, friends, new AttackArea(trigger, position, yaw), party));
+        GiveFromHit(player, trigger, _creatures.Nearest(AlliesIn(player, friends, new AttackArea(trigger, position, yaw), party), skill, position));
     }
 
     /// <summary>
