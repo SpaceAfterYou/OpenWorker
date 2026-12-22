@@ -214,7 +214,7 @@ public sealed class SkillCooldownCutTest
 
             await service.OnHandleAsync(MazeRequestGuardTest.Context(player), PlayerSkillSeenTest.Request(Strike, 0, 0, 0));
 
-            await MetricAssertions.UntilAsync(() => connection.Frames.Length >= 3, "The answer and both cuts are told.");
+            await QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(player), connection);
 
             CollectionAssert.AreEqual(
                 new[] { (byte)SkillOpcode.ActiveSkillRes, (byte)SkillOpcode.SkillCooltimeReduce, (byte)SkillOpcode.SkillCooltimeReduce },
