@@ -323,6 +323,9 @@ public partial class LuaMaze(
             return true;
         }
 
+        // The others do not wait for the cutscene of a player who is gone.
+        _cutscenes?.Remove(player);
+
         // In the open maze of the world only those around it saw the player, and its grid of sight tells them.
         if (!IsWorld && member.Loaded && Ecs.IsAlive(player) && Ecs.Has<ActorComponent>(player))
         {
@@ -373,6 +376,7 @@ public partial class LuaMaze(
         StepEscort();
         StepRides();
         _portalWait?.Advance((float)elapsed.TotalSeconds);
+        StepCutscenes();
 
         // A player who leaves during the step is taken out of the list, so the list is walked by index.
         for (var index = 0; index < _members.Count && !Closed; index++)
