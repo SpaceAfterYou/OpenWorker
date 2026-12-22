@@ -182,6 +182,18 @@ public sealed class QuickSlots
         return true;
     }
 
+    /// <summary>
+    /// Empties the slots of the cards the book does not hold, for slots read from storage.
+    /// </summary>
+    public static void KeepBooked(Inventory bag)
+    {
+        if (bag.QuickSlotCards.Any(card => card != 0 && !bag.AkashicRecords.Records.Exists(e => e.Card == card)))
+        {
+            bag.QuickSlotCards = [.. bag.QuickSlotCards.Select(card => bag.AkashicRecords.Records.Exists(e => e.Card == card) ? card : 0)];
+            bag.MarkChanged();
+        }
+    }
+
     private void TakeBuffOf(Entity player, int card)
     {
         if (_cards.TryGet(card, out var row) && row.Buff != 0)
