@@ -37,10 +37,11 @@ public sealed class HeldMonsterTest
     private const float StunSeconds = 1f;
     private static readonly float Step = (float)SimulationClock.Period.TotalSeconds;
 
-    internal sealed class Arena(World world, LuaMaze maze, Entity monster, MonsterBody body, RecordingConnection connection, FakeTimeProvider time, SimulationClock clock) : IDisposable
+    internal sealed class Arena(World world, LuaMaze maze, Entity player, Entity monster, MonsterBody body, RecordingConnection connection, FakeTimeProvider time, SimulationClock clock) : IDisposable
     {
         public World World { get; } = world;
         public LuaMaze Maze { get; } = maze;
+        public Entity Player { get; } = player;
         public Entity Monster { get; } = monster;
         public MonsterBody Body { get; } = body;
         public RecordingConnection Connection { get; } = connection;
@@ -57,6 +58,12 @@ public sealed class HeldMonsterTest
                 Maze.Creatures.Step(SimulationClock.Period);
             }
         }
+
+        /// <summary>
+        /// Waits until what the player was told so far has been written to its connection, so that what is counted next
+        /// is not still on its way.
+        /// </summary>
+        public Task SettleAsync() => QueueMarker.SettleAsync(World.Get<ServerSessionComponent>(Player), Connection);
 
         public void Dispose()
         {
@@ -109,7 +116,7 @@ public sealed class HeldMonsterTest
 
         world.Set(monster, world.Get<CreatureComponent>(monster) with { Health = 1000 });
 
-        return new Arena(world, maze, monster, maze.Creatures.BodyOf(monster)!, connection, time, clock);
+        return new Arena(world, maze, player, monster, maze.Creatures.BodyOf(monster)!, connection, time, clock);
     }
 
     internal static async Task WithArenaAsync(Func<Arena, Task> test)
@@ -151,13 +158,16 @@ public sealed class HeldMonsterTest
 
         Assert.IsGreaterThan(10f, Vector3.Distance(start, held), "The monster walked before the stun.");
 
+        await arena.SettleAsync();
+
         var stopsBefore = Stops(arena).Length;
 
         Assert.IsTrue(arena.Maze.Buffs.Give(arena.Monster, Stun, arena.Monster));
         Assert.IsFalse(arena.Body.IsMoving, "The walk is cut.");
 
-        await MetricAssertions.UntilAsync(() => Stops(arena).Length > stopsBefore, "The clients are told the monster stops.");
+        await arena.SettleAsync();
 
+        Assert.IsGreaterThan(stopsBefore, Stops(arena).Length, "The clients are told the monster stops.");
         Assert.AreEqual(held.X, Stops(arena)[^1].X, 0.01f, "They are told the place the stun found it at.");
 
         arena.Advance(10);
