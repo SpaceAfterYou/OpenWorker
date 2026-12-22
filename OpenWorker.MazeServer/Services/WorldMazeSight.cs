@@ -11,7 +11,7 @@ namespace OpenWorker.MazeServer.Services;
 /// <summary>
 /// Who sees whom in an open maze of the world, which holds up to fifty players: a grid of sight for each instance, as a channel
 /// of a district has. A player is placed in it when its client has loaded the maze, sees and is seen by those of its cell and
-/// the eight around, and is told who comes and goes as it crosses a cell. Everything runs on the world loop.
+/// the cells around, and is told who comes and goes as it crosses a cell. Everything runs on the world loop.
 /// </summary>
 public sealed class WorldMazeSight(World world, IOptions<WorldOptions>? sight = null)
 {

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Numerics;
 using Arch.Core;
 using Microsoft.Extensions.Options;
+using OpenWorker.Gameplay.Mapping;
 using OpenWorker.Domain.Components;
 using OpenWorker.Extensions;
 using OpenWorker.Gameplay.Messages.Response.Person;
@@ -703,7 +704,7 @@ public sealed class SocialItems : ISessionCloseHandler
 
     private static bool Near(Person person, SocialObject placed)
     {
-        return Math.Abs(person.CellX - placed.CellX) <= 1 && Math.Abs(person.CellY - placed.CellY) <= 1;
+        return SightCells.Near(person.CellX, person.CellY, placed.CellX, placed.CellY);
     }
 
     private (int X, int Y) CellOf(Vector3 position)

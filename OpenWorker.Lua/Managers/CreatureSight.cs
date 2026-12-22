@@ -6,7 +6,7 @@ namespace OpenWorker.Lua.Managers;
 
 /// <summary>
 /// Who sees which creature in an open maze of the world. The cells are those of the grid of sight of its players, so a creature
-/// is told to the players of its own cell and of the eight around it. A creature and a player change cell here only when the
+/// is told to the players of its own cell and of the cells around it. A creature and a player change cell here only when the
 /// clients are told about it, so the cells say what each client has been told.
 /// </summary>
 internal sealed class CreatureSight(float cellSize)
@@ -74,7 +74,7 @@ internal sealed class CreatureSight(float cellSize)
 internal readonly record struct SightCell(int X, int Y)
 {
     /// <summary>
-    /// Whether what stands in one cell sees what stands in the other: the same cell or one of the eight around it.
+    /// Whether what stands in one cell sees what stands in the other.
     /// </summary>
     public bool Sees(SightCell other) => SightCells.Near(X, Y, other.X, other.Y);
 }

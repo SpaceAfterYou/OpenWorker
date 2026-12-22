@@ -14,7 +14,7 @@ namespace OpenWorker.Lua.Managers;
 /// <summary>
 /// In the open maze of the world the monsters are told to the players who see them, not to the whole instance: the cell of each
 /// monster and of each player is kept (<see cref="CreatureSight"/>), what a monster does goes to the players of its cell and
-/// of the eight around it, and a monster or a player that crosses the edge of a cell is told to those who come to see it and
+/// of those around it, and a monster or a player that crosses the edge of a cell is told to those who come to see it and
 /// taken away from those who no longer do. Any other maze has no sight and tells everyone.
 /// </summary>
 public sealed partial class LuaCreatureManager
@@ -257,7 +257,7 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// Tells the players of a cell and of the eight around it; everyone when the cell is not known.
+    /// Tells the players who see a cell; everyone when the cell is not known.
     /// </summary>
     private void Tell<T>(SightCell? cell, in T message) where T : IResponseHotspotMessage
     {

@@ -729,11 +729,11 @@ public sealed class WorldMazeTest
     public Task AMonsterThatCrossesTheEdgeOfACellIsToldToThoseWhoComeToSeeItAndRemovedFromThoseWhoDoNot() => WithSightAsync(async arena =>
     {
         arena.Start();
-        arena.Walk(arena.Far, new Vector3((SightArena.Cell * 3f) + 100f, 100f, 0f));
+        arena.Walk(arena.Far, new Vector3((SightArena.Cell * 5f) + 100f, 100f, 0f));
 
         Assert.IsEmpty(Told(arena.FarConnection, WorldOpcode.OtherInfosMonster), "the player is too far to be shown the monster");
 
-        arena.Body.Teleport(new Vector3((SightArena.Cell * 2f) + 100f, 550f, 0f));
+        arena.Body.Teleport(new Vector3((SightArena.Cell * 3f) + 100f, 550f, 0f));
         arena.Advance(1);
 
         await MetricAssertions.UntilAsync(() => Told(arena.FarConnection, WorldOpcode.InInfoMonster).Length == 1 && Told(arena.NearConnection, WorldOpcode.OutInfoMonster).Length == 1,

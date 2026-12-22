@@ -287,7 +287,7 @@ public sealed class DistrictMovementTest
 
         await district.SettleAsync(far);
 
-        Assert.IsEmpty(far.Moves(), "A player three cells away does not hear the move.");
+        Assert.IsEmpty(far.Moves(), "A player four cells away does not hear the move.");
 
         mover.Forget();
         district.Channel.SendOthers(mover.Entity, district.Ecs);
@@ -309,11 +309,11 @@ public sealed class DistrictMovementTest
 
         var mover = district.Join(100f, 100f);
         var behind = district.Join(200f, 100f);
-        var ahead = district.Join((Cell * 2f) + 100f, 100f);
+        var ahead = district.Join((Cell * 3f) + 100f, 100f);
 
         await district.ResetAsync(mover, behind, ahead);
 
-        // Into the next cell: the player two cells ahead comes into sight, the one behind is still in sight.
+        // Into the next cell: the player three cells ahead comes into sight, the one behind is still in sight.
         await district.MoveAsync(mover, Cell + 100f, 100f);
         await WaitForMovesAsync(mover, behind, ahead);
 
@@ -327,8 +327,8 @@ public sealed class DistrictMovementTest
             player.Forget();
         }
 
-        // Two cells away from the start: the player behind goes out of sight.
-        await district.MoveAsync(mover, (Cell * 2f) + 100f, 100f);
+        // Three cells away from the start: the player behind goes out of sight.
+        await district.MoveAsync(mover, (Cell * 3f) + 100f, 100f);
         await WaitForMovesAsync(mover, ahead);
         await district.SettleAsync(behind);
 
