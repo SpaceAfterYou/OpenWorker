@@ -26,6 +26,8 @@ using OpenWorker.Hotspot.Modules.MyRoom.Requests;
 using OpenWorker.MazeServer.Services;
 using OpenWorker.UpdateContent.Res.Rows;
 using OpenWorker.Wire;
+using OpenWorker.Channel.Community;
+using OpenWorker.Server.Common.Services;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -263,6 +265,37 @@ public sealed class MyRoomServiceTest
         Assert.IsNull(harness.BedInBag(), "a piece the database took leaves the bag");
         Assert.AreEqual(serial, harness.Room.Furniture.Single().Serial);
     }
+
+    private sealed class Waiting(int person) : IMatchingRoster
+    {
+        public ValueTask<bool> IsWaitingAsync(int other) => ValueTask.FromResult(other == person);
+    }
+
+    /// <summary>
+    /// A player who waits in the matching neither makes a room nor goes into one.
+    /// </summary>
+    [TestMethod]
+    public async Task APlayerWhoWaitsInTheMatchingMakesAndEntersNoRoom()
+    {
+        using var harness = new Harness();
+
+        var service = new MyRoomEntryService(harness.World, harness.Book, harness.Catalog, harness.StoreOfRooms, null!, null!, null!, null!,
+            NullLogger<MyRoomEntryService>.Instance, new Waiting(1));
+
+        await service.OnHandleAsync(harness.Context, Number(1, (ref PacketReader r) => MyRoomCreateRequest.Read(ref r)));
+        await service.OnHandleAsync(harness.Context, Number(1, (ref PacketReader r) => MyRoomEnterRequest.Read(ref r)));
+
+        PlayerFrame[] Refused() => harness.Connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Group == (byte)GroupOpcode.MyRoom).ToArray();
+
+        await MetricAssertions.UntilAsync(() => Refused().Length == 2, "Both requests are answered.");
+        CollectionAssert.AreEqual(
+            new[] { (byte)((byte)MyRoomOpcode.CreateReq | 0x80), (byte)((byte)MyRoomOpcode.EnterReq | 0x80) },
+            Refused().Select(e => e.Opcode.Command).ToArray());
+        Assert.IsTrue(Refused().All(e => BinaryPrimitives.ReadUInt16LittleEndian(e.Body) == MatchingCodes.NoMove));
+        Assert.AreEqual(10_000, harness.Inventory.Gold(harness.Player));
+    }
+
+    private static T Number<T>(int value, MazeRequestGuardTest.Reading<T> read) => MazeRequestGuardTest.Read(BitConverter.GetBytes(value), read);
 
     /// <summary>
     /// The gold of making a room is taken before the room is written, and comes back when the store fails.

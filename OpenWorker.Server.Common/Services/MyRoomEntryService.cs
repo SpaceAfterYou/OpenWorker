@@ -32,15 +32,27 @@ public sealed partial class MyRoomEntryService(
     WorldManager manager,
     IPersonRelations relations,
     MyRoomDirectory directory,
-    ILogger<MyRoomEntryService> logger
+    ILogger<MyRoomEntryService> logger,
+    IMatchingRoster? matching = null
 ) :
     IHotspotHandler<MyRoomCreateRequest>,
     IHotspotHandler<MyRoomEnterRequest>
 {
+    private static readonly MessageOpcode CreateOpcode = MessageOpcode.From(GroupOpcode.MyRoom, MyRoomOpcode.CreateReq);
     private static readonly MessageOpcode EnterOpcode = MessageOpcode.From(GroupOpcode.MyRoom, MyRoomOpcode.EnterReq);
 
     public async ValueTask OnHandleAsync(ServiceHandleContext context, MyRoomCreateRequest request)
     {
+        if (await IsWaitingAsync(context.Player))
+        {
+            if (world.IsAlive(context.Player))
+            {
+                world.Get<ServerSessionComponent>(context.Player).Send(new ErrorMessageResponse(CreateOpcode, MatchingCodes.NoMove));
+            }
+
+            return;
+        }
+
         await book.CreateAsync(context.Player, request.Index, context.CancellationToken);
     }
 
@@ -118,6 +130,16 @@ public sealed partial class MyRoomEntryService(
             return new EnterTarget(MyRoomCodes.EnterFailed);
         }
 
+        if (await IsWaitingAsync(player))
+        {
+            return new EnterTarget(MatchingCodes.NoMove);
+        }
+
+        if (!world.IsAlive(player))
+        {
+            return null;
+        }
+
         // A room is entered from a district or from a room, not from a maze.
         if (place.RoomOf(player) is not { } standing)
         {
@@ -179,6 +201,11 @@ public sealed partial class MyRoomEntryService(
         }
 
         return new EnterTarget(null, owner, made, row);
+    }
+
+    private async ValueTask<bool> IsWaitingAsync(Entity player)
+    {
+        return matching is not null && world.IsAlive(player) && await matching.IsWaitingAsync(world.Get<ActorComponent>(player).Identifier);
     }
 
     /// <summary>

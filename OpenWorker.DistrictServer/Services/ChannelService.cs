@@ -27,7 +27,8 @@ public sealed class ChannelService(
     ServerChannels serverChannels,
     Trades trades,
     CommunityNetwork community,
-    SocialItems objects
+    SocialItems objects,
+    IMatchingRoster? matching = null
 ) :
     IHotspotHandler<WorldObjectRequest>,
     IHotspotHandler<ChannelInfoRequest>,
@@ -35,6 +36,22 @@ public sealed class ChannelService(
 {
     public async ValueTask OnHandleAsync(ServiceHandleContext context, ChannelChangeRequest request)
     {
+        // Who waits in the matching stays in the channel it waits from.
+        if (matching is not null && await matching.IsWaitingAsync(world.Get<ActorComponent>(context.Player).Identifier))
+        {
+            if (world.IsAlive(context.Player))
+            {
+                serverChannels.Refuse(context.Player, MatchingCodes.NoMove);
+            }
+
+            return;
+        }
+
+        if (!world.IsAlive(context.Player))
+        {
+            return;
+        }
+
         // A trade runs between two players of one channel.
         if (trades.IsTrading(context.Player))
         {
