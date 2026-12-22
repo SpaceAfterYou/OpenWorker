@@ -13,9 +13,9 @@ public readonly partial struct CreateOptionRow(BinaryReader reader)
     /// </summary>
     public short Id { get; } = reader.ReadInt16();
     /// <summary>
-    /// 0 changes a stat, 1 an effect of a function (every row of this client), 2 of a skill.
+    /// Groups the rows by what they help: 1 the attack side, 2 the defence side, 3 anything else. It decides nothing: an option works whatever group it is in.
     /// </summary>
-    public byte Class { get; } = reader.ReadByte();
+    public byte Group { get; } = reader.ReadByte();
     /// <summary>
     /// Where it works: 1 anywhere, 2 in a battle (a maze or the battle zone), 3 outside a battle (a district or the my room), 10 and up one maze or raid, 90 the my room.
     /// </summary>

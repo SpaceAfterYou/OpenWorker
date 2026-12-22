@@ -6,6 +6,7 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.Persons.Responses;
+using OpenWorker.Res;
 using OpenWorker.Res.Types;
 using OpenWorker.UpdateContent.Res.Rows;
 
@@ -68,10 +69,10 @@ public sealed class OptionEffectsTest
         Rows<InvenSlotExtendRow>(),
         Rows<BankSlotExtendRow>());
 
-    private static CreateOptionRow Option(short id, byte area, byte condition, byte status, byte valueKind, int life, byte situation = 0)
+    private static CreateOptionRow Option(short id, byte area, byte condition, byte status, byte valueKind, int life, byte situation = 0, byte group = 3)
     {
         return TestRows.Build<CreateOptionRow>(
-            ("Id", id), ("Class", (byte)1), ("Area", area), ("Target", (byte)1), ("Condition", condition), ("Situation", situation), ("Chance", (byte)100),
+            ("Id", id), ("Group", group), ("Area", area), ("Target", (byte)1), ("Condition", condition), ("Situation", situation), ("Chance", (byte)100),
             ("ApplyTarget", (byte)1), ("Status", (int)status), ("ValueKind", valueKind), ("Life", life));
     }
 
@@ -95,13 +96,14 @@ public sealed class OptionEffectsTest
 
     private static ItemInstance WeaponWith() => new() { Serial = 1, Item = Weapon, Count = 1 };
 
-    private static (World World, Entity Player, OptionEffects Options, GearStats Gear, StubPlace Place) Create(ItemRow weapon, ItemRow? gem = null, OptionPlace place = OptionPlace.Battle, ItemInstance? worn = null)
+    private static (World World, Entity Player, OptionEffects Options, GearStats Gear, StubPlace Place) Create(ItemRow weapon, ItemRow? gem = null, OptionPlace place = OptionPlace.Battle, ItemInstance? worn = null,
+        ReadOnlyCollection<CreateOptionRow>? table = null)
     {
         var world = World.Create();
         var catalog = Catalog(gem is { } stone ? [weapon, stone] : [weapon]);
         var gear = new GearStats(catalog);
         var where = new StubPlace(place);
-        var options = new OptionEffects(world, gear, Table, where);
+        var options = new OptionEffects(world, gear, table ?? Table, where);
         var player = world.Create(new InventoryComponent(Worn(worn ?? WeaponWith())));
 
         return (world, player, options, gear, where);
@@ -303,6 +305,66 @@ public sealed class OptionEffectsTest
             Assert.IsTrue(options.Leave(player));
             Assert.IsFalse(options.Leave(player));
             Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDPR));
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [TestMethod]
+    public void AnOptionWorksWhateverGroupItsRowIsIn()
+    {
+        var rows = Rows(
+            Option(1101, Battle, (byte)OptionCondition.Worn, (byte)OptionStatus.MoveSpeed, 1, 0, group: 1),
+            Option(1102, Battle, (byte)OptionCondition.Worn, (byte)OptionStatus.MoveSpeed, 1, 0, group: 2),
+            Option(1111, Battle, (byte)OptionCondition.AttackLands, (byte)OptionStatus.ClassDamageReduction, 1, 3000, group: 1),
+            Option(1112, Battle, (byte)OptionCondition.AttackLands, (byte)OptionStatus.ClassDamageReduction, 1, 3000, group: 2),
+            Option(1113, Battle, (byte)OptionCondition.AttackLands, (byte)OptionStatus.ClassDamageReduction, 1, 3000, group: 3));
+
+        var (world, player, options, gear, _) = Create(
+            Piece(Weapon, WeaponClassify, (1, 1101, 1), (1, 1102, 2), (1, 1111, 1), (1, 1112, 2), (1, 1113, 4)), table: rows);
+
+        try
+        {
+            Assert.AreEqual(3f, SheetOf(gear, options, world, player).Share(STAT_TYPE.STAT_MSR), "Worn: the first and the second group.");
+
+            var scene = new OptionScene(default, default);
+
+            Assert.IsTrue(options.Raise(player, OptionCondition.AttackLands, OptionOpponent.OfMonster(1, 6, 0), scene, TimeSpan.Zero, OptionInvoke.Stat).StatsChanged);
+            Assert.AreEqual(7f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDPR), "On an event: the first, the second and the third group.");
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// The rows of the client's own table, which hold the groups and places the synthetic rows above only imitate.
+    /// </summary>
+    [TestMethod]
+    public void TheCooldownOptionsOfTheClientTableAskForACut()
+    {
+        if (Environment.GetEnvironmentVariable("OPENWORKER_TEST_RES") is not { Length: > 0 } folder)
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_RES is not set.");
+
+            return;
+        }
+
+        var real = BinaryResourceTables.LoadFromDirectory<CreateOptionRow>(folder);
+
+        // Option 1009 works in a battle on every skill used; 1011 anywhere, by chance; both cut by the value of the item.
+        var (world, player, options, _, _) = Create(Piece(Weapon, WeaponClassify, (1, 1009, 10)), table: real);
+
+        try
+        {
+            var outcome = options.Raise(player, OptionCondition.SkillUsed, OptionOpponent.OfPlayer(Hero.Haru), new OptionScene(default, default), TimeSpan.Zero);
+
+            CollectionAssert.AreEqual(new[] { 10f }, outcome.Cuts?.ToArray());
         }
 
         finally

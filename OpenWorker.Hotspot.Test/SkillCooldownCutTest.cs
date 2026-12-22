@@ -129,7 +129,7 @@ public sealed class SkillCooldownCutTest
 
             // The option works anywhere, with the chance of every roll, and cuts by the value of the item.
             var table = Rows(TestRows.Build<CreateOptionRow>(
-                ("Id", CutOption), ("Class", (byte)1), ("Area", (byte)1), ("Target", (byte)1), ("Condition", (byte)OptionCondition.SkillUsed), ("Chance", (byte)100),
+                ("Id", CutOption), ("Group", (byte)3), ("Area", (byte)1), ("Target", (byte)1), ("Condition", (byte)OptionCondition.SkillUsed), ("Chance", (byte)100),
                 ("ApplyTarget", (byte)1), ("Status", (int)OptionStatus.Cooldown), ("ValueKind", (byte)2), ("Life", 1)));
 
             var options = new OptionEffects(world, new GearStats(catalog), table);

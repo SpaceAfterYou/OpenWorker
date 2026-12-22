@@ -103,8 +103,8 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
         foreach (var worn in sheet.Options)
         {
             // A worn option that works for as long as the gear is worn has no chance to roll and no situation to ask.
-            if (!_rows.TryGet(worn.Option, out var row) || row.Class != OptionRules.FunctionClass || row.Condition != (byte)OptionCondition.Worn
-                || row.Situation != 0 || row.Chance is not (0 or 100) || !OptionRules.WorksIn(row, place))
+            if (!_rows.TryGet(worn.Option, out var row) || row.Condition != (byte)OptionCondition.Worn || row.Situation != 0 || row.Chance is not (0 or 100)
+                || !OptionRules.WorksIn(row, place))
             {
                 continue;
             }
@@ -183,7 +183,7 @@ public sealed class OptionEffects(World world, GearStats? gear = null, ReadOnlyC
         {
             var worn = book.Worn[source];
 
-            if (!_rows.TryGet(worn.Option, out var row) || row.Class != OptionRules.FunctionClass || row.Condition != (byte)condition)
+            if (!_rows.TryGet(worn.Option, out var row) || row.Condition != (byte)condition)
             {
                 continue;
             }

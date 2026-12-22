@@ -135,7 +135,7 @@ public readonly record struct OptionScene(OptionVitals Owner, OptionVitals Other
 /// </summary>
 public static class OptionRules
 {
-    /// <summary>The class of an option of a function (the one every row of this client has).</summary>
+    /// <summary>The class of an option of an item that names a row of the option table instead of a stat.</summary>
     public const byte FunctionClass = 1;
 
     private const byte AnyPlace = 1;

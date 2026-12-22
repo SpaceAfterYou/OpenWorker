@@ -56,7 +56,7 @@ public sealed class OptionEffectsMazeTest
             Rows<BankSlotExtendRow>());
 
         var table = Rows(TestRows.Build<CreateOptionRow>(
-            ("Id", OnHit), ("Class", (byte)1), ("Area", (byte)2), ("Target", (byte)1), ("Condition", (byte)OptionCondition.AttackLands), ("Chance", (byte)100),
+            ("Id", OnHit), ("Group", (byte)3), ("Area", (byte)2), ("Target", (byte)1), ("Condition", (byte)OptionCondition.AttackLands), ("Chance", (byte)100),
             ("ApplyTarget", (byte)1), ("Status", (int)OptionStatus.ClassDamageReduction), ("ValueKind", (byte)1), ("Life", 3000)));
 
         var world = World.Create();

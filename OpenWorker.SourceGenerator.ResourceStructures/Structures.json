@@ -844,7 +844,7 @@
   ],
   "tb_CreateOption": [
     "Int16 Id // The option an item names in its option columns (class 1).",
-    "Byte Class // 0 changes a stat, 1 an effect of a function (every row of this client), 2 of a skill.",
+    "Byte Group // Groups the rows by what they help: 1 the attack side, 2 the defence side, 3 anything else. It decides nothing: an option works whatever group it is in.",
     "Byte Area // Where it works: 1 anywhere, 2 in a battle (a maze or the battle zone), 3 outside a battle (a district or the my room), 10 and up one maze or raid, 90 the my room.",
     "Byte Target // Who it works against: 1 and 2 anyone, 3 a monster, 4 a plain one, 5 a boss, 6 a raid boss, 7 to 14 a faction, 50 to 56 a player of any or one class, 99 a helper.",
     "Byte Condition // What makes it work: 1 worn, 2 a blow lands, 3 a critical blow, 4 a blow misses, 5 a blow on the player misses, 6 damaged, 7 damaged critically, 8 a skill is used, 9 dies, 10 kills, 18 jumps, 19 dashes, 20 knock back, 21 knock down, 22 evades, and so on up to 34.",
