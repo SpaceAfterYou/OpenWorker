@@ -13,10 +13,10 @@ public sealed partial class AiMachineTest
 
     private static WayRoute Way(params WayStop[] stops) => new(stops.ToDictionary(stop => stop.Id), stops[0].Id, new Random(1));
 
-    private static (AiMachine Machine, Host Host) Walker(WayRoute route)
+    private static (AiMachine Machine, Host Host) Walker(WayRoute route, AiProfileBuilder? builder = null)
     {
         var host = new Host { Player = Player(new Vector3(9000, 0, 0)), Route = route, Position = route.Stop!.Centre, HomePosition = route.Stop.Centre };
-        var machine = Create(Watcher(false), host);
+        var machine = Create(builder ?? Watcher(false), host);
 
         machine.Start(AiState.Patrol);
 

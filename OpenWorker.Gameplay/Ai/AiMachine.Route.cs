@@ -17,6 +17,12 @@ public sealed partial class AiMachine
         route.Tries = 0;
 
         TakePose(route, stop);
+
+        if (_profile.PatrolMonster)
+        {
+            _host.SetBattlePose(true, false);
+        }
+
         WalkToStop(route, stop);
     }
 
@@ -32,6 +38,11 @@ public sealed partial class AiMachine
         // On its way it looks around for somebody to fight, as it does while it waits.
         if (!_host.CanMove || _host.IsMoving)
         {
+            if (_host.IsMoving)
+            {
+                route.Tries = 0;
+            }
+
             UpdateWait(elapsed);
 
             return;

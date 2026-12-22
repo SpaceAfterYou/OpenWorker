@@ -202,6 +202,7 @@ public sealed partial class AiMachine
         ResetDamage();
         ResetFollower();
         ResetFuzzy();
+        ResetPatrol();
     }
 
     /// <summary>
@@ -280,6 +281,7 @@ public sealed partial class AiMachine
         _retargetTime += elapsed;
         _repathTime += elapsed;
 
+        TrackTravel();
         StepEscape(elapsed);
 
         if (_aggroChanged && _aggroTime >= _profile.AggroCheckTime)
@@ -819,6 +821,9 @@ public sealed partial class AiMachine
             case AiVariable.StateTime:
                 return _stateTime;
 
+            case AiVariable.MoveDistanceAfterSkill:
+                return _travel;
+
             case AiVariable.IsAttack:
                 return _host.IsAttacking ? 1 : 0;
 
@@ -1116,8 +1121,8 @@ public sealed partial class AiMachine
             _skillOrder[group] = 1;
         }
 
-        // Nothing fits: the first skill is the one that is used.
-        return 0;
+        // Nothing fits: the first skill is the one that is used, but a monster that patrols uses none.
+        return _profile.PatrolMonster ? -1 : 0;
     }
 
     private AiState ActionAfterSkill(int slot, int group)
@@ -1287,6 +1292,9 @@ public sealed partial class AiMachine
                 UpdateWait(elapsed);
                 break;
 
+            case AiState.Patrol when FiresPatrolSkill():
+                break;
+
             case AiState.Patrol when _host.IsStatic:
                 CheckFloor(elapsed);
                 LookAround(elapsed);
@@ -1381,6 +1389,12 @@ public sealed partial class AiMachine
     /// </summary>
     private void LookAround(float elapsed)
     {
+        // A monster that patrols with its weapon drawn is not drawn to anybody it sees, only to somebody who hits it.
+        if (_profile.PatrolMonster)
+        {
+            return;
+        }
+
         _searchTime += elapsed;
 
         if (_searchTime <= _profile.SearchDelay)
@@ -1490,9 +1504,12 @@ public sealed partial class AiMachine
 
         destination.Z = _host.Position.Z;
 
-        _host.SetBattlePose(false, false);
+        // A monster that patrols runs with its weapon drawn.
+        var armed = _profile.PatrolMonster;
 
-        if (!_host.MoveTo(destination, false))
+        _host.SetBattlePose(armed, false);
+
+        if (!_host.MoveTo(destination, armed))
         {
             ChangeState(AiState.Wait);
         }
