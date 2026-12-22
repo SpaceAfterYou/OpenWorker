@@ -16,7 +16,8 @@ namespace OpenWorker.Lua.Managers;
 /// instance: the cell of each of them and of each player is kept (<see cref="CreatureSight"/>), what a monster does goes to the players of its cell and
 /// of those around it, and a monster or a player that crosses the edge of a cell is told to those who come to see it and
 /// taken away from those who no longer do. A townsman walks only by the script of a maze, which the open maze has none of,
-/// so its cell is that of the place it was shown at. Any other maze has no sight and tells everyone.
+/// so its cell is that of the place it was shown at. What a player fires goes to those who see the player, wherever the shot
+/// flies. Any other maze has no sight and tells everyone.
 /// </summary>
 public sealed partial class LuaCreatureManager
 {

@@ -6,9 +6,11 @@ using Microsoft.Extensions.Time.Testing;
 using OpenWorker.Batch.Actions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
+using OpenWorker.Extensions;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay;
 using OpenWorker.Gameplay.Combat;
+using OpenWorker.Gameplay.Mapping;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Persons.Components;
@@ -112,6 +114,59 @@ public sealed class PlayerShotTest
             var start = new Vector2(BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(4 + 4 + 2)), BinaryPrimitives.ReadSingleLittleEndian(body.AsSpan(4 + 4 + 2 + 4)));
 
             Assert.IsLessThan(500f, Vector2.Distance(start, new Vector2(player.X, player.Y)), $"The shot leaves from the player, not from the place the client named: {start}.");
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// Where the players are told by sight, a shot and a chain, with every monster the chain takes, go to those who see the player
+    /// that let them go, itself among them, and to nobody else.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Hero.Haru, Flying, SkillOpcode.ProjectileBt)]
+    [DataRow(Hero.Stella, Chain, SkillOpcode.ChainBt)]
+    public async Task WhatAPlayerFiresIsToldToThoseWhoSeeThePlayer(Hero hero, int skill, SkillOpcode told)
+    {
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world, hero, 350f).Open();
+            var (near, far) = arena.Watched();
+
+            arena.Maze.StartSkill(arena.Player, skill, default);
+            arena.Maze.PressKey(arena.Player, true);
+            arena.Run(skill == Chain ? 1.2 : FlyingShotTime);
+
+            // A chain let go with nobody in reach takes the monster when it comes, which is told on its own.
+            var place = world.Get<WorldComponent>(arena.Monster);
+
+            world.Set(arena.Monster, place with { Position = place.Position - new Vector3(0f, 9000f, 0f) });
+
+            var fired = skill == Chain
+                ? arena.Maze.FireChain(arena.Player, ChainOf(Chain, ChainAttack))
+                : arena.Maze.FireProjectile(arena.Player, Shot(Flying, FlyingAttack, world.Get<WorldComponent>(arena.Player).Position));
+
+            Assert.AreEqual(ClaimVerdict.Taken, fired);
+
+            world.Set(arena.Monster, place);
+            arena.Run(0.3);
+
+            await SettleAsync(world, (arena.Player, arena.Connection), near, far);
+
+            SkillOpcode[] shots = [told, SkillOpcode.ChainUpdateTarget];
+            var own = shots.Sum(e => Frames(arena.Connection, e).Length);
+
+            Assert.HasCount(1, Frames(arena.Connection, told), "The player sees what it fired.");
+            Assert.AreEqual(skill == Chain, own > 1, "A chain is followed by the monsters it takes.");
+            Assert.AreEqual(own, shots.Sum(e => Frames(near.Connection, e).Length), "The one who sees the player sees all of it.");
+            Assert.AreEqual(0, shots.Sum(e => Frames(far.Connection, e).Length), "The one far away hears nothing of it.");
 
             arena.Maze.Close();
         }
@@ -467,6 +522,14 @@ public sealed class PlayerShotTest
     /// </summary>
     private static short TriggerOf(byte[] body) => BinaryPrimitives.ReadInt16LittleEndian(body.AsSpan(body.Length - 6));
 
+    private static async Task SettleAsync(World world, params (Entity Player, RecordingConnection Connection)[] watchers)
+    {
+        foreach (var (player, connection) in watchers)
+        {
+            await QueueMarker.SettleAsync(world.Get<ServerSessionComponent>(player), connection);
+        }
+    }
+
     private static PlayerFrame[] Frames(RecordingConnection connection, SkillOpcode command) =>
         connection.Frames.Select(PlayerFrame.Open).Where(e => e.Is(GroupOpcode.Skill, (byte)command)).ToArray();
 
@@ -535,6 +598,35 @@ public sealed class PlayerShotTest
             world.Set(Player, world.Get<WorldComponent>(Player) with { Position = target + new Vector3(0f, distance, 0f), Rotation = 0f });
 
             return this;
+        }
+
+        /// <summary>
+        /// Turns the sight of an open maze on and brings in two more players: one two cells from the player, the furthest it is seen
+        /// from, and one a cell further.
+        /// </summary>
+        public ((Entity Player, RecordingConnection Connection) Near, (Entity Player, RecordingConnection Connection) Far) Watched()
+        {
+            const float cell = WorldOptions.DefaultVisibilityRadius;
+
+            var place = world.Get<WorldComponent>(Player).Position;
+
+            Creatures.UseSight(cell);
+            Creatures.PlaceInSight(Player, place);
+
+            return (Watcher(2, place + new Vector3(cell * SightCells.Reach, 0f, 0f)), Watcher(3, place + new Vector3(cell * (SightCells.Reach + 1), 0f, 0f)));
+        }
+
+        private (Entity Player, RecordingConnection Connection) Watcher(int person, Vector3 place)
+        {
+            var connection = new RecordingConnection();
+            var watcher = Person(world, person, hero, connection);
+
+            Assert.IsTrue(Maze.Join(watcher));
+
+            world.Set(watcher, world.Get<WorldComponent>(watcher) with { Position = place });
+            Creatures.PlaceInSight(watcher, place);
+
+            return (watcher, connection);
         }
 
         public static Entity Person(World world, int person, Hero hero, RecordingConnection connection)
