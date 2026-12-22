@@ -30,7 +30,8 @@ public abstract class PartyRecruitServiceBase(
     PartyAwaiterBoard awaiters,
     PartyRecruitNotifier recruits,
     OtherPersonService others,
-    TimeProvider time
+    TimeProvider time,
+    IMatchingRoster? matching = null
 ) :
     IHotspotHandler<PartyRecruitListRequest>,
     IHotspotHandler<PartyRecruitAddRequest>,
@@ -73,6 +74,11 @@ public abstract class PartyRecruitServiceBase(
         if (message.Length > PartyRules.RecruitMessageLength || wanted.MinLevel < 1 || wanted.MaxLevel < wanted.MinLevel || wanted.MaxLevel > MaxLevel)
         {
             Fail(context, PartyOpcode.RecruitAdd, PartyRules.Text.Unexpected);
+            return;
+        }
+
+        if (await RefusedWaitingAsync(context, me, PartyOpcode.RecruitAdd))
+        {
             return;
         }
 
@@ -119,6 +125,11 @@ public abstract class PartyRecruitServiceBase(
     {
         var me = Me(context);
 
+        if (await RefusedWaitingAsync(context, me, PartyOpcode.RecruitApply))
+        {
+            return;
+        }
+
         if (await book.OfAsync(me) is not null)
         {
             Fail(context, PartyOpcode.RecruitApply, PartyRules.Text.InParty);
@@ -146,6 +157,11 @@ public abstract class PartyRecruitServiceBase(
     {
         var me = Me(context);
         var applicant = request.Actor.Identifier;
+
+        if (await RefusedWaitingAsync(context, me, PartyOpcode.RecruitApplyAccept))
+        {
+            return;
+        }
 
         if (await board.OfAsync(me) is not { } recruit)
         {
@@ -324,6 +340,21 @@ public abstract class PartyRecruitServiceBase(
     };
 
     #endregion
+
+    /// <summary>
+    /// Who waits in the matching puts up no recruitment, applies to none and takes no applicant.
+    /// </summary>
+    private async ValueTask<bool> RefusedWaitingAsync(ServiceHandleContext context, int me, PartyOpcode command)
+    {
+        if (matching is null || !await matching.IsWaitingAsync(me))
+        {
+            return false;
+        }
+
+        Fail(context, command, PartyRules.Text.Unexpected);
+
+        return true;
+    }
 
     private int Me(ServiceHandleContext context) => world.Get<ActorComponent>(context.Player).Identifier;
 

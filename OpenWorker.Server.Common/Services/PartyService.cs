@@ -12,9 +12,10 @@ public sealed class PartyService(
     CommunityNetwork network,
     PartyBook book,
     PartyNotifier notifier,
-    IPersonRelations relations
+    IPersonRelations relations,
+    IMatchingRoster? matching = null
 ) :
-    PartyServiceBase(world, network, book, notifier, relations);
+    PartyServiceBase(world, network, book, notifier, relations, matching);
 
 public sealed class PartyRecruitService(
     World world,
@@ -25,9 +26,10 @@ public sealed class PartyRecruitService(
     PartyAwaiterBoard awaiters,
     PartyRecruitNotifier recruits,
     OtherPersonService others,
-    TimeProvider time
+    TimeProvider time,
+    IMatchingRoster? matching = null
 ) :
-    PartyRecruitServiceBase(world, network, book, parties, board, awaiters, recruits, others, time);
+    PartyRecruitServiceBase(world, network, book, parties, board, awaiters, recruits, others, time, matching);
 
 public sealed class PartyMatchingService(
     World world,

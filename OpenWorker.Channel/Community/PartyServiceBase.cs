@@ -24,7 +24,8 @@ public abstract class PartyServiceBase(
     CommunityNetwork network,
     PartyBook book,
     PartyNotifier notifier,
-    IPersonRelations relations
+    IPersonRelations relations,
+    IMatchingRoster? matching = null
 ) :
     IHotspotHandler<PartyInviteRequest>,
     IHotspotHandler<PartyAcceptRequest>,
@@ -38,6 +39,13 @@ public abstract class PartyServiceBase(
     {
         var me = Me(context);
         var myName = world.Get<PersonInfoComponent>(context.Player).Name;
+
+        // Who waits in the matching makes no party by hand: it invites nobody and takes no invitation.
+        if (matching is not null && await matching.IsWaitingAsync(me))
+        {
+            Fail(context, PartyOpcode.Invite, PartyRules.Text.Unexpected);
+            return;
+        }
 
         if (await network.FindByNameAsync(request.TargetName) is not { } target)
         {
@@ -116,6 +124,13 @@ public abstract class PartyServiceBase(
     public async ValueTask OnHandleAsync(ServiceHandleContext context, PartyAcceptRequest request)
     {
         var me = Me(context);
+
+        // The invitation stays: the player may answer it once it has left the matching.
+        if (matching is not null && await matching.IsWaitingAsync(me))
+        {
+            Fail(context, PartyOpcode.Accept, PartyRules.Text.Unexpected);
+            return;
+        }
 
         // The invitation is what the server remembers, not what the client says it is.
         if (await book.TakeInviteAsync(me) is not { } invite)
