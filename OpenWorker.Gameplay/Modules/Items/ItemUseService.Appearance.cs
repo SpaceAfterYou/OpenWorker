@@ -14,11 +14,6 @@ public sealed partial class ItemUseService
     /// </summary>
     private ItemUseResult UseAppearance(Entity player, ItemInstance item, ItemRow row)
     {
-        if (appearances is null)
-        {
-            return ItemUseResult.Refused();
-        }
-
         var grant = appearances.Grant(player, row.Model, row.UsePeriodValue);
 
         if (grant != AppearanceGrant.Granted)

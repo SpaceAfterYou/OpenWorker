@@ -349,7 +349,7 @@ public sealed class AppearanceTest
         var table = ItemSetupFixture.Load<AppearanceRow>("tb_Appearance");
         var appearances = new AppearanceManager(fixture.World, new PersonStateStore(null!), table, time, new NoAppearanceAudience());
         var limits = new ItemUseLimits(fixture.World, new PersonStateStore(null!), time, Options.Create(new DailyMissionOptions()));
-        var use = new ItemUseService(fixture.World, fixture.Inventory, fixture.Catalog, limits, new([]), new([]), new([]), appearances: appearances);
+        var use = new ItemUseService(fixture.World, fixture.Inventory, fixture.Catalog, limits, new([]), new([]), new([]), appearances);
 
         fixture.World.Add(fixture.Player, new OwnedAppearanceComponent { Person = 7, Book = new AppearanceBook() }, new ServerSessionComponent(connection));
 

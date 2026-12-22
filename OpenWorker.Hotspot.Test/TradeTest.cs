@@ -81,7 +81,7 @@ public sealed class TradeTest
             Trades = new Trades(District.Ecs, District.Channels, goods, NoPersonFlush.Instance, District.Time, NullLogger<Trades>.Instance);
 
             var limits = new ItemUseLimits(District.Ecs, new PersonStateStore(null!), new FakeTimeProvider(), Options.Create(new DailyMissionOptions()));
-            var use = new ItemUseService(District.Ecs, Inventory, catalog, limits, new([]), new([]), new([]));
+            var use = new ItemUseService(District.Ecs, Inventory, catalog, limits, new([]), new([]), new([]), TestAppearances.None(District.Ecs));
 
             Shops = new PrivateShops(District.Ecs, Trades, goods, use, Zone, new ChannelAudience(District.Ecs, District.Channels), NoPersonFlush.Instance,
                 NullLogger<PrivateShops>.Instance);

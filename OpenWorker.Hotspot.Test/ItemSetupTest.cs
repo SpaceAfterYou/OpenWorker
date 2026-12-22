@@ -342,7 +342,7 @@ public sealed class ItemSetupTest
         card.Exp = 17;
 
         var limits = new ItemUseLimits(f.World, new PersonStateStore(null!), TimeProvider.System, Options.Create(new DailyMissionOptions()));
-        var use = new ItemUseService(f.World, f.Inventory, f.Catalog, limits, new([]), new([]), new([]), akashic: f.Akashic);
+        var use = new ItemUseService(f.World, f.Inventory, f.Catalog, limits, new([]), new([]), new([]), TestAppearances.None(f.World), akashic: f.Akashic);
 
         Assert.IsTrue((await use.UseAsync(f.Player, card.Storage, card.Slot, card.Serial, CancellationToken.None)).Ok);
 

@@ -48,7 +48,7 @@ public sealed class ItemUseSlotsTest
         {
             var limits = new ItemUseLimits(Fixture.World, new PersonStateStore(null!), new FakeTimeProvider(), Options.Create(new DailyMissionOptions()));
 
-            Use = new ItemUseService(Fixture.World, Fixture.Inventory, Fixture.Catalog, limits, new(packages ?? []), new([]), new([]),
+            Use = new ItemUseService(Fixture.World, Fixture.Inventory, Fixture.Catalog, limits, new(packages ?? []), new([]), new([]), TestAppearances.None(Fixture.World),
                 unpacking: new(unpacking ?? []), reinforces: ItemSetupFixture.Load<ReinforceRow>("tb_Reinforce"));
             Handler = new Items(Fixture.World, Fixture.Inventory, Use);
         }
