@@ -51,7 +51,7 @@ public sealed partial class LuaCreatureManager
     /// </summary>
     private WayRoute? RouteOf(MonsterSpawnBox spawn)
     {
-        if (spawn.MoveType == MoveType.Static || !WayStops.ContainsKey(spawn.Waypoint))
+        if (spawn.MoveType == MoveType.Static || spawn.Waypoint <= 0 || !WayStops.ContainsKey(spawn.Waypoint))
         {
             return null;
         }

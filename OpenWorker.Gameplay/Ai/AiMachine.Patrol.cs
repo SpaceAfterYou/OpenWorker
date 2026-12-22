@@ -31,13 +31,25 @@ public sealed partial class AiMachine
     /// </summary>
     private void TrackTravel()
     {
-        var place = _host.Position;
-
         if (_host.IsAttacking)
         {
             _travel = 0f;
+            _lastPlace = null;
+
+            return;
         }
-        else if (_lastPlace is { } before && _host.IsMoving)
+
+        // A monster that stands is not looked at again.
+        if (!_host.IsMoving)
+        {
+            _lastPlace = null;
+
+            return;
+        }
+
+        var place = _host.Position;
+
+        if (_lastPlace is { } before)
         {
             _travel += AiMath.Distance2D(before, place);
         }
