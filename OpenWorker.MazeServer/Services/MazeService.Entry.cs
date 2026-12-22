@@ -40,11 +40,6 @@ public sealed partial class MazeService
 
         var first = maze.TryStart();
 
-        if (first)
-        {
-            maze.HideUnfoundSoulObjects(context.Player);
-        }
-
         SendProgress(context.Player, maze);
 
         if (!first)

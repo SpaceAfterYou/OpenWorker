@@ -104,32 +104,28 @@ public sealed partial class SoulMetryManager(
     }
 
     /// <summary>
-    /// The objects of the soul metries that are to show up in the maze: the ones the person has not found
-    /// yet and that stand in this maze, each with its own chance.
+    /// The object of the soul metry the person is to find in the maze this time, 0 for none: the first one not found yet that
+    /// stands in this maze and whose chance comes up. The table names the maze of the lowest difficulty; the harder mazes of
+    /// the same episode follow it by number and hold the same object.
     /// </summary>
-    public IReadOnlyList<int> GetObjectsToSpawn(Entity player, short id, int maze)
+    public int GetObjectToFind(Entity player, SoulMetryDefinition definition, int maze, byte difficulty)
     {
-        if (!TryGet(player, out var state) ||
-            !catalog.TryGet(id, out var definition) ||
-            !state.Progress.TryGetValue(id, out var bits) ||
-            bits == SoulMetryDefinition.AllFound)
+        if (!TryGet(player, out var state) || !state.Progress.TryGetValue(definition.Id, out var bits))
         {
-            return [];
+            return 0;
         }
-
-        var result = new List<int>();
 
         for (var order = 0; order < definition.Objects.Count; order++)
         {
             var obj = definition.Objects[order];
 
-            if ((bits & (1 << order)) == 0 && obj.Maze == maze && (AlwaysOpen || Random.Shared.Next(0, 10000) < obj.SpawnRate))
+            if ((bits & (1 << order)) == 0 && obj.Maze + difficulty == maze && (AlwaysOpen || Random.Shared.Next(0, 10000) < obj.SpawnRate))
             {
-                result.Add(obj.ObjectId);
+                return obj.ObjectId;
             }
         }
 
-        return result;
+        return 0;
     }
 
     /// <summary>

@@ -15,26 +15,8 @@ public partial class LuaMaze
     // The boxes of the cubes that are taken by holding the click have this in the name of their object.
     private const string CubeKey = "VaccumCube";
 
-    /// <summary>
-    /// The objects of soul metries stand in the maze all the time, but only the ones the person is to find this
-    /// time are shown. This is called before the client is told what the maze holds.
-    /// </summary>
-    public void HideUnfoundSoulObjects(Entity player)
-    {
-        var objects = reports.GetSoulObjects(info.Id);
-
-        if (objects.Count == 0)
-        {
-            return;
-        }
-
-        var shown = reports.GetSoulObjectsToShow(player, info.Id);
-
-        foreach (var box in Batch.EventBox.InterActions.Where(e => objects.Contains(e.Interaction) && !shown.Contains(e.Interaction)))
-        {
-            Progress.HideInteraction(box.Id);
-        }
-    }
+    // The kind of an object that belongs to a soul metry.
+    private const byte SoulObject = 1;
 
     /// <summary>
     /// The person clicked an object of the maze: it counts for the quests, for everyone in the maze when the object says so,
@@ -65,9 +47,9 @@ public partial class LuaMaze
             return;
         }
 
-        if (Batch.EventBox.InterActions.Find(box) is { } found)
+        if (RowOf(box) is { ObjectType: SoulObject } row)
         {
-            await reports.CollectSoulObjectAsync(player, info.Id, found.Interaction);
+            await reports.CollectSoulObjectAsync(player, info.Group, row.Id);
         }
     }
 
@@ -126,13 +108,15 @@ public partial class LuaMaze
 
     /// <summary>
     /// The objects of the maze as they are for the player, which the client of the player is told when it has loaded the
-    /// maze: an object the table ties to a quest or a class is off or out of sight for a player without it.
+    /// maze: an object the table ties to a quest or a class is off or out of sight for a player without it. Of the objects
+    /// of soul metries only the one the player is to find this time is on; the client does not draw one that is off.
     /// </summary>
     public IReadOnlyList<MazeInteractionValue> ObjectsFor(Entity player)
     {
         var member = Find(player);
         var own = new Dictionary<int, MazeInteractionValue>();
         var list = new List<MazeInteractionValue>();
+        int? toFind = null;
 
         member?.HeldConditions.Clear();
 
@@ -141,6 +125,12 @@ public partial class LuaMaze
             if (!Progress.TryGetInteraction(box.Id, out var value) || !interactions.TryGet(box.Interaction, out var row) || IsCubeOfTheWorld(row))
             {
                 continue;
+            }
+
+            if (row is { ObjectType: SoulObject, EnableState: 1 })
+            {
+                toFind ??= reports.GetSoulObjectToFind(player, info);
+                value = value with { Enable = toFind == row.Id };
             }
 
             value = MazeObjectRules.AtEntry(

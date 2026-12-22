@@ -10,6 +10,8 @@ using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Quests;
 using OpenWorker.Gameplay.Modules.Quests.Components;
+using OpenWorker.Gameplay.Modules.SoulMetry;
+using OpenWorker.Gameplay.Modules.SoulMetry.Components;
 using OpenWorker.Hotspot.Modules.Maze.Requests;
 using OpenWorker.Hotspot.Modules.Maze.Types;
 using OpenWorker.Hotspot.Modules.Quests.Enums;
@@ -397,6 +399,69 @@ public sealed class MazeObjectsTest
             Assert.AreEqual(1, seen.Count(Ran), "The object ran once.");
             Assert.HasCount(1, refusals, "The second click is answered with the error of the request.");
             Assert.AreEqual(UsedUp, BinaryPrimitives.ReadUInt16LittleEndian(refusals[0].Body));
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
+    /// The object of a soul metry is on only for the player whose soul metry still misses it, in the harder maze of the
+    /// episode as well as in the one the table names; for any other it is off. Of two objects in one maze only the first not
+    /// found is on: the click finds it for the soul metry, and the player who comes in again has the second.
+    /// </summary>
+    [TestMethod]
+    public async Task TheObjectOfASoulMetryIsOnOnlyForThePlayerWhoMissesIt()
+    {
+        const short Soul = 32;
+        const short NamedMaze = 21241;
+
+        var world = World.Create();
+
+        try
+        {
+            foreach (var difficulty in new byte[] { 0, 1 })
+            {
+                var finder = Player(world, 1);
+                var other = Player(world, 2);
+                var catalog = SoulMetryCatalog.From([new SoulMetryDefinition(Soul, 1, [new SoulMetryObject(PrivateRow, NamedMaze, 10000), new SoulMetryObject(PublicRow, NamedMaze, 10000)], [])]);
+                var state = new SoulMetryState();
+
+                Assert.IsTrue(catalog.TryGet(Soul, out var soul));
+                Assert.IsTrue(state.TryAdd(soul, out _));
+
+                world.Add(finder, new SoulMetryComponent { Person = 1, State = state });
+                world.Add(other, new SoulMetryComponent { Person = 2, State = new SoulMetryState() });
+
+                var quests = TestMazes.Quests(world);
+                var souls = new SoulMetryManager(world, null!, catalog, TestMazes.None<QuestRewardRow>(), null!, NullLogger<SoulMetryManager>.Instance);
+                var reports = new MazeReporter(null!, souls, catalog, null!, quests, NullLogger<MazeReporter>.Instance);
+                var rows = new[] { PrivateRow, PublicRow }
+                    .Select(e => TestRows.Build<InteractionObjectRow>(("Id", e), ("ObjectType", 1), ("PrivateActivate", 1), ("EnableState", 1), ("ShowSight", 1), ("CountMax", 1)))
+                    .ToArray();
+                var info = TestRows.Build<MazeInfoRow>(("Id", NamedMaze + difficulty), ("Group", Soul), ("Difficulty", difficulty));
+                var maze = TestMazes.Create(world, finder, map: Map, quests: quests, interactions: new(rows), reports: reports, info: info);
+
+                Assert.IsTrue(maze.Join(other));
+
+                bool[] On(Entity player) => [.. maze.ObjectsFor(player).Select(e => e.Enable)];
+
+                CollectionAssert.AreEqual(new[] { false, false }, On(other), $"off for the other, difficulty {difficulty}");
+                CollectionAssert.AreEqual(new[] { true, false }, On(finder), $"the first is on for the finder, difficulty {difficulty}");
+                Assert.IsTrue(maze.ObjectsFor(other).All(e => e.Show), "one that is off is told as in sight");
+                Assert.IsFalse(Of(maze, other, PrivateBox).Enable, "and the other cannot use it");
+
+                await maze.CollectSoulObjectAsync(finder, PrivateBox);
+
+                CollectionAssert.AreEqual(new[] { false, true }, On(finder), "the first is found, the second is on");
+
+                await maze.CollectSoulObjectAsync(finder, PublicBox);
+
+                Assert.IsTrue(state.IsReady(soul), $"the clicks found both, difficulty {difficulty}");
+                CollectionAssert.AreEqual(new[] { false, false }, On(finder), "and nothing is left to find");
+            }
         }
 
         finally
