@@ -9,6 +9,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
@@ -195,6 +196,41 @@ public sealed class AkashicCallTest
     }
 
     /// <summary>
+    /// With the client's tables and files: a card whose skill buffs friends counts the player who called it as one.
+    /// </summary>
+    [TestMethod]
+    public void ACardThatBuffsItsFriendsBuffsThePlayerWhoCalledIt()
+    {
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world).Open();
+
+            Assert.AreEqual(AkashicRefusal.None, arena.Calls.Call(arena.Player, 0, Maze, 0f, arena.Clock.Time, out _));
+
+            arena.Maze.StartSkill(arena.Player, AkashicSkill, default);
+            var buffed = false;
+
+            // The buff of the card lasts a tenth of a second: it is looked for at every tick.
+            for (var tick = 0; tick < 200 && !buffed; tick++)
+            {
+                arena.Run(0.05f);
+                buffed = arena.Maze.Buffs.Carried(arena.Player).Any(e => e.Buff is >= 55005 and <= 55007);
+            }
+
+            Assert.IsTrue(buffed);
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// A player who falls before the card comes brings nothing in, and the call is spent all the same.
     /// </summary>
     [TestMethod]
@@ -268,7 +304,8 @@ public sealed class AkashicCallTest
             var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(monster.Id));
             var creatures = new LuaCreatureManager(world, batch, tables, services);
 
-            Maze = TestMazes.Create(world, Player, clock: Clock, batch: batch, creatures: creatures, actions: actions, tables: tables);
+            Maze = TestMazes.Create(world, Player, clock: Clock, batch: batch, creatures: creatures, actions: actions, tables: tables,
+                buffs: new BuffManager(TestTables.Load<BuffRow>("tb_Buff")));
 
             Assert.IsTrue(Maze.TryStart());
             Maze.MarkLoaded(Player);

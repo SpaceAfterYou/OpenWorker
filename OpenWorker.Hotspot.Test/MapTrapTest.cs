@@ -8,6 +8,7 @@ using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
 using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
@@ -108,6 +109,37 @@ public sealed class MapTrapTest
     }
 
     /// <summary>
+    /// A trap for the friends of its owner gives its buff to a player on a side at peace with the owner, and does not hurt.
+    /// </summary>
+    [TestMethod]
+    public void ATrapForTheFriendsOfItsOwnerBuffsAPlayerOfItsSide()
+    {
+        const int attacker = 10000210;
+        const int skill = 40104;
+        const int paralysis = 39006;
+
+        var world = World.Create();
+
+        try
+        {
+            var arena = new Arena(world, attacker);
+
+            new LuaGameHelper(NullLogger<LuaGameHelper>.Instance).CreateTrap(arena.Maze, new VVector3 { X = 30f }, skill);
+            arena.Run(0.5f);
+
+            Assert.IsTrue(arena.Maze.Buffs.Carried(arena.Player).Any(e => e.Buff == paralysis));
+            Assert.AreEqual(100, world.Get<AbilityComponent>(arena.Player).Health.Current);
+
+            arena.Maze.Close();
+        }
+
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    /// <summary>
     /// A number holds the first trap laid under it; the script ends that trap by the number.
     /// </summary>
     [TestMethod]
@@ -191,7 +223,7 @@ public sealed class MapTrapTest
                 new AbilityComponent { Health = life, SoulGain = life, SoulVapor = life, Stamina = life, SuperArmor = life, Speed = new SpeedComponentEntry { Move = 1f, Attack = 1f } });
 
             Maze = TestMazes.Create(world, Player, clock: _clock, batch: batch, creatures: new LuaCreatureManager(world, batch, tables, services), actions: actions, tables: tables,
-                sceneAttacker: attacker);
+                sceneAttacker: attacker, buffs: new BuffManager(TestTables.Load<BuffRow>("tb_Buff")));
 
             Assert.IsTrue(Maze.TryStart());
             Maze.MarkLoaded(Player);
