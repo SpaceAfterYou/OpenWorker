@@ -288,10 +288,6 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
 
         var kind = (SkillCostKind)row.CostAttribute;
         var cost = Cost(player, row);
-        var cuts = row.SkillType == ActiveSkill ? OptionsOfUse(player, now) : null;
-
-        // The options of the gear that cut cooldowns cut those that run before the skill starts its own.
-        CutCooldowns(player, cuts, now, false);
 
         // A buff can make the skills cost no soul gauge, though the player must still have it.
         if (kind != SkillCostKind.SoulGauge || BuffBook.Of(world, player) is not { FreeSoulGauge: true })
@@ -308,14 +304,26 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
 
         StartCooldown(player, row, now);
 
-        // Once the cooldown of the skill runs, the same options cut all of them, the skill's own too, by their sum.
-        CutCooldowns(player, cuts, now, true);
-
         // A player that starts a skill no longer lies on the ground.
         if (world.TryGet<PlayerPostureComponent>(player, out var posture))
         {
             world.Set(player, PlayerStance.Acts(posture, now));
         }
+    }
+
+    /// <summary>
+    /// The player's skill has started and its client has its answer: the options of the gear that work when a skill is used work
+    /// now. Each option that cuts cooldowns cuts every cooldown that runs, the skill's own among them, once by its value and tells
+    /// the player at once, as its client makes the same cut on its own.
+    /// </summary>
+    public void Started(Entity player, int skill, TimeSpan now)
+    {
+        if (!_skills.TryGet(skill, out var row) || row.SkillType != ActiveSkill)
+        {
+            return;
+        }
+
+        CutCooldowns(player, OptionsOfUse(player, now), now);
     }
 
     /// <summary>
@@ -447,17 +455,17 @@ public sealed class SkillUse(World world, ReadOnlyCollection<SkillRow> skills, P
     }
 
     /// <summary>
-    /// Cuts the cooldowns the player has running, once for each cut or once by the sum of them, and tells the player each time: its
-    /// client cuts its own the same way.
+    /// Cuts the cooldowns the player has running once for each cut, and tells the player each time: its client cuts its own the same
+    /// way.
     /// </summary>
-    private void CutCooldowns(Entity player, IReadOnlyList<float>? cuts, TimeSpan now, bool together)
+    private void CutCooldowns(Entity player, IReadOnlyList<float>? cuts, TimeSpan now)
     {
-        if (cuts is not { Count: > 0 })
+        if (cuts is null)
         {
             return;
         }
 
-        foreach (var cut in together ? [cuts.Sum()] : cuts)
+        foreach (var cut in cuts)
         {
             ReduceCooldowns(player, cut, now);
 
