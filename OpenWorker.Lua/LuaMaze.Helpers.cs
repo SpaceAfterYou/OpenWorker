@@ -150,6 +150,8 @@ public partial class LuaMaze
         // The buff of the blow reaches the monsters it hit and left standing.
         _buffs.GiveFromHit(helper.Entity, strike.Trigger, targets);
 
+        AnswerHelper(owner, targets, hits);
+
         var dead = targets
             .Select((target, i) => (Target: target, Hit: hits[i]))
             .Where(e => Ecs.Get<CreatureComponent>(e.Target).Health == 0)

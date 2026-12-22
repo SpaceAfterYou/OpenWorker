@@ -2,6 +2,8 @@ using Arch.Core;
 using Lua;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Combat;
+using OpenWorker.Hotspot.Modules.Skill.Types;
+using OpenWorker.Hotspot.Modules.World.Responses;
 
 namespace OpenWorker.Lua;
 
@@ -182,6 +184,31 @@ public partial class LuaMaze
     private HeardAttack? HearAttack(Entity player, in CombatStats stats, bool ofWeapon)
     {
         return !ofWeapon && creatureManager.Services is { Options: { Any: true } options } ? new HeardAttack(this, options, combat, player, stats) : null;
+    }
+
+    /// <summary>
+    /// A helper struck the targets: what it kills its owner has killed, so the options of the owner's gear that name a kill work,
+    /// and the effects that waited for a blow to land end with the helper's too.
+    /// </summary>
+    private void AnswerHelper(Entity owner, Entity[] targets, SkillDmgValue[] hits)
+    {
+        if (creatureManager.Services is not { Options: { Any: true } options } || !Ecs.IsAlive(owner) || Find(owner) is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < targets.Length; i++)
+        {
+            if (((HitResults)hits[i].DamageFlags & HitResults.Miss) == 0)
+            {
+                creatureManager.ApplyOptions(owner, new OptionOutcome(options.Release(owner, OptionCondition.AttackLands), null));
+            }
+
+            if (Ecs.Get<CreatureComponent>(targets[i]).Health == 0)
+            {
+                AnswerEvent(owner, OptionCondition.Killed, targets[i], hits[i].Damage);
+            }
+        }
     }
 
     /// <summary>

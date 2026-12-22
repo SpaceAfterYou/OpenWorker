@@ -15,6 +15,7 @@ using OpenWorker.Gameplay.Modules.Items;
 using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
+using OpenWorker.Hotspot.Modules.Helpers.Types;
 using OpenWorker.Hotspot.Modules.Items.Enums;
 using OpenWorker.Hotspot.Modules.World.Responses;
 using OpenWorker.GameServer.SoulWorker.Network.DataTypes.Enums.Opcodes;
@@ -22,6 +23,7 @@ using OpenWorker.Hotspot.Modules.Skill.Enums;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
 using OpenWorker.Lua;
 using OpenWorker.Lua.Ai;
+using OpenWorker.Lua.Helpers;
 using OpenWorker.Lua.Managers;
 using OpenWorker.Navigation;
 using OpenWorker.Res.Types;
@@ -392,7 +394,7 @@ public sealed class OptionEffectsFightTest
     });
 
     [TestMethod]
-    public Task AKillByABuffWorksTheOptionsOfTheGearThatNameAKill() => WithArenaAsync([OnKilled], (options, maze, player, monster) =>
+    public Task AKillByABuffIsNoKillForTheOptionsOfTheGear() => WithArenaAsync([OnKilled], (options, maze, player, monster) =>
     {
         maze.Ecs.Set(monster, maze.Ecs.Get<CreatureComponent>(monster) with { Health = 5 });
 
@@ -401,7 +403,8 @@ public sealed class OptionEffectsFightTest
         maze.Buffs.Step(0.6f);
         maze.Buffs.Step(0.6f);
 
-        CollectionAssert.AreEqual(new[] { OnKilled }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+        Assert.IsFalse(maze.Ecs.IsAlive(monster));
+        Assert.IsEmpty(options.BookOf(player)?.Applied ?? []);
 
         return Task.CompletedTask;
     });
@@ -454,6 +457,21 @@ public sealed class OptionEffectsFightTest
         await maze.HitAsync(player, 0, OwnBlow, [monster, monster]);
 
         Assert.AreEqual(57, maze.Ecs.Get<AbilityComponent>(player).Health.Current);
+    });
+
+    [TestMethod]
+    public Task AMonsterAHelperKillsWorksTheOptionsOfTheGearOfItsOwnerThatNameAKill() => WithArenaAsync([OnKilled], async (options, maze, player, monster) =>
+    {
+        maze.Ecs.Set(monster, maze.Ecs.Get<CreatureComponent>(monster) with { Health = 1 });
+
+        var helper = maze.SummonHelper(player, new CombatStats { Level = 10, MaxHealth = 100 }, new HelperValue { Helper = Monster, Summoned = true })!;
+
+        maze.Helpers.Queue(new HelperStrike(helper, 0, OwnBlow, [monster], [0]));
+        maze.Creatures.Step(TimeSpan.FromMilliseconds(50));
+
+        await MetricAssertions.UntilAsync(() => !maze.Ecs.IsAlive(monster), "The monster dies.");
+
+        CollectionAssert.AreEqual(new[] { OnKilled }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
     });
 
     [TestMethod]
