@@ -77,19 +77,9 @@ public sealed class MazeEntryLimitsTest
         public MazeEntryBook Book => World.Get<MazeEntryComponent>(Player).Book!;
 
         /// <summary>
-        /// What the client was sent, once the writer has delivered at least <paramref name="count"/> frames.
+        /// Everything the client was sent so far, once the writer has delivered all of it.
         /// </summary>
-        public PlayerFrame[] Sent(int count)
-        {
-            var until = DateTime.UtcNow.AddSeconds(5);
-
-            while (Connection.Frames.Length < count && DateTime.UtcNow < until)
-            {
-                Thread.Sleep(10);
-            }
-
-            return Connection.Frames.Select(PlayerFrame.Open).ToArray();
-        }
+        public Task<PlayerFrame[]> SentAsync() => QueueMarker.SentAsync(World.Get<ServerSessionComponent>(Player), Connection);
 
         public void Dispose()
         {
@@ -98,7 +88,7 @@ public sealed class MazeEntryLimitsTest
     }
 
     [TestMethod]
-    public void AMazeCountsTheEntryWhenThePlayerComesInAndRefusesTheOneAfterTheLimit()
+    public async Task AMazeCountsTheEntryWhenThePlayerComesInAndRefusesTheOneAfterTheLimit()
     {
         using var f = new Fixture(Rules(Rule(21061, limit: 2)));
 
@@ -114,7 +104,7 @@ public sealed class MazeEntryLimitsTest
         Assert.IsTrue(f.Dirty.Sections.HasFlag(PersonSections.MiscState), "the flush writes the book");
 
         // The client is told the count of the maze after each entry: its actor, the maze and the count.
-        var told = f.Sent(2);
+        var told = await f.SentAsync();
 
         Assert.AreEqual((byte)WorldOpcode.EnterMazeLimitCountUpdate, told[0].Opcode.Command);
         Assert.AreEqual(Actor, told[0].Actor);
@@ -123,7 +113,7 @@ public sealed class MazeEntryLimitsTest
     }
 
     [TestMethod]
-    public void MazesOfOneGroupShareACountAndTheClientHearsOfEach()
+    public async Task MazesOfOneGroupShareACountAndTheClientHearsOfEach()
     {
         using var f = new Fixture(Rules(Rule(21071, entryGroup: 100, limit: 2), Rule(21072, entryGroup: 100, limit: 2)));
 
@@ -138,7 +128,7 @@ public sealed class MazeEntryLimitsTest
         Assert.IsEmpty(f.Book.Mazes, "a maze of a group has no count of its own");
 
         // Each entry tells the count of both mazes of the group.
-        Assert.HasCount(4, f.Sent(4).Where(e => e.Opcode.Command == (byte)WorldOpcode.EnterMazeLimitCountUpdate).ToArray());
+        Assert.HasCount(4, (await f.SentAsync()).Where(e => e.Opcode.Command == (byte)WorldOpcode.EnterMazeLimitCountUpdate).ToArray());
     }
 
     [TestMethod]
@@ -163,7 +153,7 @@ public sealed class MazeEntryLimitsTest
         Assert.IsNull(f.Limits.Check(f.Player, 21061), "a new game day");
         Assert.AreEqual(0, f.Limits.FreeRevivesUsed(f.Player));
 
-        var reset = f.Sent(2).Last();
+        var reset = (await f.SentAsync()).Last();
 
         Assert.AreEqual((byte)WorldOpcode.EnterMazeLimitCountReset, reset.Opcode.Command);
         Assert.AreEqual(Actor, reset.Actor);
@@ -191,7 +181,7 @@ public sealed class MazeEntryLimitsTest
     }
 
     [TestMethod]
-    public void TheItemThatRenewsAMazeClearsItsCountOnlyOnceTheEntriesAreUsedUp()
+    public async Task TheItemThatRenewsAMazeClearsItsCountOnlyOnceTheEntriesAreUsedUp()
     {
         using var f = new Fixture(Rules(Rule(21061, limit: 2), Rule(21011, type: 2)));
 
@@ -207,14 +197,14 @@ public sealed class MazeEntryLimitsTest
         Assert.AreEqual(0, f.Limits.CountOf(f.Player, 21061));
 
         // The client is told the count it has now.
-        var told = f.Sent(1).Last();
+        var told = (await f.SentAsync()).Last();
 
         Assert.AreEqual((byte)WorldOpcode.EnterMazeLimitCountUpdate, told.Opcode.Command);
         Assert.AreEqual((21061, 0), (BinaryPrimitives.ReadUInt16LittleEndian(told.Body.AsSpan(4)), BinaryPrimitives.ReadUInt16LittleEndian(told.Body.AsSpan(6))));
     }
 
     [TestMethod]
-    public void TheItemOfTheCasualRaidsGivesBackOneEntryOfEachEnteredToday()
+    public async Task TheItemOfTheCasualRaidsGivesBackOneEntryOfEachEnteredToday()
     {
         using var f = new Fixture(Rules(Rule(21011, type: 2), Rule(21012, type: 2), Rule(21061, limit: 2)));
 
@@ -229,7 +219,7 @@ public sealed class MazeEntryLimitsTest
 
         Assert.IsTrue(f.Limits.TakeBackCasualEntry(f.Player));
         Assert.IsFalse(f.Limits.TakeBackCasualEntry(f.Player), "no casual raid entered");
-        Assert.HasCount(3, f.Sent(3).Where(e => e.Opcode.Command == (byte)WorldOpcode.EnterMazeLimitCountUpdate).ToArray());
+        Assert.HasCount(3, (await f.SentAsync()).Where(e => e.Opcode.Command == (byte)WorldOpcode.EnterMazeLimitCountUpdate).ToArray());
     }
 
     [TestMethod]
@@ -248,7 +238,7 @@ public sealed class MazeEntryLimitsTest
 
         Assert.IsTrue(await command.TryExecute(f.Player, ["reset"]));
         Assert.IsNull(f.Limits.Check(f.Player, 21061));
-        Assert.AreEqual((byte)WorldOpcode.EnterMazeLimitCountReset, f.Sent(2).Last().Opcode.Command);
+        Assert.AreEqual((byte)WorldOpcode.EnterMazeLimitCountReset, (await f.SentAsync()).Last().Opcode.Command);
     }
 
     [TestMethod]
