@@ -10,7 +10,7 @@ public sealed partial class AiMachineTest
     {
         var builder = Watcher(seeks);
 
-        builder.SetPatrolMonster(true);
+        builder.SetPatrolMonster();
         builder.SetSkillGroupInfo(0, 0, 1, 2, 0);
         builder.RegisterSkillConditions(1, AiVariable.MoveDistanceAfterSkill, ">", 600, 700, 0);
 

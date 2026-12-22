@@ -363,7 +363,7 @@ public sealed class AiProfileBuilder
         _sight = Math.Max(_sight, distance);
     }
 
-    public void SetPatrolMonster(bool patrols) => _patrols = patrols;
+    public void SetPatrolMonster() => _patrols = true;
 
     public void SetFirstAttacker(bool seeks, float delay)
     {

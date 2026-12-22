@@ -49,6 +49,15 @@ public sealed class WayRoute
     }
 
     /// <summary>
+    /// The way a monster walks from the point its spawn box names, or nothing when the monster is kept in place or the box
+    /// names no point of the map.
+    /// </summary>
+    public static WayRoute? From(IReadOnlyDictionary<int, WayStop> stops, int start, bool kept, Random random)
+    {
+        return kept || start <= 0 || !stops.ContainsKey(start) ? null : new WayRoute(stops, start, random);
+    }
+
+    /// <summary>
     /// The point the monster is at or on its way to, or nothing once the way is over.
     /// </summary>
     public WayStop? Stop => _stops.GetValueOrDefault(_id);
@@ -187,7 +196,15 @@ public sealed class WayRoute
     /// </summary>
     private int RandomNext(WayStop stop)
     {
-        var count = stop.Next.Count(link => link > 0);
+        var count = 0;
+
+        foreach (var link in stop.Next)
+        {
+            if (link > 0)
+            {
+                count++;
+            }
+        }
 
         return count == 0 ? First(stop) : stop.Next[_random.Next(count)];
     }

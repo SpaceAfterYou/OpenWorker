@@ -47,15 +47,10 @@ public sealed partial class LuaCreatureManager
     }
 
     /// <summary>
-    /// The way the spawn box gives its monster, when it names a point of the map and the monster is not kept in place.
+    /// The way the spawn box gives its monster.
     /// </summary>
     private WayRoute? RouteOf(MonsterSpawnBox spawn)
     {
-        if (spawn.MoveType == MoveType.Static || spawn.Waypoint <= 0 || !WayStops.ContainsKey(spawn.Waypoint))
-        {
-            return null;
-        }
-
-        return new WayRoute(WayStops, spawn.Waypoint, Random);
+        return WayRoute.From(WayStops, spawn.Waypoint, spawn.MoveType == MoveType.Static, Random);
     }
 }
