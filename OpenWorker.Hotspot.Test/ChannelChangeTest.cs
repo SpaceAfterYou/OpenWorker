@@ -12,6 +12,11 @@ using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Modules.Login.Components;
 using OpenWorker.Hotspot.Modules.Channels;
 using OpenWorker.Hotspot.Modules.Channels.Enums;
+using OpenWorker.Channel.Community;
+using OpenWorker.DistrictServer.Services;
+using OpenWorker.Hotspot.Handler.DataTypes;
+using OpenWorker.Hotspot.Modules.Channels.Requests;
+using OpenWorker.Wire;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -113,6 +118,47 @@ public sealed class ChannelChangeTest
             "The mover gets the people around it.");
         Assert.IsTrue(channels[1].Sees(mover.Entity, waiting.Entity));
         Assert.IsFalse(channels[0].Contains(mover.Entity));
+    }
+
+    private sealed class Waiting(int person) : IMatchingRoster
+    {
+        public ValueTask<bool> IsWaitingAsync(int other) => ValueTask.FromResult(other == person);
+    }
+
+    [TestMethod]
+    public async Task APlayerWhoWaitsInTheMatchingStaysInItsChannel()
+    {
+        using var world = World.Create();
+        var channels = new ServiceChannels(Options.Create(new ChannelOptions { From = 1, To = 2 }), world);
+        var server = new ServerChannels(
+            Options.Create(new InstanceOptions { Location = Location }),
+            Options.Create(new GateOptions { Id = Gate }),
+            null!,
+            channels,
+            world);
+
+        var connection = new RecordingConnection();
+        var entity = ChannelMembers.Create(world, ChannelMembers.Provider(), connection, 0);
+
+        world.Set(entity, new ActorComponent(1000, ActorType.User));
+        channels.Join(0, entity);
+
+        var service = new ChannelService(world, null!, channels, server, null!, null!, null!, new Waiting(1000));
+
+        await service.OnHandleAsync(new ServiceHandleContext(entity, CancellationToken.None), Change(2));
+
+        var mover = new Player(entity, 1000, connection);
+
+        await MetricAssertions.UntilAsync(() => Refusals(mover).Length == 1, "The change is refused.");
+        Assert.AreEqual(MatchingCodes.NoMove, Refusals(mover)[0]);
+        Assert.IsTrue(channels[0].Contains(entity));
+    }
+
+    private static ChannelChangeRequest Change(short channel)
+    {
+        var reader = new PacketReader(BitConverter.GetBytes(channel));
+
+        return ChannelChangeRequest.Read(ref reader);
     }
 
     private static PlayerFrame[] Answers(Player player) =>

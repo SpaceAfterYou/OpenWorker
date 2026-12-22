@@ -38,6 +38,13 @@ public abstract class PartyMatchingServiceBase(
     {
         var me = Me(context);
 
+        // Asked before anything of the maze: who waits already is told only that.
+        if (await matching.IsWaitingAsync(me))
+        {
+            Fail(context, PartyRules.Text.Unexpected);
+            return;
+        }
+
         if (request.Location is < short.MinValue or > short.MaxValue || !_mazes.TryGet((short)request.Location, out var maze))
         {
             Fail(context, PartyRules.Text.Unexpected);

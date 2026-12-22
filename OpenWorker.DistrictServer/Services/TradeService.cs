@@ -27,7 +27,8 @@ public sealed class TradeService(
     Trades trades,
     PrivateShops shops,
     IPersonRelations relations,
-    HandlerExecutor errors) :
+    HandlerExecutor errors,
+    IMatchingRoster? matching = null) :
     IHotspotHandler<TradeRequest>,
     IHotspotHandler<TradeAcceptRequest>,
     IHotspotHandler<TradeCancelRequest>,
@@ -75,6 +76,10 @@ public sealed class TradeService(
             return;
         }
 
+        // Who waits in the matching trades with nobody, and nobody with it.
+        var waiting = matching is not null &&
+                      (await matching.IsWaitingAsync(me.Identifier) || await matching.IsWaitingAsync(other.Identifier));
+
         // Every await is a door: the two may have left, changed channel or begun another trade since.
         if (!world.IsAlive(player))
         {
@@ -87,7 +92,15 @@ public sealed class TradeService(
             return;
         }
 
-        if (trades.Invite(player, target) is var code and not 0)
+        var code = trades.Invite(player, target, waiting);
+
+        // The client shows the wait as the cause of a cancel, not as an error of its request.
+        if (code == TradeCodes.Waiting)
+        {
+            Send(player, new TradeCancelResponse { Actor = other, Cause = code });
+        }
+
+        else if (code != 0)
         {
             Refuse(player, code);
         }

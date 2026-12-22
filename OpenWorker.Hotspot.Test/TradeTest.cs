@@ -47,7 +47,9 @@ public sealed class TradeTest
 
     private sealed class Waiting(int person) : IMatchingRoster
     {
-        public ValueTask<bool> IsWaitingAsync(int other) => ValueTask.FromResult(other == person);
+        public int Person { get; set; } = person;
+
+        public ValueTask<bool> IsWaitingAsync(int other) => ValueTask.FromResult(other == Person);
     }
 
     private sealed class NobodyBlocked : IPersonRelations
@@ -66,7 +68,7 @@ public sealed class TradeTest
 
         private long _serial = 500;
 
-        public Market()
+        public Market(IMatchingRoster? matching = null)
         {
             var catalog = new ItemCatalog(
                 new ReadOnlyCollection<ItemRow>([TestRows.Build<ItemRow>(("Id", Permit), ("Classify", PermitKind), ("Stack", (short)99))]),
@@ -85,7 +87,7 @@ public sealed class TradeTest
 
             Shops = new PrivateShops(District.Ecs, Trades, goods, use, Zone, new ChannelAudience(District.Ecs, District.Channels), NoPersonFlush.Instance,
                 NullLogger<PrivateShops>.Instance);
-            Service = new TradeService(District.Ecs, District.Channels, Trades, Shops, new NobodyBlocked(), District.Errors);
+            Service = new TradeService(District.Ecs, District.Channels, Trades, Shops, new NobodyBlocked(), District.Errors, matching);
         }
 
         public DistrictHarness District { get; } = new();
@@ -170,6 +172,34 @@ public sealed class TradeTest
         }
 
         public void Dispose() => District.Dispose();
+    }
+
+    /// <summary>
+    /// A player who waits in the matching trades with nobody: whichever of the two waits, the one who asked is told that the
+    /// trade does not happen, and the other hears nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task NoTradeBeginsWithAPlayerWhoWaitsInTheMatching()
+    {
+        var waiting = new Waiting(0);
+        using var market = new Market(waiting);
+
+        var asker = market.Join(0);
+        var other = market.Join(0);
+
+        foreach (var (inviter, target) in new[] { (asker, other), (other, asker) })
+        {
+            waiting.Person = asker.Actor;
+            DistrictHarness.Forget(inviter, target);
+
+            await market.Send(inviter, Invite(target));
+
+            var cancel = await WaitForAsync(inviter, TradeOpcode.Cancel);
+
+            Assert.AreEqual(TradeCodes.Waiting, BitConverter.ToInt32(cancel.Body, 4));
+            Assert.IsFalse(target.Received().Any(e => e.Is(GroupOpcode.Trade, (byte)TradeOpcode.Request)), "The other player heard nothing.");
+            Assert.IsFalse(market.Trades.IsTrading(inviter.Entity));
+        }
     }
 
     private static T Read<T>(Action<BinaryWriter> write, Func<BinaryReader, T> read)

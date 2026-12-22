@@ -16,6 +16,8 @@ using OpenWorker.Hotspot.Modules.Party.Requests;
 using OpenWorker.Server.Common.Services;
 using OpenWorker.Wire;
 using StackExchange.Redis;
+using System.Buffers.Binary;
+using OpenWorker.Hotspot.Modules.Party.Types;
 
 namespace OpenWorker.Hotspot.Test;
 
@@ -530,6 +532,82 @@ public sealed class PartyTest
         {
             await matching.ExitAsync(people[0], PartyMatchingExit.None);
         }
+    }
+
+    /// <summary>
+    /// A player who waits in the matching makes no party another way: it invites nobody, takes no invitation, puts up no
+    /// recruitment, applies to none, takes no applicant and asks for no second wait. Each request is answered as failed.
+    /// </summary>
+    [TestMethod]
+    public async Task AWaitingPlayerIsRefusedTheRequestsOfAParty()
+    {
+        var redis = await RedisAsync();
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var people = People(2);
+        var maze = (short)Random.Shared.Next(20_000, 30_000);
+
+        using var server = new TestServer(new MemoryCommunity());
+        using var services = Parties(server, redis, time);
+
+        var book = services.GetRequiredService<PartyBook>();
+        var notifier = services.GetRequiredService<PartyNotifier>();
+        var matching = services.GetRequiredService<PartyMatching>();
+        var relations = new Blocks(0, 0);
+        using var player = server.Join(people[0], "P" + people[0]);
+
+        var party = new PartyService(server.World, server.Network, book, notifier, relations, matching);
+        var recruits = new PartyRecruitService(
+            server.World, server.Network, book, notifier, services.GetRequiredService<PartyRecruitBoard>(),
+            services.GetRequiredService<PartyAwaiterBoard>(), services.GetRequiredService<PartyRecruitNotifier>(), null!, time, matching);
+
+        // A trade would keep the matching enter silent: the wait is asked first.
+        var enter = new PartyMatchingService(
+            server.World, server.Network, book, matching, new([MazeResultsTest.MazeRow(maze, level: 1, fatigue: 0)]), busy: new Busy(player.Entity));
+        var context = new ServiceHandleContext(player.Entity, CancellationToken.None);
+
+        try
+        {
+            server.Run(() => matching.EnterAsync(player.Entity, maze, PartyRules.MatchingLimit(2)));
+            await book.InviteAsync(people[0], new PartyInvite(people[1], "P" + people[1]));
+            player.Read();
+
+            server.Run(() => party.OnHandleAsync(context, default(PartyInviteRequest)).AsTask());
+            server.Run(() => party.OnHandleAsync(context, default(PartyAcceptRequest)).AsTask());
+            server.Run(() => recruits.OnHandleAsync(context, Recruit()).AsTask());
+            server.Run(() => recruits.OnHandleAsync(context, default(PartyRecruitApplyRequest)).AsTask());
+            server.Run(() => recruits.OnHandleAsync(context, default(PartyRecruitApplyAcceptRequest)).AsTask());
+            server.Run(() => enter.OnHandleAsync(context, MatchingEnter(maze)).AsTask());
+
+            var answers = player.Read()
+                .Where(e => e.Group == (byte)GroupOpcode.Party)
+                .Select(e => (e.Command, BinaryPrimitives.ReadUInt16LittleEndian(e.Content)))
+                .ToArray();
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    PartyOpcode.Invite, PartyOpcode.Accept, PartyOpcode.RecruitAdd, PartyOpcode.RecruitApply, PartyOpcode.RecruitApplyAccept,
+                    PartyOpcode.MatchingEnter
+                }.Select(e => ((byte)((byte)e | 0x80), (ushort)PartyRules.Text.Unexpected)).ToArray(),
+                answers);
+            Assert.IsNotNull(await book.TakeInviteAsync(people[0]), "The invitation is left for later.");
+        }
+
+        finally
+        {
+            await matching.ExitAsync(people[0], PartyMatchingExit.None);
+        }
+    }
+
+    private static PartyRecruitAddRequest Recruit()
+    {
+        Span<byte> bytes = stackalloc byte[128];
+
+        var writer = new PacketWriter(bytes);
+
+        new PartyRecruitMemberValue { Message = "Come", MinLevel = 1, MaxLevel = 100, MasterName = string.Empty }.Write(ref writer);
+
+        return MazeRequestGuardTest.Read(bytes.ToArray(), (ref PacketReader r) => PartyRecruitAddRequest.Read(ref r));
     }
 
     private static PartyMatchingEnterRequest MatchingEnter(int maze)
