@@ -59,4 +59,9 @@ internal sealed class QueueMarker(int number) : IResponseHotspotMessage
 
         return [.. connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Value != Code.Value)];
     }
+
+    /// <summary>
+    /// <see cref="SentAsync"/> for a test that does not run as a task.
+    /// </summary>
+    public static PlayerFrame[] Sent(ServerSessionComponent session, RecordingConnection connection) => SentAsync(session, connection).GetAwaiter().GetResult();
 }

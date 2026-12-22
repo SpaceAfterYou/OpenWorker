@@ -14,7 +14,6 @@ using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
-using OpenWorker.Hotspot.Modules.Chat.Responses;
 using OpenWorker.Hotspot.Modules.Maze.Responses;
 using OpenWorker.Hotspot.Modules.Quests.Enums;
 using OpenWorker.Hotspot.Modules.Skill.Responses;
@@ -233,8 +232,6 @@ public sealed class MazeModeTest
             }
         }
 
-        private int _sentinels;
-
         public World World { get; }
         public RecordingConnection Connection { get; }
         public Entity Player { get; }
@@ -262,25 +259,9 @@ public sealed class MazeModeTest
         public double Number(string name) => State.Environment[name].TryRead<double>(out var value) ? value : double.NaN;
 
         /// <summary>
-        /// Everything the player was sent so far. Sending is queued, so a line is sent behind what is already there and waited for.
+        /// Everything the player was sent so far.
         /// </summary>
-        public PlayerFrame[] Told()
-        {
-            var sentinel = new ChatNoticeResponse { Message = "end" };
-
-            World.Get<ServerSessionComponent>(Player).Send(sentinel);
-
-            var deadline = DateTime.UtcNow.AddSeconds(2);
-
-            _sentinels++;
-
-            while (Connection.Frames.Select(PlayerFrame.Open).Count(e => e.Opcode.Value == sentinel.Opcode.Value) < _sentinels && DateTime.UtcNow < deadline)
-            {
-                Thread.Sleep(5);
-            }
-
-            return Connection.Frames.Select(PlayerFrame.Open).Where(e => e.Opcode.Value != sentinel.Opcode.Value).ToArray();
-        }
+        public PlayerFrame[] Told() => QueueMarker.Sent(World.Get<ServerSessionComponent>(Player), Connection);
 
         public PlayerFrame[] Told<T>(T message) where T : struct, IHotspotMessage
         {
