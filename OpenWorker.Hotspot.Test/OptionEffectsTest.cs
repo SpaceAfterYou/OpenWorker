@@ -254,17 +254,17 @@ public sealed class OptionEffectsTest
         {
             var monster = world.Create(new MonsterCombatComponent { Rank = 1, Faction = 6 });
 
-            Assert.IsFalse(options.Answer(player, OptionCondition.AttackLands, default, TimeSpan.Zero), "Nobody on the other side.");
-            Assert.IsTrue(options.Answer(player, OptionCondition.DamageMissed, monster, TimeSpan.Zero));
-            Assert.IsTrue(options.Answer(player, OptionCondition.AttackLands, monster, TimeSpan.Zero));
+            Assert.IsFalse(options.Answer(player, OptionCondition.AttackLands, default, TimeSpan.Zero).StatsChanged, "Nobody on the other side.");
+            Assert.IsTrue(options.Answer(player, OptionCondition.DamageMissed, monster, TimeSpan.Zero).StatsChanged);
+            Assert.IsTrue(options.Answer(player, OptionCondition.AttackLands, monster, TimeSpan.Zero).StatsChanged);
 
             var sheet = SheetOf(gear, options, world, player);
 
             Assert.AreEqual(2f, sheet.Added(STAT_TYPE.STAT_PDSR));
             Assert.AreEqual(4f, sheet.Added(STAT_TYPE.STAT_PDPR));
 
-            Assert.IsTrue(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero), "The dodge's effect ends with the next blow taken.");
-            Assert.IsFalse(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero));
+            Assert.IsTrue(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero).StatsChanged, "The dodge's effect ends with the next blow taken.");
+            Assert.IsFalse(options.Answer(player, OptionCondition.Damaged, monster, TimeSpan.Zero).StatsChanged);
             Assert.AreEqual(0f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDSR));
             Assert.AreEqual(4f, SheetOf(gear, options, world, player).Added(STAT_TYPE.STAT_PDPR));
         }

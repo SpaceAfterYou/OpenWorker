@@ -39,6 +39,8 @@ public sealed class OptionEffectsFightTest
     private const short OnDamaged = 1061;
     private const short OnLanded = 1062;
     private const short OnMissed = 1063;
+    private const short HealOnLanded = 1064;
+    private const short HealOnMissed = 1065;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -55,7 +57,9 @@ public sealed class OptionEffectsFightTest
         Option(WornAttack, OptionCondition.Worn, OptionStatus.Attack, 0),
         Option(OnDamaged, OptionCondition.Damaged, OptionStatus.Defense, 5000),
         Option(OnLanded, OptionCondition.AttackLands, OptionStatus.Defense, 5000),
-        Option(OnMissed, OptionCondition.AttackMissed, OptionStatus.Defense, 5000));
+        Option(OnMissed, OptionCondition.AttackMissed, OptionStatus.Defense, 5000),
+        Option(HealOnLanded, OptionCondition.AttackLands, OptionStatus.Health, 1),
+        Option(HealOnMissed, OptionCondition.AttackMissed, OptionStatus.Health, 1));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -190,5 +194,20 @@ public sealed class OptionEffectsFightTest
 
         Assert.HasCount(1, worked, "A blow is landed or missed, never both.");
         Assert.IsTrue(worked[0] is OnLanded or OnMissed);
+    });
+
+    [TestMethod]
+    public Task AnOptionThatGivesACurrentValueBackGivesItOnceWhenItsEventHappens() => WithArenaAsync([HealOnLanded, HealOnMissed], async (options, maze, player, monster) =>
+    {
+        var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 1f);
+        var world = maze.Ecs;
+        var ability = world.Get<AbilityComponent>(player);
+
+        world.Set(player, ability with { Health = ability.Health with { Current = 50, Max = 100 } });
+
+        await maze.HitAsync(player, 0, blow, [monster]);
+
+        Assert.AreEqual(57, world.Get<AbilityComponent>(player).Health.Current);
+        Assert.IsEmpty(options.BookOf(player)?.Applied ?? [], "Nothing is left to wear off.");
     });
 }

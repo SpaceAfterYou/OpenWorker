@@ -441,6 +441,16 @@ public static class OptionRules
     }
 
     /// <summary>
+    /// Whether the status is something that happens once, when the option works.
+    /// </summary>
+    public static bool IsInstant(OptionStatus status) => status is OptionStatus.Health or OptionStatus.Stamina or OptionStatus.SoulVapor;
+
+    /// <summary>
+    /// Whether the server does what the status says.
+    /// </summary>
+    public static bool IsBuilt(OptionStatus status) => StatEffect(status) != 0 || status == OptionStatus.Cooldown || IsInstant(status);
+
+    /// <summary>
     /// The statuses that change a stat of the player, as the table of stat effects numbers them, or zero for a status that is not
     /// a stat (a current value, gold, a revival, ...).
     /// </summary>

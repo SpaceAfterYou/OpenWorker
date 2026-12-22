@@ -44,19 +44,13 @@ public partial class LuaMaze
     }
 
     /// <summary>
-    /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work, and the player is told
-    /// the stats they changed.
+    /// A blow of the player lands on a monster, or misses it: the options of its gear that answer to it work.
     /// </summary>
     private void AnswerOptions(Entity player, Entity target, HitResults flags, int damage)
     {
-        if (creatureManager.Services is not { Options: { Any: true } options } services)
+        if (creatureManager.Services is { Options: { Any: true } options })
         {
-            return;
-        }
-
-        if (options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage))
-        {
-            services.Stats?.Send(player);
+            creatureManager.ApplyOptions(player, options.AnswerBlowDealt(player, flags, target, Clock.Time, () => combat.GetPlayer(Ecs, player), damage));
         }
     }
 
