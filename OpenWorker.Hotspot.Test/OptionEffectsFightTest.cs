@@ -7,10 +7,12 @@ using OpenWorker.Batch.Actions;
 using OpenWorker.Domain.Components;
 using OpenWorker.Domain.Enums;
 using OpenWorker.Gameplay.Ai;
+using OpenWorker.Gameplay.Buffs;
 using OpenWorker.Gameplay.Combat;
 using OpenWorker.Gameplay.Messages.Response.Person;
 using OpenWorker.Gameplay.Messages.Response.Person.Components;
 using OpenWorker.Gameplay.Modules.Items;
+using OpenWorker.Gameplay.Modules.Maze;
 using OpenWorker.Gameplay.Modules.Persons.Components;
 using OpenWorker.Gameplay.Modules.Skill.Components;
 using OpenWorker.Hotspot.Modules.Items.Enums;
@@ -54,6 +56,15 @@ public sealed class OptionEffectsFightTest
     private const short StrongerOnMissed = 1073;
     private const short OnCaughtInTheAir = 1074;
     private const short MoreGold = 1075;
+    private const short HealOnEvaded = 1076;
+    private const short ArmourBreakerOnLanded = 1077;
+    private const short ArmourBreakerOnMissed = 1078;
+
+    private const ushort Burn = 902;
+    private const int ArmourSkill = 5;
+
+    /// <summary>Haru's evade.</summary>
+    private const int EvadeSkill = 12040011;
 
     private static ReadOnlyCollection<T> Rows<T>(params T[] rows) => new(rows);
 
@@ -82,7 +93,10 @@ public sealed class OptionEffectsFightTest
         Option(StrongerOnLanded, OptionCondition.AttackLands, OptionStatus.DamageRate, 5000),
         Option(StrongerOnMissed, OptionCondition.AttackMissed, OptionStatus.DamageRate, 5000),
         Option(OnCaughtInTheAir, OptionCondition.KnockedBack, OptionStatus.Defense, 0),
-        Option(MoreGold, OptionCondition.GainsGold, OptionStatus.Gold, 1));
+        Option(MoreGold, OptionCondition.GainsGold, OptionStatus.Gold, 1),
+        Option(HealOnEvaded, OptionCondition.Evades, OptionStatus.Health, 1),
+        Option(ArmourBreakerOnLanded, OptionCondition.AttackLands, OptionStatus.SuperArmorAttackDecrease, 5000),
+        Option(ArmourBreakerOnMissed, OptionCondition.AttackMissed, OptionStatus.SuperArmorAttackDecrease, 5000));
 
     private static (ItemCatalog Catalog, Inventory Inventory) Wearing(params short[] options)
     {
@@ -92,7 +106,7 @@ public sealed class OptionEffectsFightTest
         {
             columns.Add(($"StatClass{index + 1}", (byte)1));
             columns.Add(($"StatType{index + 1}", options[index]));
-            columns.Add(($"StatValue{index + 1}", options[index] is StrongerOnLanded or StrongerOnMissed ? 1000 : 7));
+            columns.Add(($"StatValue{index + 1}", options[index] is StrongerOnLanded or StrongerOnMissed or ArmourBreakerOnLanded or ArmourBreakerOnMissed ? 1000 : 7));
         }
 
         var catalog = new ItemCatalog(
@@ -153,7 +167,8 @@ public sealed class OptionEffectsFightTest
     /// <summary>
     /// A maze with one monster that stands still, and a player in it whose weapon carries the options.
     /// </summary>
-    private static async Task WithArenaAsync(short[] worn, Func<OptionEffects, LuaMaze, Entity, Entity, Task> test)
+    private static async Task WithArenaAsync(short[] worn, Func<OptionEffects, LuaMaze, Entity, Entity, Task> test, SkillActionProvider? actions = null,
+        MazeRevival? revival = null)
     {
         var folder = Directory.CreateTempSubdirectory();
         var world = World.Create();
@@ -168,15 +183,19 @@ public sealed class OptionEffectsFightTest
             var clock = TestMazes.Clock(time);
             var options = new OptionEffects(world, new GearStats(catalog), Table, new InBattle());
             var monsters = Rows(TestRows.Build<MonsterRow>(("Id", Monster), ("AiScript", "Ai_Still")));
-            var skills = TestMazes.None<SkillRow>();
+            var skills = Rows(TestRows.Build<SkillRow>(("Id", ArmourSkill), ("SuperArmorAttack", 100f)));
+            var buffs = Rows(TestRows.Build<BuffRow>(
+                ("Id", Burn), ("AllowedPlaces", 10), ("Kind", (byte)BuffKind.Debuff), ("Effect", (ushort)BuffEffect.Burn), ("Group", Burn), ("SuccessRate", 10000),
+                ("Grade", (byte)1), ("DurationMilliseconds", 3500), ("TickMilliseconds", 1000), ("OverlapCount", (byte)1), ("Stat1", (byte)13), ("Value1", 10)));
             var combat = new CombatTables(monsters, TestMazes.None<StatusRow>(), skills, TestMazes.None<CharacterInfoRow>(), items: catalog, options: options);
             var services = new CreatureServices(new AiScriptLoader(NullLogger<AiScriptLoader>.Instance, folder.FullName), new MonsterBehaviorTables(monsters, skills),
-                new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), clock, new NavMeshProvider(), options: options);
+                new SkillActionProvider(skills, NullLogger<SkillActionProvider>.Instance), clock, new NavMeshProvider(), options: options, revival: revival);
             var batch = TestMazes.Map(PartyMazeTest.MapWithMonster(Monster));
             var player = Person(world, inventory);
             var quests = TestMazes.Quests(world);
             var reports = new MazeReporter(null!, null!, null!, null!, quests, NullLogger<MazeReporter>.Instance);
-            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock, quests: quests, reports: reports);
+            var maze = TestMazes.Create(world, player, batch: batch, creatures: new LuaCreatureManager(world, batch, combat, services), tables: combat, clock: clock, quests: quests, reports: reports,
+                actions: actions, buffs: new BuffManager(buffs));
 
             Assert.IsTrue(maze.TryStart());
             Assert.IsTrue(maze.MarkLoaded(player));
@@ -279,6 +298,137 @@ public sealed class OptionEffectsFightTest
 
         return Task.CompletedTask;
     });
+
+    [TestMethod]
+    public Task AGearRevivalGetsNobodyUpInAMazeThatLetsNobodyGetUp() => WithArenaAsync([OnFallen], (options, maze, player, monster) =>
+    {
+        var connection = new RecordingConnection();
+
+        maze.Ecs.Set(player, new ServerSessionComponent(connection));
+        maze.Creatures.Fell(player);
+        maze.Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.IsFalse(maze.Creatures.Vitals.IsAlive(player));
+
+        bool Refused() => connection.Frames.Select(PlayerFrame.Open).Any(e => e.Is(GroupOpcode.Character, (byte)CharacterOpcode.ReviveRes | 0x80));
+
+        Assert.IsTrue(SpinWait.SpinUntil(Refused, TimeSpan.FromSeconds(2)), "The player is told why.");
+
+        return Task.CompletedTask;
+    }, revival: new MazeRevival(MazeRuleRows.Rules(MazeRuleRows.Rule(0, revivalType: 1)), null!));
+
+    [TestMethod]
+    public async Task AnEvadeTheServerAllowedIsHeardOfOnceAndARollIsNot()
+    {
+        var folder = Environment.GetEnvironmentVariable("OPENWORKER_TEST_ACTION");
+
+        if (string.IsNullOrEmpty(folder))
+        {
+            Assert.Inconclusive("OPENWORKER_TEST_ACTION is not set.");
+        }
+
+        var actions = new SkillActionProvider(TestTables.Load<SkillRow>("tb_Skill"), NullLogger<SkillActionProvider>.Instance) { Folder = folder };
+
+        await WithArenaAsync([HealOnEvaded], (options, maze, player, monster) =>
+        {
+            var ability = maze.Ecs.Get<AbilityComponent>(player);
+
+            maze.Ecs.Set(player, ability with { Health = ability.Health with { Current = 50, Max = 100 } });
+
+            int After(byte run)
+            {
+                maze.Ran(player, run);
+
+                return maze.Ecs.Get<AbilityComponent>(player).Health.Current;
+            }
+
+            maze.Evade(player, EvadeSkill);
+
+            Assert.AreEqual(57, After(2));
+            Assert.AreEqual(57, After(2), "One evade is heard once.");
+
+            maze.Evade(player, EvadeSkill);
+
+            Assert.AreEqual(57, After(10), "A roll.");
+
+            maze.Evade(player, EvadeSkill);
+
+            Assert.AreEqual(64, After(20), "The evade out of a hit.");
+
+            return Task.CompletedTask;
+        }, actions);
+    }
+
+    [TestMethod]
+    public Task DamageOfABuffHurtsAndFellsAsFarAsTheOptionsOfTheGearGo() => WithArenaAsync([OnDamaged, OnFallen], (options, maze, player, monster) =>
+    {
+        var ability = maze.Ecs.Get<AbilityComponent>(player);
+
+        maze.Ecs.Set(player, ability with { Health = ability.Health with { Current = 15, Max = 100 } });
+
+        Assert.IsTrue(maze.Buffs.Give(player, Burn, monster));
+        Assert.IsTrue(OptionRules.SituationHolds(TestRows.Build<CreateOptionRow>(("Situation", (byte)80)), options.SceneOf(player)), "The player burns.");
+
+        maze.Buffs.Step(0.6f);
+        maze.Buffs.Step(0.6f);
+
+        CollectionAssert.AreEqual(new[] { OnDamaged }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        maze.Buffs.Step(1f);
+
+        Assert.IsFalse(maze.Creatures.Vitals.IsAlive(player));
+
+        maze.Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.IsTrue(maze.Creatures.Vitals.IsAlive(player), "The fall was heard of.");
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task AKillByABuffWorksTheOptionsOfTheGearThatNameAKill() => WithArenaAsync([OnKilled], (options, maze, player, monster) =>
+    {
+        maze.Ecs.Set(monster, maze.Ecs.Get<CreatureComponent>(monster) with { Health = 5 });
+
+        Assert.IsTrue(maze.Buffs.Give(monster, Burn, player));
+
+        maze.Buffs.Step(0.6f);
+        maze.Buffs.Step(0.6f);
+
+        CollectionAssert.AreEqual(new[] { OnKilled }, options.BookOf(player)!.Applied.Select(e => e.Option).ToArray());
+
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task AnOptionOfSuperArmourDamageMultipliesWhatTheBlowsTakeFromTheArmourOfAMonster() =>
+        WithArenaAsync([ArmourBreakerOnLanded, ArmourBreakerOnMissed], async (options, maze, player, monster) =>
+        {
+            var blow = new AttackTrigger(1, 0, 0, 0, 0f, 360f, Vector3.Zero, 0, 0, 300, 300, 0, DamageRate: 1f);
+
+            maze.Ecs.Set(monster, maze.Ecs.Get<MonsterCombatComponent>(monster) with { Defense = DefenseType.SuperArmor, SuperArmor = 1000000, MaxSuperArmor = 1000000 });
+
+            float Lost() => 1000000 - maze.Ecs.Get<MonsterCombatComponent>(monster).SuperArmor;
+
+            // A blow may be dodged.
+            for (var i = 0; i < 100 && Lost() == 0f; i++)
+            {
+                await maze.HitAsync(player, ArmourSkill, blow, [monster]);
+            }
+
+            var plain = Lost();
+            var most = 0f;
+
+            for (var i = 0; i < 20; i++)
+            {
+                var before = Lost();
+
+                await maze.HitAsync(player, ArmourSkill, blow, [monster]);
+                most = Math.Max(most, Lost() - before);
+            }
+
+            Assert.IsGreaterThan(plain * 5, most);
+        });
 
     [TestMethod]
     public Task AnOptionOfSuperArmourArmoursThePlayerForItsTimeAndTellsItsClient() => WithArenaAsync([ArmouredOnDamaged], (options, maze, player, monster) =>

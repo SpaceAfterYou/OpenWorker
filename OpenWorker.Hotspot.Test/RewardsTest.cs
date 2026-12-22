@@ -151,6 +151,11 @@ public sealed class RewardsTest
         };
     }
 
+    private sealed class SevenMore : IGoldPickup
+    {
+        public int Gathered(Entity player, int gold) => 7;
+    }
+
     private sealed class Fixture : IDisposable
     {
         public World World { get; } = World.Create();
@@ -165,7 +170,7 @@ public sealed class RewardsTest
         public Fixture(byte level = 1, ReadOnlyCollection<MonsterExpRow>? monsterExp = null, ReadOnlyCollection<PartyExpMobRow>? intervals = null,
             ReadOnlyCollection<DropRow>? drops = null, ReadOnlyCollection<DropGroupRow>? groups = null,
             ReadOnlyCollection<DropRateLevelRow>? levelRates = null, ReadOnlyCollection<DropRateMemberRow>? memberRates = null,
-            BoosterEffectValue? boost = null, ILogger<DropService>? dropLogger = null, CombatTables? combat = null)
+            BoosterEffectValue? boost = null, ILogger<DropService>? dropLogger = null, CombatTables? combat = null, IGoldPickup? goldPickup = null)
         {
             // The person carries one booster with the effect, when a test asks for one.
             var boosters = boost is { } effect
@@ -208,7 +213,8 @@ public sealed class RewardsTest
                 memberRates: memberRates,
                 boosters: boosters,
                 logger: dropLogger,
-                combat: combat);
+                combat: combat,
+                goldPickup: goldPickup);
 
             Player = World.Create(
                 Component.GetComponentType(typeof(ActorComponent)),
@@ -381,6 +387,19 @@ public sealed class RewardsTest
         Assert.AreEqual(50, heap.Bonus);
         Assert.IsTrue(f.Drops.PickUp(f.Player, heap.Serial));
         Assert.AreEqual(150, f.Inventory.Gold(f.Player));
+    }
+
+    [TestMethod]
+    public void WhatThePickUpOfGoldAddsGoesIntoThePurseWithTheHeap()
+    {
+        var monster = FindMonster();
+
+        using var f = new Fixture(drops: Rows<DropRow>(Drop(monster.DropId, 10000, 100, 100, 0, 0)), goldPickup: new SevenMore());
+
+        f.Drops.DropForKill(f.Player, monster.Id, Vector3.Zero);
+
+        Assert.IsTrue(f.Drops.PickUp(f.Player, f.Drops.On(f.Player).Single().Serial));
+        Assert.AreEqual(107, f.Inventory.Gold(f.Player));
     }
 
     /// <summary>
